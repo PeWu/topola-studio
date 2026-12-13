@@ -20,7 +20,7 @@
     "format:check": "prettier --check ."
   },
   "dependencies": {
-    "@oaksjs/datasource": "^0.2.1",
+    "@oaksjs/datasource": "^0.2.2",
     "@oaksjs/plugin": "^0.1.1",
     "@oaksjs/shell": "^0.2.1",
     "@radix-ui/react-dialog": "^1.1.11",
