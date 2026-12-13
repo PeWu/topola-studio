@@ -121,6 +121,27 @@ function shouldOfferCorsProxy(spec: SourceSpec, err: unknown): boolean {
   return true;
 }
 
+const MAX_WARM_PANES = 3;
+const BOOTING_OVERLAY_DELAY_MS = 180;
+
+interface WarmPaneEntry {
+  key: string;
+  pluginParam: string;
+  wrapperEl: HTMLDivElement;
+  session: PaneSession;
+  manifest: PluginManifest;
+  manifestBaseUrl: string;
+  identity: string;
+  isCustom: boolean;
+  dataSource: DataSource;
+  settingsSchema: SettingsSchema | null;
+  supportedExports: ExportFormat[];
+  locale: StudioLocale;
+  rootPersonId: string | null;
+  selectedPersonId: string | null;
+  settings: SettingsValues;
+}
+
 interface PendingGateContext {
   request: PendingGateRequest;
   pluginParam: string;
@@ -177,6 +198,7 @@ export function App() {
   const [workspaceToastError, setWorkspaceToastError] = useState<string | null>(null);
 
   const [paneState, setPaneState] = useState<PaneSessionState>('idle');
+  const [showBootingOverlay, setShowBootingOverlay] = useState(false);
   const [paneError, setPaneError] = useState<string | null>(null);
   const [settingsSchema, setSettingsSchema] = useState<SettingsSchema | null>(null);
   const [supportedExports, setSupportedExports] = useState<ExportFormat[]>([]);
@@ -192,6 +214,10 @@ export function App() {
 
   const paneContainerRef = useRef<HTMLDivElement>(null);
   const sessionRef = useRef<PaneSession | null>(null);
+  const panePoolRef = useRef<Map<string, WarmPaneEntry>>(new Map());
+  const activePaneKeyRef = useRef<string | null>(null);
+  const devSessionRef = useRef<PaneSession | null>(null);
+  const devWrapperRef = useRef<HTMLDivElement | null>(null);
   const dataSourceRef = useRef<DataSource | null>(null);
   const sourceSpecRef = useRef<SourceSpec>(initialUrl.source);
   const activePluginParamRef = useRef<string>(initialUrl.plugin);
@@ -214,6 +240,7 @@ export function App() {
   const bundleLoaderRef = useRef(
     new PluginBundleLoader({ allowLocalHttpNetworkAccess: ALLOW_LOCAL_HTTP_NET }),
   );
+  const queryCacheRef = useRef(new QueryCache());
   const mediaProxyRef = useRef(new MediaProxy());
   const searchEngineRef = useRef(new HybridPersonSearch());
   const treeStoreRef = useRef(new LocalTreeStore('topola-studio-trees'));
@@ -348,6 +375,7 @@ export function App() {
           return ds;
         });
         dataSourceRef.current = ds;
+        queryCacheRef.current = new QueryCache();
         setSourceSpec(spec);
         sourceSpecRef.current = spec;
         setRootPersonId(nextRoot);
@@ -377,7 +405,75 @@ export function App() {
     [],
   );
 
-  // Mount verified manifest into PaneSession with explicit settings/pluginState & race guard
+  // Pool management helpers for keeping up to MAX_WARM_PANES plugin iframes warm (LRU)
+  const destroyDevPane = useCallback(() => {
+    devSessionRef.current?.destroy();
+    devSessionRef.current = null;
+    devWrapperRef.current?.remove();
+    devWrapperRef.current = null;
+  }, []);
+
+  const evictWarmPane = useCallback((key: string) => {
+    const entry = panePoolRef.current.get(key);
+    if (!entry) return;
+    panePoolRef.current.delete(key);
+    entry.session.destroy();
+    entry.wrapperEl.remove();
+    if (activePaneKeyRef.current === key) {
+      activePaneKeyRef.current = null;
+      if (sessionRef.current === entry.session) {
+        sessionRef.current = null;
+      }
+    }
+  }, []);
+
+  const clearWarmPool = useCallback(
+    (exceptKey?: string) => {
+      for (const key of Array.from(panePoolRef.current.keys())) {
+        if (key !== exceptKey) {
+          evictWarmPane(key);
+        }
+      }
+    },
+    [evictWarmPane],
+  );
+
+  const evictInactiveUnapprovedPanes = useCallback(() => {
+    for (const [key, entry] of Array.from(panePoolRef.current.entries())) {
+      if (key === activePaneKeyRef.current) continue;
+      if (
+        !hasPluginApproval(entry.manifest, { identity: entry.identity, isCustom: entry.isCustom })
+      ) {
+        evictWarmPane(key);
+      }
+    }
+  }, [evictWarmPane]);
+
+  const setVisiblePaneWrapper = useCallback((targetWrapper: HTMLDivElement | null) => {
+    for (const entry of panePoolRef.current.values()) {
+      entry.wrapperEl.style.display = entry.wrapperEl === targetWrapper ? 'block' : 'none';
+    }
+    if (devWrapperRef.current) {
+      devWrapperRef.current.style.display =
+        devWrapperRef.current === targetWrapper ? 'block' : 'none';
+    }
+  }, []);
+
+  const enforceWarmPoolLimit = useCallback(() => {
+    while (panePoolRef.current.size > MAX_WARM_PANES) {
+      let evicted = false;
+      for (const key of panePoolRef.current.keys()) {
+        if (key !== activePaneKeyRef.current) {
+          evictWarmPane(key);
+          evicted = true;
+          break;
+        }
+      }
+      if (!evicted) break;
+    }
+  }, [evictWarmPane]);
+
+  // Mount verified manifest into PaneSession (reusing warm LRU iframe when available)
   const mountVerifiedPlugin = useCallback(
     async (
       manifest: PluginManifest,
@@ -387,9 +483,73 @@ export function App() {
       selId: string | null,
       mountSettings: SettingsValues,
       mountPluginState: PluginState,
+      meta: { pluginParam: string; identity: string; isCustom: boolean },
     ) => {
       if (!paneContainerRef.current) return;
+      const paneKey = `${meta.pluginParam}::${manifest.sha256}`;
+
+      destroyDevPane();
+
+      // If switching away from an entry whose approval was revoked, tear it down instead of keeping it warm
+      const prevKey = activePaneKeyRef.current;
+      if (prevKey && prevKey !== paneKey) {
+        const prevEntry = panePoolRef.current.get(prevKey);
+        if (
+          prevEntry &&
+          !hasPluginApproval(prevEntry.manifest, {
+            identity: prevEntry.identity,
+            isCustom: prevEntry.isCustom,
+          })
+        ) {
+          evictWarmPane(prevKey);
+        }
+      }
+
+      // Fast path: reuse an already-warm iframe for this plugin + DataSource
+      const warm = panePoolRef.current.get(paneKey);
+      if (warm && warm.dataSource === ds && warm.session.currentState === 'ready') {
+        mountSeqRef.current += 1;
+        activePaneKeyRef.current = paneKey;
+        // Move to MRU position in Map
+        panePoolRef.current.delete(paneKey);
+        panePoolRef.current.set(paneKey, warm);
+        sessionRef.current = warm.session;
+
+        setDevModeUrl(null);
+        setActiveManifest(manifest);
+        setActiveManifestBaseUrl(manifestBaseUrl);
+        setPaneError(null);
+        setSettingsSchema(warm.settingsSchema);
+        setSupportedExports(warm.supportedExports);
+        setVisiblePaneWrapper(warm.wrapperEl);
+        setPaneState('ready');
+
+        if (warm.locale !== localeRef.current) {
+          warm.locale = localeRef.current;
+          warm.session.setLocale(localeRef.current);
+        }
+        if (warm.rootPersonId !== rootId) {
+          warm.rootPersonId = rootId;
+          warm.session.setRootPerson(rootId);
+        }
+        if (warm.selectedPersonId !== selId) {
+          warm.selectedPersonId = selId;
+          warm.session.setSelectedPerson(selId);
+        }
+        if (JSON.stringify(warm.settings) !== JSON.stringify(mountSettings)) {
+          warm.settings = { ...mountSettings };
+          warm.session.setSettings(mountSettings);
+        }
+        return;
+      }
+
+      // Discard stale or failed entry for the same key before cold-mounting
+      if (warm) {
+        evictWarmPane(paneKey);
+      }
+
       const seq = ++mountSeqRef.current;
+      activePaneKeyRef.current = paneKey;
 
       setPaneState('booting');
       setPaneError(null);
@@ -399,6 +559,7 @@ export function App() {
       setActiveManifest(manifest);
       setActiveManifestBaseUrl(manifestBaseUrl);
 
+      let createdEntry: WarmPaneEntry | null = null;
       try {
         const verified = await bundleLoaderRef.current.loadVerifiedBundle(
           manifest,
@@ -406,10 +567,17 @@ export function App() {
         );
         if (seq !== mountSeqRef.current || !paneContainerRef.current) return;
 
-        sessionRef.current?.destroy();
+        const wrapperEl = document.createElement('div');
+        wrapperEl.className = 'h-full w-full';
+        paneContainerRef.current.appendChild(wrapperEl);
+
+        const isActiveEntry = () =>
+          activePaneKeyRef.current === paneKey &&
+          panePoolRef.current.get(paneKey)?.session === session;
+
         const session = new PaneSession({
           paneId: 'main-pane',
-          container: paneContainerRef.current,
+          container: wrapperEl,
           dataSource: ds,
           locale: localeRef.current,
           theme: 'light',
@@ -418,26 +586,38 @@ export function App() {
           settings: mountSettings,
           pluginState: mountPluginState,
           mediaProxy: mediaProxyRef.current,
-          queryCache: new QueryCache(),
+          queryCache: queryCacheRef.current,
           allowLocalHttpNetworkAccess: ALLOW_LOCAL_HTTP_NET,
           callbacks: {
             onStateChange: (st, err) => {
-              if (seq !== mountSeqRef.current) return;
+              if (!isActiveEntry()) return;
               setPaneState(st);
               if (err) setPaneError(err);
             },
             onReady: (ready) => {
-              if (seq !== mountSeqRef.current) return;
+              const entry = panePoolRef.current.get(paneKey);
+              if (entry && entry.session === session) {
+                entry.settingsSchema = ready.settingsSchema;
+                entry.supportedExports = ready.supportedExports;
+              }
+              if (!isActiveEntry()) return;
               setSettingsSchema(ready.settingsSchema);
               setSupportedExports(ready.supportedExports);
             },
             onSelectPerson: (pid) => {
-              if (seq !== mountSeqRef.current) return;
+              if (!isActiveEntry()) return;
+              const entry = panePoolRef.current.get(paneKey);
+              if (entry) entry.selectedPersonId = pid;
               setSelectedPersonId(pid);
               selectedPersonIdRef.current = pid;
             },
             onRequestRootPerson: (pid) => {
-              if (seq !== mountSeqRef.current) return;
+              if (!isActiveEntry()) return;
+              const entry = panePoolRef.current.get(paneKey);
+              if (entry) {
+                entry.rootPersonId = pid;
+                entry.selectedPersonId = pid;
+              }
               setRootPersonId(pid);
               rootPersonIdRef.current = pid;
               setSelectedPersonId(pid);
@@ -447,20 +627,24 @@ export function App() {
               sessionRef.current?.setSelectedPerson(pid);
             },
             onUpdatePluginState: (ps) => {
-              if (seq !== mountSeqRef.current) return;
+              if (!isActiveEntry()) return;
               setPluginState(ps);
               pluginStateRef.current = ps;
             },
             onUpdateSettingsSchema: (sc) => {
-              if (seq !== mountSeqRef.current) return;
+              const entry = panePoolRef.current.get(paneKey);
+              if (entry && entry.session === session) {
+                entry.settingsSchema = sc;
+              }
+              if (!isActiveEntry()) return;
               setSettingsSchema(sc);
             },
             onPopupBlocked: (info) => {
-              if (seq !== mountSeqRef.current) return;
+              if (!isActiveEntry()) return;
               setPopupToast(info);
             },
             onFatalError: (err) => {
-              if (seq !== mountSeqRef.current) return;
+              if (!isActiveEntry()) return;
               setPaneError(err.message);
             },
             onSubgraphLoaded: (people) => {
@@ -470,19 +654,44 @@ export function App() {
             },
           },
         });
+
+        createdEntry = {
+          key: paneKey,
+          pluginParam: meta.pluginParam,
+          wrapperEl,
+          session,
+          manifest,
+          manifestBaseUrl,
+          identity: meta.identity,
+          isCustom: meta.isCustom,
+          dataSource: ds,
+          settingsSchema: null,
+          supportedExports: [],
+          locale: localeRef.current,
+          rootPersonId: rootId,
+          selectedPersonId: selId,
+          settings: { ...mountSettings },
+        };
+        panePoolRef.current.set(paneKey, createdEntry);
+        enforceWarmPoolLimit();
+        setVisiblePaneWrapper(wrapperEl);
         sessionRef.current = session;
+
         await session.mountBundle(verified);
         if (seq !== mountSeqRef.current) {
-          session.destroy();
+          evictWarmPane(paneKey);
         }
       } catch (err) {
+        if (createdEntry) {
+          evictWarmPane(paneKey);
+        }
         if (seq !== mountSeqRef.current) return;
         const msg = err instanceof Error ? err.message : String(err);
         setPaneState('error');
         setPaneError(msg);
       }
     },
-    [syncUrl],
+    [destroyDevPane, enforceWarmPoolLimit, evictWarmPane, setVisiblePaneWrapper, syncUrl],
   );
 
   // Mount Dev Mode iframe into PaneSession
@@ -497,10 +706,17 @@ export function App() {
       setSettingsSchema(null);
       setSupportedExports([]);
       try {
-        sessionRef.current?.destroy();
+        clearWarmPool();
+        destroyDevPane();
+        activePaneKeyRef.current = null;
+        const wrapperEl = document.createElement('div');
+        wrapperEl.className = 'h-full w-full';
+        paneContainerRef.current.appendChild(wrapperEl);
+        devWrapperRef.current = wrapperEl;
+
         const session = new PaneSession({
           paneId: 'main-pane',
-          container: paneContainerRef.current,
+          container: wrapperEl,
           dataSource: ds,
           locale: localeRef.current,
           theme: 'light',
@@ -509,7 +725,7 @@ export function App() {
           settings: settingsRef.current,
           pluginState: pluginStateRef.current,
           mediaProxy: mediaProxyRef.current,
-          queryCache: new QueryCache(),
+          queryCache: queryCacheRef.current,
           callbacks: {
             onStateChange: (st, err) => {
               if (seq !== mountSeqRef.current) return;
@@ -560,6 +776,7 @@ export function App() {
             },
           },
         });
+        devSessionRef.current = session;
         sessionRef.current = session;
         await session.mountDevMode({
           url: localhostUrl,
@@ -567,6 +784,7 @@ export function App() {
         });
         if (seq !== mountSeqRef.current) {
           session.destroy();
+          wrapperEl.remove();
         }
       } catch (err) {
         if (seq !== mountSeqRef.current) return;
@@ -574,7 +792,7 @@ export function App() {
         setPaneError(err instanceof Error ? err.message : String(err));
       }
     },
-    [syncUrl],
+    [clearWarmPool, destroyDevPane, syncUrl],
   );
 
   const upsertCustomPlugin = useCallback((manifest: PluginManifest, manifestUrl: string) => {
@@ -656,6 +874,11 @@ export function App() {
           sId,
           options.settings,
           options.pluginState,
+          {
+            pluginParam: options.pluginParam,
+            identity: options.identity,
+            isCustom: options.isCustom,
+          },
         );
       }
     },
@@ -795,6 +1018,35 @@ export function App() {
     resolveAndRequestPlugin,
   ]);
 
+  // Delay showing the booting overlay so fast / cached plugin switches don't flash a spinner
+  useEffect(() => {
+    if (paneState !== 'booting') {
+      setShowBootingOverlay(false);
+      return;
+    }
+    const timer = window.setTimeout(() => setShowBootingOverlay(true), BOOTING_OVERLAY_DELAY_MS);
+    return () => window.clearTimeout(timer);
+  }, [paneState]);
+
+  // Preload curated offline plugin bundles in the background after registry loads
+  useEffect(() => {
+    if (registryPlugins.length === 0) return;
+    const curatedOffline = registryPlugins.filter((p) => p.curated && p.networkAccess.length === 0);
+    if (curatedOffline.length === 0) return;
+    const timer = window.setTimeout(() => {
+      for (const entry of curatedOffline) {
+        const resolvedUrl = new URL(entry.bundleUrl, entry.manifestBaseUrl).href;
+        if (bundleLoaderRef.current.hasCached(resolvedUrl, entry.sha256)) continue;
+        void bundleLoaderRef.current
+          .loadVerifiedBundle(extractPluginManifest(entry), entry.manifestBaseUrl)
+          .catch(() => {
+            // ignore background preload errors; foreground mount surfaces real errors
+          });
+      }
+    }, 600);
+    return () => window.clearTimeout(timer);
+  }, [registryPlugins]);
+
   // Keep URL updated while a dataset is loaded
   useEffect(() => {
     if (!dataSource) return;
@@ -823,10 +1075,16 @@ export function App() {
       localeRef.current = parsed.locale;
       void i18n.changeLanguage(parsed.locale);
       sessionRef.current?.setLocale(parsed.locale);
+      if (activePaneKeyRef.current) {
+        const activeEntry = panePoolRef.current.get(activePaneKeyRef.current);
+        if (activeEntry) activeEntry.locale = parsed.locale;
+      }
 
       if (shouldBeEmpty) {
-        sessionRef.current?.destroy();
+        clearWarmPool();
+        destroyDevPane();
         sessionRef.current = null;
+        activePaneKeyRef.current = null;
         setDataSource((prev) => {
           prev?.dispose();
           return null;
@@ -865,6 +1123,7 @@ export function App() {
           pluginStateRef.current = parsed.pluginState;
 
           if (pluginChanged || !sessionRef.current) {
+            clearWarmPool();
             await resolveAndRequestPlugin(parsed.plugin, registryPlugins, {
               overrideSource: {
                 ds: res.ds,
@@ -875,13 +1134,23 @@ export function App() {
               pluginState: parsed.pluginState,
             });
           } else {
+            clearWarmPool(activePaneKeyRef.current ?? undefined);
             try {
               await sessionRef.current.switchDataSource(res.ds, {
                 rootPersonId: res.nextRoot,
                 selectedPersonId: res.nextSelected,
-                queryCache: new QueryCache(),
+                queryCache: queryCacheRef.current,
               });
               sessionRef.current?.setSettings(parsed.settings);
+              if (activePaneKeyRef.current) {
+                const activeEntry = panePoolRef.current.get(activePaneKeyRef.current);
+                if (activeEntry) {
+                  activeEntry.dataSource = res.ds;
+                  activeEntry.rootPersonId = res.nextRoot;
+                  activeEntry.selectedPersonId = res.nextSelected;
+                  activeEntry.settings = { ...parsed.settings };
+                }
+              }
             } catch (err) {
               setPaneState('error');
               setPaneError(err instanceof Error ? err.message : String(err));
@@ -911,11 +1180,19 @@ export function App() {
               setRootPersonId(targetRoot);
               rootPersonIdRef.current = targetRoot;
               sessionRef.current?.setRootPerson(targetRoot);
+              if (activePaneKeyRef.current) {
+                const activeEntry = panePoolRef.current.get(activePaneKeyRef.current);
+                if (activeEntry) activeEntry.rootPersonId = targetRoot;
+              }
             }
             if (targetSelected !== selectedPersonIdRef.current) {
               setSelectedPersonId(targetSelected);
               selectedPersonIdRef.current = targetSelected;
               sessionRef.current?.setSelectedPerson(targetSelected);
+              if (activePaneKeyRef.current) {
+                const activeEntry = panePoolRef.current.get(activePaneKeyRef.current);
+                if (activeEntry) activeEntry.selectedPersonId = targetSelected;
+              }
             }
           })();
         }
@@ -927,15 +1204,16 @@ export function App() {
     };
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
-  }, [activateSourceSpec, registryPlugins, resolveAndRequestPlugin]);
+  }, [activateSourceSpec, clearWarmPool, destroyDevPane, registryPlugins, resolveAndRequestPlugin]);
 
   // Cleanup on unmount
   useEffect(() => {
     return () => {
-      sessionRef.current?.destroy();
+      clearWarmPool();
+      destroyDevPane();
       dataSourceRef.current?.dispose();
     };
-  }, []);
+  }, [clearWarmPool, destroyDevPane]);
 
   // Handlers
   const handleToggleRail = () => {
@@ -952,8 +1230,10 @@ export function App() {
 
   const handleBackToDataLoader = () => {
     mountSeqRef.current += 1;
-    sessionRef.current?.destroy();
+    clearWarmPool();
+    destroyDevPane();
     sessionRef.current = null;
+    activePaneKeyRef.current = null;
     setDataSource((prev) => {
       prev?.dispose();
       return null;
@@ -991,18 +1271,28 @@ export function App() {
         settings: restoredSettings,
       });
       if (sessionRef.current && (activeManifest || devModeUrl)) {
+        clearWarmPool(activePaneKeyRef.current ?? undefined);
         setPaneState('booting');
         try {
           await sessionRef.current.switchDataSource(res.ds, {
             rootPersonId: res.nextRoot,
             selectedPersonId: res.nextSelected,
-            queryCache: new QueryCache(),
+            queryCache: queryCacheRef.current,
           });
+          if (activePaneKeyRef.current) {
+            const activeEntry = panePoolRef.current.get(activePaneKeyRef.current);
+            if (activeEntry) {
+              activeEntry.dataSource = res.ds;
+              activeEntry.rootPersonId = res.nextRoot;
+              activeEntry.selectedPersonId = res.nextSelected;
+            }
+          }
         } catch (err) {
           setPaneState('error');
           setPaneError(err instanceof Error ? err.message : String(err));
         }
       } else {
+        clearWarmPool();
         await resolveAndRequestPlugin(pluginId, registryPlugins, {
           overrideSource: {
             ds: res.ds,
@@ -1017,6 +1307,7 @@ export function App() {
     [
       activateSourceSpec,
       activeManifest,
+      clearWarmPool,
       devModeUrl,
       registryPlugins,
       resolveAndRequestPlugin,
@@ -1149,6 +1440,11 @@ export function App() {
   };
 
   const handleRemoveCustomPlugin = (manifestUrl: string) => {
+    for (const [key, entry] of Array.from(panePoolRef.current.entries())) {
+      if (entry.pluginParam === manifestUrl) {
+        evictWarmPane(key);
+      }
+    }
     setCustomPlugins((prev) => {
       const next = prev.filter((p) => p.customManifestUrl !== manifestUrl);
       saveCustomPlugins(next);
@@ -1171,6 +1467,10 @@ export function App() {
     void i18n.changeLanguage(nextLocale);
     savePreferredLocale(nextLocale);
     sessionRef.current?.setLocale(nextLocale);
+    if (activePaneKeyRef.current) {
+      const activeEntry = panePoolRef.current.get(activePaneKeyRef.current);
+      if (activeEntry) activeEntry.locale = nextLocale;
+    }
   };
 
   const handleSettingsChange = (next: SettingsValues) => {
@@ -1178,6 +1478,10 @@ export function App() {
     settingsRef.current = next;
     settingsByPluginRef.current[activePluginParamRef.current] = next;
     sessionRef.current?.setSettings(next);
+    if (activePaneKeyRef.current) {
+      const activeEntry = panePoolRef.current.get(activePaneKeyRef.current);
+      if (activeEntry) activeEntry.settings = { ...next };
+    }
   };
 
   const handleResetSettings = () => {
@@ -1193,6 +1497,13 @@ export function App() {
     syncUrl(true, { rootPersonId: personId, selectedPersonId: personId });
     sessionRef.current?.setRootPerson(personId);
     sessionRef.current?.setSelectedPerson(personId);
+    if (activePaneKeyRef.current) {
+      const activeEntry = panePoolRef.current.get(activePaneKeyRef.current);
+      if (activeEntry) {
+        activeEntry.rootPersonId = personId;
+        activeEntry.selectedPersonId = personId;
+      }
+    }
   };
 
   const handleConnectDevMode = async (localhostUrl: string) => {
@@ -1268,6 +1579,11 @@ export function App() {
         sId,
         ctx.settings,
         ctx.pluginState,
+        {
+          pluginParam: ctx.pluginParam,
+          identity: req.identity,
+          isCustom: req.isCustom,
+        },
       );
     }
   };
@@ -1426,8 +1742,14 @@ export function App() {
               onLocaleChange={handleLocaleChange}
               onOpenCatalog={() => setCatalogModalOpen(true)}
               approvals={approvals}
-              onRevokeApproval={(key) => setApprovals(revokePluginApproval(key))}
-              onClearApprovals={() => setApprovals(clearAllPluginApprovals())}
+              onRevokeApproval={(key) => {
+                setApprovals(revokePluginApproval(key));
+                evictInactiveUnapprovedPanes();
+              }}
+              onClearApprovals={() => {
+                setApprovals(clearAllPluginApprovals());
+                evictInactiveUnapprovedPanes();
+              }}
             />
           </div>
         </header>
@@ -1529,7 +1851,7 @@ export function App() {
               />
             )}
 
-            {paneState === 'booting' && (
+            {showBootingOverlay && (
               <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center bg-slate-50/80">
                 <div className="flex items-center gap-2.5 rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm font-medium text-slate-700 shadow-sm">
                   <Loader2 className="h-4 w-4 animate-spin text-blue-600" />
