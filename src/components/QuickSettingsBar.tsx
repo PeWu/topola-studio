@@ -1,0 +1,302 @@
+import type { SettingsField, SettingsSchema, SettingsValues } from '@oaksjs/plugin/types';
+import { Minus, Plus, RotateCcw, SlidersHorizontal } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
+
+interface Props {
+  schema: SettingsSchema | null;
+  values: SettingsValues;
+  drawerOpen: boolean;
+  onChange: (next: SettingsValues) => void;
+  onResetDefaults: () => void;
+  onToggleDrawer: () => void;
+}
+
+/** Counts how many fields in `schema` currently differ from their default values. */
+export function countModifiedSettings(
+  schema: SettingsSchema | null,
+  values: SettingsValues,
+): number {
+  if (!schema) return 0;
+  let count = 0;
+  for (const sec of schema.sections) {
+    for (const f of sec.fields) {
+      if (values[f.key] !== undefined && values[f.key] !== f.default) {
+        count++;
+      }
+    }
+  }
+  return count;
+}
+
+/** Extracts a map of field keys to their default values from a plugin `SettingsSchema`. */
+export function extractSchemaDefaults(schema: SettingsSchema | null): SettingsValues {
+  const defaults: SettingsValues = {};
+  if (!schema) return defaults;
+  for (const sec of schema.sections) {
+    for (const f of sec.fields) {
+      defaults[f.key] = f.default;
+    }
+  }
+  return defaults;
+}
+
+/**
+ * Compact, schema-driven contextual quick-configuration bar rendered directly above the
+ * visualization canvas so users immediately see that they can customize the active
+ * visualization and can tweak primary controls in 1 click without hunting for a drawer.
+ */
+export function QuickSettingsBar({
+  schema,
+  values,
+  drawerOpen,
+  onChange,
+  onResetDefaults,
+  onToggleDrawer,
+}: Props) {
+  const { t } = useTranslation();
+  if (!schema) return null;
+
+  const allFields = schema.sections.flatMap((sec) => sec.fields);
+  if (allFields.length === 0) return null;
+
+  // Surface up to 4 inline-renderable controls directly above the canvas;
+  // string fields stay in SettingsDrawer and are counted accurately in hiddenCount.
+  const inlineCandidates = allFields.filter((f) => f.type !== 'string');
+  const quickFields = inlineCandidates.slice(0, 4);
+  const hiddenCount = Math.max(0, allFields.length - quickFields.length);
+  const modifiedCount = countModifiedSettings(schema, values);
+
+  const updateField = (key: string, val: boolean | number | string) => {
+    onChange({ ...values, [key]: val });
+  };
+
+  const renderQuickControl = (field: SettingsField, idx: number) => {
+    const current = values[field.key] ?? field.default;
+
+    // Select with <= 5 options: first select becomes 1-click segmented pills; subsequent short selects become compact pill group or select
+    if (field.type === 'select') {
+      const usePills = field.options.length <= 5 && (idx === 0 || field.options.length <= 3);
+      if (usePills) {
+        return (
+          <div
+            key={field.key}
+            role="group"
+            aria-label={field.label}
+            data-testid={`quick-setting-${field.key}`}
+            className="flex items-center gap-1.5"
+          >
+            <span className="hidden text-[11px] font-semibold text-slate-500 xl:inline">
+              {field.label}
+            </span>
+            <div className="inline-flex rounded-lg border border-slate-200 bg-slate-100/90 p-0.5">
+              {field.options.map((opt) => {
+                const active = String(current) === opt.value;
+                return (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    aria-pressed={active}
+                    data-testid={`quick-opt-${field.key}-${opt.value}`}
+                    onClick={() => updateField(field.key, opt.value)}
+                    className={`rounded-md px-2 py-1 text-xs font-semibold whitespace-nowrap transition ${
+                      active
+                        ? 'bg-white text-blue-700 shadow-2xs ring-1 ring-blue-200/80'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        );
+      }
+
+      const selectId = `quick-select-${field.key}`;
+      return (
+        <div
+          key={field.key}
+          data-testid={`quick-setting-${field.key}`}
+          className="flex items-center gap-1.5"
+        >
+          <label
+            htmlFor={selectId}
+            className="text-[11px] font-semibold whitespace-nowrap text-slate-500"
+          >
+            {field.label}
+          </label>
+          <select
+            id={selectId}
+            value={String(current)}
+            onChange={(e) => updateField(field.key, e.target.value)}
+            className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs font-semibold text-slate-800 hover:border-slate-300 focus:border-blue-500 focus:outline-none"
+          >
+            {field.options.map((opt) => (
+              <option key={opt.value} value={opt.value}>
+                {opt.label}
+              </option>
+            ))}
+          </select>
+        </div>
+      );
+    }
+
+    if (field.type === 'number') {
+      const numVal = Number(current);
+      const step = field.step ?? 1;
+      const canDec = field.min === undefined || numVal > field.min;
+      const canInc = field.max === undefined || numVal < field.max;
+      return (
+        <div
+          key={field.key}
+          data-testid={`quick-setting-${field.key}`}
+          className="flex items-center gap-1.5"
+        >
+          <span className="text-[11px] font-semibold whitespace-nowrap text-slate-500">
+            {field.label}
+          </span>
+          <div className="inline-flex items-center rounded-lg border border-slate-200 bg-white">
+            <button
+              type="button"
+              disabled={!canDec}
+              aria-label={`${field.label} −`}
+              data-testid={`quick-dec-${field.key}`}
+              onClick={() => {
+                const next =
+                  field.min !== undefined ? Math.max(field.min, numVal - step) : numVal - step;
+                updateField(field.key, next);
+              }}
+              className="flex h-6 w-6 items-center justify-center text-slate-600 hover:bg-slate-100 disabled:opacity-35"
+            >
+              <Minus className="h-3 w-3" />
+            </button>
+            <span
+              data-testid={`quick-val-${field.key}`}
+              className="min-w-[24px] px-1 text-center font-mono text-xs font-bold text-slate-800"
+            >
+              {numVal}
+            </span>
+            <button
+              type="button"
+              disabled={!canInc}
+              aria-label={`${field.label} +`}
+              data-testid={`quick-inc-${field.key}`}
+              onClick={() => {
+                const next =
+                  field.max !== undefined ? Math.min(field.max, numVal + step) : numVal + step;
+                updateField(field.key, next);
+              }}
+              className="flex h-6 w-6 items-center justify-center text-slate-600 hover:bg-slate-100 disabled:opacity-35"
+            >
+              <Plus className="h-3 w-3" />
+            </button>
+          </div>
+        </div>
+      );
+    }
+
+    if (field.type === 'boolean') {
+      const checked = Boolean(current);
+      return (
+        <button
+          key={field.key}
+          type="button"
+          role="switch"
+          aria-checked={checked}
+          data-testid={`quick-toggle-${field.key}`}
+          onClick={() => updateField(field.key, !checked)}
+          className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-semibold whitespace-nowrap transition ${
+            checked
+              ? 'border-blue-300 bg-blue-50 text-blue-800'
+              : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:text-slate-800'
+          }`}
+        >
+          <span
+            className={`h-2 w-2 rounded-full transition ${
+              checked ? 'bg-blue-600' : 'bg-slate-300'
+            }`}
+          />
+          <span>{field.label}</span>
+        </button>
+      );
+    }
+
+    if (field.type === 'color') {
+      const colorId = `quick-color-${field.key}`;
+      return (
+        <div
+          key={field.key}
+          data-testid={`quick-setting-${field.key}`}
+          className="flex items-center gap-1.5"
+        >
+          <label htmlFor={colorId} className="text-[11px] font-semibold text-slate-500">
+            {field.label}
+          </label>
+          <input
+            id={colorId}
+            type="color"
+            value={String(current)}
+            onChange={(e) => updateField(field.key, e.target.value)}
+            className="h-6 w-8 cursor-pointer rounded border border-slate-300"
+          />
+        </div>
+      );
+    }
+
+    return null;
+  };
+
+  return (
+    <div
+      data-testid="quick-settings-bar"
+      className="flex shrink-0 items-center justify-between gap-2 border-b border-slate-200 bg-white/95 px-3 py-1.5 md:flex-wrap"
+    >
+      <div className="flex min-w-0 flex-1 flex-nowrap items-center gap-2.5 overflow-x-auto md:flex-wrap md:overflow-visible">
+        {quickFields.map((field, idx) => renderQuickControl(field, idx))}
+      </div>
+
+      {(modifiedCount > 0 || hiddenCount > 0) && (
+        <div className="flex shrink-0 items-center gap-1.5">
+          {modifiedCount > 0 && (
+            <button
+              type="button"
+              data-testid="btn-quick-reset"
+              onClick={onResetDefaults}
+              title={t('resetDefaultsBtn')}
+              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs font-medium text-slate-600 transition hover:border-slate-300 hover:bg-slate-50 hover:text-slate-900"
+            >
+              <RotateCcw className="h-3 w-3" />
+              <span className="hidden sm:inline">{t('resetDefaultsBtn')}</span>
+            </button>
+          )}
+
+          {hiddenCount > 0 && (
+            <button
+              type="button"
+              data-testid="btn-quick-customize"
+              aria-expanded={drawerOpen}
+              onClick={onToggleDrawer}
+              className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-semibold whitespace-nowrap transition ${
+                drawerOpen
+                  ? 'border-blue-400 bg-blue-50 text-blue-700'
+                  : 'border-slate-200 bg-slate-50 text-slate-700 hover:border-blue-300 hover:bg-blue-50/50 hover:text-blue-700'
+              }`}
+            >
+              <SlidersHorizontal className="h-3.5 w-3.5" />
+              <span>{t('quickOptionsAllBtn')}</span>
+              {modifiedCount > 0 && (
+                <span
+                  data-testid="quick-modified-badge"
+                  className="rounded-full bg-blue-600 px-1.5 py-0.2 text-[10px] font-bold text-white"
+                >
+                  {modifiedCount}
+                </span>
+              )}
+            </button>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}

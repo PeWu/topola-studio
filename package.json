@@ -1,0 +1,48 @@
+{
+  "name": "topola-studio",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/PeWu/topola-studio.git"
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "build:gh-pages": "VITE_BASE_URL=./ VITE_STRICT_FRAME_SRC=1 pnpm build",
+    "build:wikitree": "VITE_BASE_URL=./ VITE_STRICT_FRAME_SRC=1 VITE_TARGET_HOST=apps.wikitree.com pnpm build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit",
+    "test:e2e": "playwright test",
+    "format": "prettier --write .",
+    "format:check": "prettier --check ."
+  },
+  "dependencies": {
+    "@oaksjs/datasource": "^0.2.1",
+    "@oaksjs/plugin": "^0.1.1",
+    "@oaksjs/shell": "^0.2.1",
+    "@radix-ui/react-dialog": "^1.1.11",
+    "@radix-ui/react-dropdown-menu": "^2.1.12",
+    "@radix-ui/react-tabs": "^1.1.9",
+    "i18next": "^27.2.12",
+    "lucide-react": "^0.511.0",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0",
+    "react-i18next": "^18.0.3"
+  },
+  "devDependencies": {
+    "@oaksjs/devtools": "^0.2.1",
+    "@playwright/test": "1.58.2",
+    "@tailwindcss/vite": "^4.1.7",
+    "@types/node": "^22.15.0",
+    "@types/react": "^19.1.2",
+    "@types/react-dom": "^19.1.2",
+    "@vitejs/plugin-react": "^4.4.1",
+    "prettier": "^3.5.3",
+    "tailwindcss": "^4.1.7",
+    "typescript": "^5.8.3",
+    "vite": "^6.3.5"
+  }
+}

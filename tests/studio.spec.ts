@@ -1,0 +1,711 @@
+import fs from 'node:fs';
+import http from 'node:http';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { buildPluginBundleInMemory } from '@oaksjs/devtools/pack';
+import { expect, test } from '@playwright/test';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const studioRoot = path.resolve(__dirname, '..');
+const fixtureBundles = new Map<string, { text: string; sha256: string }>();
+
+const SAMPLE_REMOTE_GED = `0 HEAD
+1 CHAR UTF-8
+0 @I1@ INDI
+1 NAME Maria /Curie-Skłodowska/
+1 SEX F
+1 BIRT
+2 DATE 7 NOV 1867
+2 PLAC Warszawa, Polska
+0 TRLR`;
+
+let fixtureServer: http.Server;
+let fixtureOrigin: string;
+let allowedOriginServer: http.Server;
+let allowedOrigin: string;
+
+test.beforeAll(async () => {
+  for (const name of ['reference-plugin', 'network-test-plugin'] as const) {
+    const built = await buildPluginBundleInMemory({
+      cwd: studioRoot,
+      entry: `tests/fixtures/${name}.ts`,
+      minify: false,
+    });
+    fixtureBundles.set(name, { text: built.bundleText, sha256: built.sha256 });
+  }
+
+  allowedOriginServer = http.createServer((_req, res) => {
+    res.writeHead(200, {
+      'Content-Type': 'text/plain',
+      'Access-Control-Allow-Origin': '*',
+    });
+    res.end('STUDIO_NET_OK');
+  });
+  await new Promise<void>((r) => allowedOriginServer.listen(0, '127.0.0.1', r));
+  allowedOrigin = `http://127.0.0.1:${(allowedOriginServer.address() as { port: number }).port}`;
+
+  fixtureServer = http.createServer((req, res) => {
+    const urlPath = (req.url || '/').split('?')[0]!;
+    const cors = { 'Access-Control-Allow-Origin': '*' };
+
+    if (urlPath === '/sample.ged') {
+      res.writeHead(200, { ...cors, 'Content-Type': 'text/plain; charset=utf-8' });
+      res.end(
+        `${SAMPLE_REMOTE_GED.replace('0 TRLR', `1 OBJE @O1@\n0 @O1@ OBJE\n1 FILE ${fixtureOrigin}/portrait.svg\n2 FORM svg\n0 TRLR`)}`,
+      );
+      return;
+    }
+    if (urlPath === '/portrait.svg') {
+      res.writeHead(200, { ...cors, 'Content-Type': 'image/svg+xml' });
+      res.end(
+        '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><circle cx="32" cy="32" r="28" fill="#2563eb"/></svg>',
+      );
+      return;
+    }
+    if (urlPath === '/custom-manifest.json') {
+      res.writeHead(200, { ...cors, 'Content-Type': 'application/json' });
+      res.end(
+        JSON.stringify({
+          id: 'custom-ref-plugin',
+          title: 'Custom Reference Fixture',
+          description: 'Uncurated fixture plugin for security gate E2E testing.',
+          author: 'Test Author',
+          protocolVersion: '1',
+          bundleUrl: `${fixtureOrigin}/reference-plugin.js`,
+          sha256: fixtureBundles.get('reference-plugin')!.sha256,
+          networkAccess: [],
+          supportedFormats: ['simple'],
+          capabilities: { queries: ['getAncestors', 'getDescendants', 'getAll'] },
+        }),
+      );
+      return;
+    }
+    if (urlPath === '/network-manifest.json') {
+      res.writeHead(200, { ...cors, 'Content-Type': 'application/json' });
+      res.end(
+        JSON.stringify({
+          id: 'network-fixture-plugin',
+          title: 'Network Fixture Plugin',
+          description: 'Fixture plugin declaring scoped networkAccess.',
+          author: 'Test Author',
+          protocolVersion: '1',
+          bundleUrl: `${fixtureOrigin}/network-test-plugin.js`,
+          sha256: fixtureBundles.get('network-test-plugin')!.sha256,
+          networkAccess: [allowedOrigin],
+          supportedFormats: ['simple'],
+          capabilities: { queries: ['getAll'] },
+        }),
+      );
+      return;
+    }
+    if (urlPath === '/reference-plugin.js' || urlPath === '/network-test-plugin.js') {
+      const name = path.basename(urlPath, '.js');
+      const bundle = fixtureBundles.get(name);
+      if (bundle) {
+        res.writeHead(200, { ...cors, 'Content-Type': 'text/javascript; charset=utf-8' });
+        res.end(bundle.text);
+        return;
+      }
+    }
+    res.writeHead(404, cors);
+    res.end('Not found');
+  });
+  await new Promise<void>((r) => fixtureServer.listen(0, '127.0.0.1', r));
+  fixtureOrigin = `http://127.0.0.1:${(fixtureServer.address() as { port: number }).port}`;
+});
+
+test.afterAll(async () => {
+  await Promise.all([
+    new Promise((r) => fixtureServer.close(r)),
+    new Promise((r) => allowedOriginServer.close(r)),
+  ]);
+});
+
+test('unified shell starts with Left Visualization Rail + centered DataLoaderPanel, 1-click sample launch & Fancy Tree', async ({
+  page,
+}) => {
+  await page.goto('/');
+
+  // 1. Unified layout from second 0: Left Visualization Rail + centered DataLoaderPanel + calm topbar (no search/export yet)
+  await expect(page.getByTestId('visualization-rail')).toBeVisible();
+  await expect(page.getByTestId('rail-plugin-topola-oaks')).toBeVisible();
+  await expect(page.getByTestId('rail-plugin-fancy-tree-oaks')).toBeVisible();
+  await expect(page.getByTestId('rail-plugin-person-info-oaks')).toBeVisible();
+  await expect(page.getByTestId('data-loader-panel')).toBeVisible();
+  await expect(page.getByTestId('launcher-file-dropzone')).toBeVisible();
+  await expect(page.getByTestId('launcher-url-input')).toBeVisible();
+  await expect(page.getByTestId('btn-dataset-switcher')).toHaveCount(0);
+  await expect(page.getByTestId('person-search-input')).toHaveCount(0);
+
+  // Pre-select Person Info on the left rail, then 1-click Skłodowska–Curie sample in center
+  await page.getByTestId('rail-plugin-person-info-oaks').click();
+  await expect(page.getByTestId('rail-plugin-person-info-oaks')).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  await page.getByTestId('preset-dataset-curie').click();
+
+  // 2. Center transitions smoothly to Person Info rendering Marie Curie (no unnecessary settings bar/button)
+  const infoFrame = page.frameLocator('iframe[data-oaks-plugin="person-info-oaks"]');
+  await expect(infoFrame.locator('h1')).toContainText('Maria Skłodowska-Curie');
+  await expect(page.getByTestId('data-loader-panel')).toHaveCount(0);
+  await expect(page.getByTestId('visualization-rail')).toHaveAttribute('data-collapsed', 'false');
+  await expect(page.getByTestId('quick-settings-bar')).toHaveCount(0);
+
+  // Collapse & expand the left rail
+  await page.getByTestId('btn-toggle-rail').click();
+  await expect(page.getByTestId('visualization-rail')).toHaveAttribute('data-collapsed', 'true');
+  await page.getByTestId('btn-toggle-rail').click();
+  await expect(page.getByTestId('visualization-rail')).toHaveAttribute('data-collapsed', 'false');
+
+  // 3. Switch visualizations in 1 click from the same left rail (Fancy Tree -> Topola Tree Chart)
+  await page.getByTestId('rail-plugin-fancy-tree-oaks').click();
+  await expect(
+    page.frameLocator('iframe[data-oaks-plugin="fancy-tree-oaks"]').locator('#fancy-tree-chart'),
+  ).toBeVisible();
+
+  await page.getByTestId('rail-plugin-topola-oaks').click();
+  await expect(
+    page.frameLocator('iframe[data-oaks-plugin="topola-oaks"]').locator('#topola-chart'),
+  ).toBeVisible();
+
+  // 4. Tree selection dropdown shows ONLY recently used (empty for samples) + Home Screen link to load data
+  await page.getByTestId('btn-dataset-switcher').click();
+  await expect(page.getByTestId('dataset-switcher-menu')).toBeVisible();
+  await expect(page.getByTestId('switcher-upload-file')).toHaveCount(0);
+  await expect(page.getByTestId('switcher-load-url')).toHaveCount(0);
+  await expect(page.getByTestId('switcher-preset-demo')).toHaveCount(0);
+  await expect(page.getByTestId('switcher-recent-preset:curie')).toHaveCount(0);
+  await page.getByTestId('switcher-back-launcher').click();
+  await expect(page.getByTestId('data-loader-panel')).toBeVisible();
+
+  // Switch to Kowalski–Nowak sample from home screen keeping Topola Tree Chart
+  await page.getByTestId('preset-dataset-demo').click();
+  await expect(page.getByTestId('btn-dataset-switcher')).toContainText('Kowalski–Nowak');
+
+  // 5. Clicking Brand logo returns center to DataLoaderPanel (left rail stays put, sample trees not in Recent)
+  await page.getByTestId('btn-brand-home').click();
+  await expect(page.getByTestId('data-loader-panel')).toBeVisible();
+  await expect(page.getByTestId('visualization-rail')).toBeVisible();
+  await expect(page.getByTestId('launcher-recent-datasets')).toHaveCount(0);
+});
+
+test('inline Quick-Config Bar, simplified Topola options, gear-menu en/pl locale, Print label & per-plugin persistence', async ({
+  page,
+}) => {
+  await page.goto('/?source=demo');
+
+  const topolaFrame = page.frameLocator('iframe[data-oaks-plugin="topola-oaks"]');
+  await expect(topolaFrame.locator('#topola-chart')).toBeVisible();
+  await expect(topolaFrame.locator('svg text').first()).toBeVisible();
+
+  // Quick-Config Bar: Topola has 4 chart types (no fancy), 2 orientations (Horizontal/Vertical), and Card Style (look) moved to Customize drawer
+  await expect(page.getByTestId('quick-settings-bar')).toBeVisible();
+  await expect(page.getByTestId('quick-opt-chartType-fancy')).toHaveCount(0);
+  await expect(page.getByTestId('quick-setting-look')).toHaveCount(0);
+  await expect(page.getByTestId('quick-opt-direction-right')).toContainText('Horizontal');
+  await expect(page.getByTestId('quick-opt-direction-down')).toContainText('Vertical');
+  await expect(page.getByTestId('quick-opt-direction-down')).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+
+  // Switch Topola chart type to Ancestors in 1 click
+  await page.getByTestId('quick-opt-chartType-ancestors').click();
+  await expect(page.getByTestId('quick-opt-chartType-ancestors')).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  await expect(page.getByTestId('quick-modified-badge')).toContainText('1');
+
+  // Switch to Fancy Tree and change color scheme to By Sex
+  await page.getByTestId('rail-plugin-fancy-tree-oaks').click();
+  const fancySexBtn = page.getByTestId('quick-opt-colorScheme-sex');
+  await expect(fancySexBtn).toBeVisible();
+  await fancySexBtn.click();
+  await expect(fancySexBtn).toHaveAttribute('aria-pressed', 'true');
+
+  // Switch back to Topola Tree Chart -> previously chosen 'ancestors' setting is preserved
+  await page.getByTestId('rail-plugin-topola-oaks').click();
+  await expect(page.getByTestId('quick-opt-chartType-ancestors')).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+
+  // Reset defaults in 1 click from Quick-Config Bar
+  await page.getByTestId('btn-quick-reset').click();
+  await expect(page.getByTestId('quick-opt-chartType-hourglass')).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+
+  // Switch locale en -> pl via Gear menu and verify Topola options, Print label, and dataset label localize
+  await page.getByTestId('btn-studio-menu').click();
+  await page.getByTestId('btn-locale-pl').click();
+  await page.keyboard.press('Escape');
+
+  await expect(page.getByTestId('btn-dataset-switcher')).toContainText(
+    'Rodzina Kowalskich i Nowaków',
+  );
+  await expect(page.getByTestId('quick-opt-direction-right')).toContainText('Poziomo');
+  await expect(page.getByTestId('quick-opt-direction-down')).toContainText('Pionowo');
+
+  // Verify Print export option is simply "Drukuj" (no "(izolowane)")
+  await page.getByTestId('btn-export-menu').click();
+  await expect(page.getByTestId('export-option-print-html')).toHaveText('Drukuj');
+
+  // Verify Topola live chart has +/- expanders, but exported SVG strips them completely
+  await expect(topolaFrame.locator('g.expander').first()).toBeVisible();
+  const [svgDownload] = await Promise.all([
+    page.waitForEvent('download'),
+    page.getByTestId('export-option-svg').click(),
+  ]);
+  const svgPath = await svgDownload.path();
+  expect(svgPath).toBeTruthy();
+  const exportedSvg = fs.readFileSync(svgPath!, 'utf8');
+  expect(exportedSvg).toContain('<svg');
+  expect(exportedSvg).not.toMatch(/class="expanders?"/);
+  expect(exportedSvg).not.toContain('data-expander-key');
+
+  // Hybrid person search with Polish diacritic folding ("zolc" finds "Maria Żółć"); clicking directly focuses her as root
+  await page.getByTestId('person-search-input').fill('zolc');
+  await expect(page.getByTestId('person-search-results')).toContainText('Maria Żółć');
+  await page.getByTestId('person-search-result-I5').click();
+  await expect(page).toHaveURL(/root=I5/);
+
+  // Switch via Left Rail to Person Info Page -> shows Maria Żółć, then navigate to Piotr Kowalski via family link
+  await page.getByTestId('rail-plugin-person-info-oaks').click();
+  const infoFrame = page.frameLocator('iframe[data-oaks-plugin="person-info-oaks"]');
+  await expect(infoFrame.locator('h1')).toContainText('Maria Żółć');
+  await expect(infoFrame.locator('h2').first()).toContainText('Najbliższa rodzina');
+  await infoFrame.locator('.family-link', { hasText: 'Piotr Kowalski' }).click();
+  await expect(infoFrame.locator('h1')).toContainText('Piotr Kowalski');
+});
+
+test('uploads local .ged file directly in center DataLoaderPanel, shows in Recent, persists in IndexedDB across reload, and deletes cleanly', async ({
+  page,
+}) => {
+  await page.goto('/');
+
+  // Pre-select Person Info on left rail, upload file in center -> mounts directly
+  await page.getByTestId('rail-plugin-person-info-oaks').click();
+  await page.getByTestId('launcher-file-input').setInputFiles({
+    name: 'curie.ged',
+    mimeType: 'text/plain',
+    buffer: Buffer.from(SAMPLE_REMOTE_GED, 'utf8'),
+  });
+
+  const infoFrame = page.frameLocator('iframe[data-oaks-plugin="person-info-oaks"]');
+  await expect(infoFrame.locator('h1')).toContainText('Maria Curie-Skłodowska');
+
+  // User's uploaded file DOES appear in Recently Used when returning to DataLoaderPanel
+  await page.getByTestId('btn-brand-home').click();
+  await expect(page.getByTestId('launcher-recent-datasets')).toBeVisible();
+  await page.locator('[data-testid^="launcher-recent-local:"]').first().click();
+  await expect(infoFrame.locator('h1')).toContainText('Maria Curie-Skłodowska');
+
+  // Reload page: IndexedDB persistence restores the exact local tree seamlessly
+  await page.reload();
+  await expect(
+    page.frameLocator('iframe[data-oaks-plugin="person-info-oaks"]').locator('h1'),
+  ).toContainText('Maria Curie-Skłodowska');
+
+  // Tree dropdown lists the recently used uploaded tree + Home Screen link; return home and delete from browser
+  await page.getByTestId('btn-dataset-switcher').click();
+  await expect(page.locator('[data-testid^="switcher-recent-local:"]')).toHaveCount(1);
+  await page.getByTestId('switcher-back-launcher').click();
+  await expect(page.getByTestId('data-loader-panel')).toContainText('curie.ged');
+  await page.locator('[data-testid^="delete-tree-"]').first().click();
+  await expect(page.getByTestId('data-loader-panel')).not.toContainText('curie.ged');
+});
+
+test('loads GEDCOM from URL with Enter key in center DataLoaderPanel AND via unified dataset menu in workspace', async ({
+  page,
+}) => {
+  // 1. Directly on initial screen: select Person Info on left rail, paste URL and press Enter -> mounts immediately
+  await page.goto('/');
+  await page.getByTestId('rail-plugin-person-info-oaks').click();
+  const launcherUrlInput = page.getByTestId('launcher-url-input');
+  await launcherUrlInput.fill(`${fixtureOrigin}/sample.ged`);
+  await launcherUrlInput.press('Enter');
+
+  const infoFrame = page.frameLocator('iframe[data-oaks-plugin="person-info-oaks"]');
+  await expect(infoFrame.locator('h1')).toContainText('Maria Curie-Skłodowska');
+  // Remote OBJE.FILE HTTPS portrait renders inside Person Info Page and Topola Tree Chart!
+  await expect(infoFrame.locator('img[alt="Maria Curie-Skłodowska"]')).toBeVisible();
+
+  await page.getByTestId('rail-plugin-topola-oaks').click();
+  await expect(
+    page
+      .frameLocator('iframe[data-oaks-plugin="topola-oaks"]')
+      .locator('#topola-chart image')
+      .first(),
+  ).toBeVisible();
+  await page.getByTestId('rail-plugin-person-info-oaks').click();
+
+  // 2. From inside workspace: tree dropdown -> Home Screen link returns to DataLoaderPanel to load another URL
+  await page.getByTestId('btn-dataset-switcher').click();
+  await expect(page.locator('[data-testid^="switcher-recent-url:"]')).toHaveCount(1);
+  await page.getByTestId('switcher-back-launcher').click();
+  const reloadUrlInput = page.getByTestId('launcher-url-input');
+  await expect(reloadUrlInput).toBeVisible();
+  await reloadUrlInput.fill(`${fixtureOrigin}/sample.ged`);
+  await reloadUrlInput.press('Enter');
+  await expect(infoFrame.locator('h1')).toContainText('Maria Curie-Skłodowska');
+});
+
+test('proposes CORS proxy only AFTER direct fetch fails and loads only when user clicks Retry via CORS proxy', async ({
+  page,
+}) => {
+  let proxyCalls = 0;
+  await page.route(/https:\/\/cors-blocked\.example\/family\.ged/, async (route) => {
+    await route.abort('failed');
+  });
+  await page.route(
+    /https:\/\/topolaproxy\.bieda\.it\/https:\/\/cors-blocked\.example\/family\.ged/,
+    async (route) => {
+      proxyCalls += 1;
+      await route.fulfill({
+        status: 200,
+        contentType: 'text/plain; charset=utf-8',
+        headers: { 'Access-Control-Allow-Origin': '*' },
+        body: SAMPLE_REMOTE_GED,
+      });
+    },
+  );
+
+  await page.goto('/');
+  await page.getByTestId('rail-plugin-person-info-oaks').click();
+  const urlInput = page.getByTestId('launcher-url-input');
+  await urlInput.fill('https://cors-blocked.example/family.ged');
+  await urlInput.press('Enter');
+
+  // Direct fetch failed: proxy must NOT have been called silently, and Retry via CORS proxy offer appears
+  await expect(page.getByTestId('cors-proxy-offer')).toBeVisible();
+  expect(proxyCalls).toBe(0);
+
+  // User explicitly opts in -> loads via proxy and shows Via CORS proxy badge
+  await page.getByTestId('btn-retry-cors-proxy').click();
+  await expect(
+    page.frameLocator('iframe[data-oaks-plugin="person-info-oaks"]').locator('h1'),
+  ).toContainText('Maria Curie-Skłodowska');
+  await expect(page.getByTestId('cors-proxy-badge')).toBeVisible();
+  expect(proxyCalls).toBe(1);
+});
+
+test('connects Public WikiTree source (mocked API) via center DataLoaderPanel and renders profile', async ({
+  page,
+}) => {
+  await page.route(/api\.wikitree\.com\/api\.php/, async (route) => {
+    const url = new URL(route.request().url().replace('https://topolaproxy.bieda.it/', ''));
+    const action = url.searchParams.get('action');
+    if (action === 'getPeople') {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        headers: { 'Access-Control-Allow-Origin': '*' },
+        body: JSON.stringify([
+          {
+            people: {
+              'Windsor-1': {
+                Id: 100,
+                Name: 'Windsor-1',
+                FirstName: 'Elizabeth',
+                LastNameAtBirth: 'Windsor',
+                LongName: 'Elizabeth Windsor',
+                Gender: 'Female',
+                BirthDate: '1926-04-21',
+                BirthLocation: 'London, England',
+                Father: 101,
+              },
+              'Windsor-2': {
+                Id: 101,
+                Name: 'Windsor-2',
+                FirstName: 'George',
+                LastNameAtBirth: 'Windsor',
+                LongName: 'George Windsor',
+                Gender: 'Male',
+              },
+            },
+          },
+        ]),
+      });
+      return;
+    }
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      headers: { 'Access-Control-Allow-Origin': '*' },
+      body: JSON.stringify([{ matches: [] }]),
+    });
+  });
+
+  await page.goto('/');
+  await page.getByTestId('rail-plugin-person-info-oaks').click();
+  await page.getByTestId('launcher-wikitree-input').fill('Windsor-1');
+  await page.getByTestId('launcher-wikitree-submit').click();
+
+  await expect(page.getByTestId('btn-dataset-switcher')).toContainText('WikiTree (Windsor-1)');
+  await expect(
+    page.frameLocator('iframe[data-oaks-plugin="person-info-oaks"]').locator('h1'),
+  ).toContainText('Elizabeth Windsor');
+});
+
+test('narrow mobile viewport keeps Dataset Switcher, Export, Gear Menu, 1-click visualization switcher, and Quick-Config Bar inside viewport', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/?source=demo');
+
+  // Topbar controls all remain visible AND unclipped inside 390px viewport
+  await expect(page.getByTestId('btn-dataset-switcher')).toBeVisible();
+  await expect(page.getByTestId('btn-export-menu')).toBeVisible();
+  await expect(page.getByTestId('btn-studio-menu')).toBeVisible();
+  const gearBox = await page.getByTestId('btn-studio-menu').boundingBox();
+  expect(gearBox).not.toBeNull();
+  expect(gearBox!.x + gearBox!.width).toBeLessThanOrEqual(390);
+
+  // Desktop left rail is hidden; compact mobile horizontal switcher is visible
+  await expect(page.getByTestId('mobile-visualization-bar')).toBeVisible();
+  await expect(page.getByTestId('quick-settings-bar')).toBeVisible();
+
+  // Switch visualization in 1 click on mobile
+  await page.getByTestId('mobile-rail-plugin-fancy-tree-oaks').click();
+  await expect(
+    page.frameLocator('iframe[data-oaks-plugin="fancy-tree-oaks"]').locator('#fancy-tree-chart'),
+  ).toBeVisible();
+});
+
+test('drag-and-drop onto center dropzone saves file once (no duplicate IndexedDB entries)', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await expect(page.getByTestId('launcher-file-dropzone')).toBeVisible();
+
+  await page.evaluate((gedText) => {
+    const dt = new DataTransfer();
+    dt.items.add(new File([gedText], 'dropped-single.ged', { type: 'text/plain' }));
+    const dropzone = document.querySelector('[data-testid="launcher-file-dropzone"]')!;
+    dropzone.dispatchEvent(
+      new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt }),
+    );
+  }, SAMPLE_REMOTE_GED);
+
+  await expect(
+    page.frameLocator('iframe[data-oaks-plugin="topola-oaks"]').locator('#topola-chart'),
+  ).toBeVisible();
+
+  // Verify Saved in Browser on Home Screen has exactly 1 entry (not 2!)
+  await page.getByTestId('btn-dataset-switcher').click();
+  await page.getByTestId('switcher-back-launcher').click();
+  await expect(page.locator('[data-testid^="stored-tree-"]')).toHaveCount(1);
+});
+
+test('custom manifest URL via query param never auto-executes until user approves; canceling gate from workspace keeps active visualization intact', async ({
+  page,
+}) => {
+  const customManifestUrl = `${fixtureOrigin}/custom-manifest.json`;
+  await page.goto(`/?plugin=${encodeURIComponent(customManifestUrl)}`);
+
+  await expect(page.getByTestId('security-gate-modal')).toBeVisible();
+  await expect(page.getByTestId('gate-plugin-title')).toContainText('Custom Reference Fixture');
+  await expect(page.getByTestId('gate-sha256')).toContainText(
+    fixtureBundles.get('reference-plugin')!.sha256,
+  );
+  await expect(page.locator('iframe[data-oaks-plugin]')).toHaveCount(0);
+
+  await page.getByTestId('gate-approve-btn').click();
+  await expect(page.getByTestId('security-gate-modal')).toBeHidden();
+  await expect(
+    page.frameLocator('iframe[data-oaks-plugin="custom-ref-plugin"]').locator('#ref-plugin-root'),
+  ).toBeVisible();
+
+  // Custom plugin appears in the left rail so the user can switch between it and registry plugins
+  await expect(page.getByTestId('rail-plugin-custom-ref-plugin')).toBeVisible();
+  await expect(page.getByTestId('rail-plugin-custom-ref-plugin')).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+
+  // Switch to Topola Tree Chart, then back to the custom plugin in 1 click (already approved!)
+  await page.getByTestId('rail-plugin-topola-oaks').click();
+  await expect(
+    page.frameLocator('iframe[data-oaks-plugin="topola-oaks"]').locator('#topola-chart'),
+  ).toBeVisible();
+  await expect(page.getByTestId('rail-plugin-custom-ref-plugin')).toHaveAttribute(
+    'aria-pressed',
+    'false',
+  );
+
+  await page.getByTestId('rail-plugin-custom-ref-plugin').click();
+  await expect(page.getByTestId('security-gate-modal')).toBeHidden();
+  await expect(
+    page.frameLocator('iframe[data-oaks-plugin="custom-ref-plugin"]').locator('#ref-plugin-root'),
+  ).toBeVisible();
+
+  await page.reload();
+  await expect(page.getByTestId('security-gate-modal')).toBeHidden();
+  await expect(
+    page.frameLocator('iframe[data-oaks-plugin="custom-ref-plugin"]').locator('#ref-plugin-root'),
+  ).toBeVisible();
+  await expect(page.getByTestId('rail-plugin-custom-ref-plugin')).toBeVisible();
+
+  // Clear approvals from Gear menu
+  await page.getByTestId('btn-studio-menu').click();
+  await page.getByTestId('btn-clear-approvals').click();
+  await page.keyboard.press('Escape');
+
+  // Switch to Topola Tree Chart, then open custom manifest from Gear menu & Cancel -> Topola stays alive!
+  await page.getByTestId('rail-plugin-topola-oaks').click();
+  await expect(
+    page.frameLocator('iframe[data-oaks-plugin="topola-oaks"]').locator('#topola-chart'),
+  ).toBeVisible();
+  await page.getByTestId('btn-studio-menu').click();
+  await page.getByTestId('menu-open-catalog').click();
+  await page.getByTestId('custom-manifest-input').fill(customManifestUrl);
+  await page.getByTestId('btn-load-custom-manifest').click();
+  await expect(page.getByTestId('security-gate-modal')).toBeVisible();
+  await page.getByTestId('gate-cancel-btn').click();
+  await expect(page.getByTestId('security-gate-modal')).toBeHidden();
+  await expect(
+    page.frameLocator('iframe[data-oaks-plugin="topola-oaks"]').locator('#topola-chart'),
+  ).toBeVisible();
+
+  // Removing custom plugin from the rail cleans it up immediately
+  await page.getByTestId('rail-remove-custom-ref-plugin').click();
+  await expect(page.getByTestId('rail-plugin-custom-ref-plugin')).toHaveCount(0);
+});
+
+test('network-enabled fixture gate lists exact allowed origin and Embed Mode hides chrome while enforcing gate', async ({
+  page,
+}) => {
+  const netManifestUrl = `${fixtureOrigin}/network-manifest.json`;
+  await page.goto(`/?embed=1&plugin=${encodeURIComponent(netManifestUrl)}`);
+
+  await expect(page.getByTestId('studio-topbar')).toHaveCount(0);
+  await expect(page.getByTestId('visualization-rail')).toHaveCount(0);
+  await expect(page.getByTestId('quick-settings-bar')).toHaveCount(0);
+  await expect(page.getByTestId('embed-overlay')).toBeVisible();
+  await expect(page.getByTestId('security-gate-modal')).toBeVisible();
+  await expect(page.getByTestId('gate-network-list')).toContainText(allowedOrigin);
+
+  await page.getByTestId('gate-approve-btn').click();
+  await expect(
+    page
+      .frameLocator('iframe[data-oaks-plugin="network-fixture-plugin"]')
+      .locator('#network-probe-result'),
+  ).toBeVisible();
+});
+
+test('opens Visualization About modal from subtle info icon on rail cards (screenshots, lightbox, changelog, Use button & PL locale)', async ({
+  page,
+}) => {
+  await page.goto('/');
+
+  // 1. Before loading data: verify rail thumbnails load real PNGs cleanly, then inspect inactive Fancy Tree
+  const railThumb = page.getByTestId('rail-plugin-topola-oaks').locator('img');
+  await expect(railThumb).toHaveAttribute('src', /\/assets\/topola-oaks\/preview\.png$/);
+  await expect
+    .poll(async () =>
+      railThumb.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth),
+    )
+    .toBeGreaterThan(0);
+
+  await page.getByTestId('rail-info-fancy-tree-oaks').click();
+  const modal = page.getByTestId('visualization-info-modal');
+  await expect(modal).toBeVisible();
+  await expect(modal).toContainText('Fancy Tree');
+  await expect(page.getByTestId('viz-info-version')).toHaveText(/^v\d+\.\d+\.\d+/);
+  await expect(modal).toContainText('Przemek Wiech');
+  await expect(modal).toContainText('Apache-2.0');
+  await expect(page.getByTestId('viz-info-screenshots')).toBeVisible();
+  const modalShotImg = page.getByTestId('viz-info-screenshot-0').locator('img');
+  await expect
+    .poll(async () =>
+      modalShotImg.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth),
+    )
+    .toBeGreaterThan(0);
+  await expect(page.getByTestId('viz-info-about')).toContainText('botanical-style');
+  await expect(page.getByTestId('viz-info-changelog')).toContainText('v0.1.0');
+
+  // Click first screenshot to enlarge inline lightbox
+  await page.getByTestId('viz-info-screenshot-0').click();
+  await expect(page.getByTestId('viz-info-lightbox')).toBeVisible();
+
+  // Click "Use Visualization" -> closes modal and marks Fancy Tree active on rail
+  await page.getByTestId('viz-info-use-btn').click();
+  await expect(modal).toBeHidden();
+  await expect(page.getByTestId('rail-plugin-fancy-tree-oaks')).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+
+  // 2. With a loaded dataset: open About modal for active Topola Tree Chart -> shows Active badge, chart stays intact
+  await page.goto('/?source=demo');
+  const topolaFrame = page.frameLocator('iframe[data-oaks-plugin="topola-oaks"]');
+  await expect(topolaFrame.locator('#topola-chart')).toBeVisible();
+
+  await page.getByTestId('rail-info-topola-oaks').click();
+  await expect(modal).toBeVisible();
+  await expect(page.getByTestId('viz-info-active-badge')).toBeVisible();
+  await expect(page.getByTestId('viz-info-version')).toHaveText(/^v\d+\.\d+\.\d+/);
+  await expect(page.getByTestId('viz-info-repo-link')).toHaveAttribute(
+    'href',
+    'https://github.com/PeWu/topola-oaks',
+  );
+  await page.keyboard.press('Escape');
+  await expect(modal).toBeHidden();
+  await expect(topolaFrame.locator('#topola-chart')).toBeVisible();
+
+  // 3. Switch to Polish locale and verify localized section headings in About modal
+  await page.getByTestId('btn-studio-menu').click();
+  await page.getByTestId('btn-locale-pl').click();
+  await page.keyboard.press('Escape');
+
+  await page.getByTestId('rail-info-person-info-oaks').click();
+  await expect(modal).toBeVisible();
+  await expect(modal).toContainText('Przykładowe zrzuty ekranu');
+  await expect(modal).toContainText('Historia zmian');
+  await expect(page.getByTestId('viz-info-use-btn')).toHaveText('Użyj wizualizacji');
+});
+
+test('person search supports ArrowDown/ArrowUp/Enter keyboard navigation into results list', async ({
+  page,
+}) => {
+  await page.goto('/?source=demo&plugin=person-info-oaks&root=I1');
+  const infoFrame = page.frameLocator('iframe[data-oaks-plugin="person-info-oaks"]');
+  await expect(infoFrame.locator('h1')).toContainText('Łukasz Kowalski');
+
+  const input = page.getByTestId('person-search-input');
+  await input.click();
+  await input.fill('Kowalsk');
+
+  const resultsBox = page.getByTestId('person-search-results');
+  const options = resultsBox.locator('[role="option"]');
+  await expect(options.first()).toBeVisible();
+  const count = await options.count();
+  expect(count).toBeGreaterThan(1);
+
+  // Down arrow jumps focus directly from search box to first result
+  await page.keyboard.press('ArrowDown');
+  await expect(options.nth(0)).toBeFocused();
+
+  // Second Down arrow moves to second result
+  await page.keyboard.press('ArrowDown');
+  await expect(options.nth(1)).toBeFocused();
+
+  // Up arrow returns to first result, another Up returns to search input
+  await page.keyboard.press('ArrowUp');
+  await expect(options.nth(0)).toBeFocused();
+  await page.keyboard.press('ArrowUp');
+  await expect(input).toBeFocused();
+
+  // ArrowDown twice then Enter selects the second matching person and closes results
+  const secondName = (await options.nth(1).locator('div').first().textContent())?.trim() ?? '';
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+
+  await expect(resultsBox).toBeHidden();
+  await expect(infoFrame.locator('h1')).toContainText(secondName);
+});

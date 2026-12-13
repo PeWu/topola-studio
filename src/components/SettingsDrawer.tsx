@@ -1,0 +1,329 @@
+import type { SettingsField, SettingsSchema, SettingsValues } from '@oaksjs/plugin/types';
+import { Minus, Plus, RotateCcw, X } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { countModifiedSettings } from './QuickSettingsBar.js';
+
+interface Props {
+  open: boolean;
+  onClose: () => void;
+  schema: SettingsSchema | null;
+  values: SettingsValues;
+  onChange: (next: SettingsValues) => void;
+  onResetDefaults: () => void;
+}
+
+function NumberStepperField({
+  field,
+  value,
+  onUpdate,
+}: {
+  field: Extract<SettingsField, { type: 'number' }>;
+  value: number;
+  onUpdate: (n: number) => void;
+}) {
+  const [draft, setDraft] = useState<string>(String(value));
+  useEffect(() => {
+    setDraft(String(value));
+  }, [value]);
+
+  const inputId = `setting-field-${field.key}`;
+  const step = field.step ?? 1;
+  const clamp = (n: number) => {
+    let out = n;
+    if (field.min !== undefined) out = Math.max(field.min, out);
+    if (field.max !== undefined) out = Math.min(field.max, out);
+    return out;
+  };
+  const canDec = field.min === undefined || value > field.min;
+  const canInc = field.max === undefined || value < field.max;
+
+  return (
+    <div className="space-y-1.5 py-2.5">
+      <div className="flex items-center justify-between gap-2">
+        <label htmlFor={inputId} className="text-xs font-semibold text-slate-800">
+          {field.label}
+        </label>
+        {field.min !== undefined && field.max !== undefined && (
+          <span className="text-[10.5px] font-medium text-slate-400">
+            {field.min}–{field.max}
+          </span>
+        )}
+      </div>
+      {field.description && <div className="text-[11px] text-slate-500">{field.description}</div>}
+      <div className="flex items-center gap-1.5">
+        <button
+          type="button"
+          disabled={!canDec}
+          aria-label={`${field.label} −`}
+          onClick={() => onUpdate(clamp(value - step))}
+          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 disabled:opacity-40"
+        >
+          <Minus className="h-3.5 w-3.5" />
+        </button>
+        <input
+          id={inputId}
+          type="number"
+          value={draft}
+          min={field.min}
+          max={field.max}
+          step={step}
+          onChange={(e) => {
+            const raw = e.target.value;
+            setDraft(raw);
+            if (raw.trim() === '') return;
+            const n = Number(raw);
+            if (Number.isFinite(n)) {
+              onUpdate(clamp(n));
+            }
+          }}
+          onBlur={() => {
+            const n = Number(draft);
+            if (draft.trim() === '' || !Number.isFinite(n)) {
+              setDraft(String(value));
+            } else {
+              const clamped = clamp(n);
+              setDraft(String(clamped));
+              if (clamped !== value) onUpdate(clamped);
+            }
+          }}
+          className="h-8 min-w-0 flex-1 rounded-lg border border-slate-300 px-2.5 text-center font-mono text-sm font-semibold text-slate-900 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 focus:outline-none"
+        />
+        <button
+          type="button"
+          disabled={!canInc}
+          aria-label={`${field.label} +`}
+          onClick={() => onUpdate(clamp(value + step))}
+          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 disabled:opacity-40"
+        >
+          <Plus className="h-3.5 w-3.5" />
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/** Slide-over panel rendering all declarative settings sections and controls for the active visualization plugin. */
+export function SettingsDrawer({
+  open,
+  onClose,
+  schema,
+  values,
+  onChange,
+  onResetDefaults,
+}: Props) {
+  const { t } = useTranslation();
+
+  // Escape closes drawer
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [open, onClose]);
+
+  if (!open) return null;
+
+  const modifiedCount = countModifiedSettings(schema, values);
+
+  const updateField = (key: string, val: boolean | number | string) => {
+    onChange({ ...values, [key]: val });
+  };
+
+  const renderField = (field: SettingsField) => {
+    const current = values[field.key] ?? field.default;
+    const fieldId = `setting-field-${field.key}`;
+
+    switch (field.type) {
+      case 'boolean': {
+        const checked = Boolean(current);
+        return (
+          <div key={field.key} className="flex items-center justify-between gap-3 py-2.5">
+            <label htmlFor={fieldId} className="cursor-pointer">
+              <div className="text-xs font-semibold text-slate-800">{field.label}</div>
+              {field.description && (
+                <div className="text-[11px] text-slate-500">{field.description}</div>
+              )}
+            </label>
+            <button
+              id={fieldId}
+              type="button"
+              role="switch"
+              aria-checked={checked}
+              data-testid={`setting-toggle-${field.key}`}
+              onClick={() => updateField(field.key, !checked)}
+              className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full transition ${
+                checked ? 'bg-blue-600' : 'bg-slate-300'
+              }`}
+            >
+              <span
+                className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow-xs transition ${
+                  checked ? 'translate-x-4.5' : 'translate-x-1'
+                }`}
+              />
+            </button>
+          </div>
+        );
+      }
+
+      case 'select': {
+        if (field.options.length <= 5) {
+          const labelId = `${fieldId}-label`;
+          return (
+            <div key={field.key} className="space-y-1.5 py-2.5">
+              <div id={labelId} className="text-xs font-semibold text-slate-800">
+                {field.label}
+              </div>
+              {field.description && (
+                <div className="text-[11px] text-slate-500">{field.description}</div>
+              )}
+              <div role="group" aria-labelledby={labelId} className="flex flex-wrap gap-1.5">
+                {field.options.map((opt) => {
+                  const active = String(current) === opt.value;
+                  return (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      aria-pressed={active}
+                      data-testid={`setting-opt-${field.key}-${opt.value}`}
+                      onClick={() => updateField(field.key, opt.value)}
+                      className={`rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition ${
+                        active
+                          ? 'border-blue-500 bg-blue-50 text-blue-800 ring-1 ring-blue-500/20'
+                          : 'border-slate-200 bg-white text-slate-700 hover:border-blue-300 hover:bg-slate-50'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          );
+        }
+
+        return (
+          <div key={field.key} className="space-y-1 py-2.5">
+            <label htmlFor={fieldId} className="block text-xs font-semibold text-slate-800">
+              {field.label}
+            </label>
+            <select
+              id={fieldId}
+              value={String(current)}
+              onChange={(e) => updateField(field.key, e.target.value)}
+              className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm text-slate-900 focus:border-blue-500 focus:outline-none"
+            >
+              {field.options.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
+          </div>
+        );
+      }
+
+      case 'number':
+        return (
+          <NumberStepperField
+            key={field.key}
+            field={field}
+            value={Number(current)}
+            onUpdate={(n) => updateField(field.key, n)}
+          />
+        );
+
+      case 'color':
+        return (
+          <div key={field.key} className="flex items-center justify-between gap-3 py-2.5">
+            <label htmlFor={fieldId} className="text-xs font-semibold text-slate-800">
+              {field.label}
+            </label>
+            <input
+              id={fieldId}
+              type="color"
+              value={String(current)}
+              onChange={(e) => updateField(field.key, e.target.value)}
+              className="h-8 w-12 cursor-pointer rounded border border-slate-300"
+            />
+          </div>
+        );
+
+      case 'string':
+        return (
+          <div key={field.key} className="space-y-1 py-2.5">
+            <label htmlFor={fieldId} className="block text-xs font-semibold text-slate-800">
+              {field.label}
+            </label>
+            <input
+              id={fieldId}
+              type="text"
+              value={String(current)}
+              placeholder={field.placeholder}
+              onChange={(e) => updateField(field.key, e.target.value)}
+              className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm text-slate-900 focus:border-blue-500 focus:outline-none"
+            />
+          </div>
+        );
+    }
+  };
+
+  return (
+    <>
+      {/* Backdrop overlay on < xl viewports so the drawer never crushes the canvas */}
+      <div
+        aria-hidden="true"
+        onClick={onClose}
+        className="fixed inset-0 z-30 bg-slate-900/20 xl:hidden"
+      />
+      <aside
+        data-testid="settings-drawer"
+        className="fixed top-14 right-0 bottom-0 z-40 flex w-[min(320px,90vw)] shrink-0 flex-col border-l border-slate-200 bg-white shadow-xl xl:static xl:z-auto xl:h-full xl:w-80 xl:shadow-none"
+      >
+        <div className="flex items-center justify-between gap-2 border-b border-slate-200 px-4 py-3">
+          <h2 className="text-sm font-bold text-slate-900">{t('settingsDrawerTitle')}</h2>
+          <div className="flex items-center gap-1">
+            {modifiedCount > 0 && (
+              <button
+                type="button"
+                data-testid="btn-reset-settings"
+                onClick={onResetDefaults}
+                className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-semibold text-blue-700 hover:bg-blue-50"
+              >
+                <RotateCcw className="h-3 w-3" />
+                {t('resetDefaultsBtn')}
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label={t('closeSettingsLabel')}
+              className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+        </div>
+
+        <div className="flex-1 space-y-5 overflow-y-auto p-4">
+          {!schema || schema.sections.length === 0 ? (
+            <p className="text-xs text-slate-500">{t('noPluginSettings')}</p>
+          ) : (
+            schema.sections.map((sec) => (
+              <section key={sec.id} className="space-y-1">
+                <h3 className="text-[11px] font-bold tracking-wider text-slate-500 uppercase">
+                  {sec.title}
+                </h3>
+                <div className="divide-y divide-slate-100">
+                  {sec.fields.map((f) => renderField(f))}
+                </div>
+              </section>
+            ))
+          )}
+        </div>
+      </aside>
+    </>
+  );
+}

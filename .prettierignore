@@ -1,0 +1,8 @@
+dist/
+node_modules/
+pnpm-lock.yaml
+playwright-report/
+test-results/
+LICENSE
+src/data/*.ged
+tests/fixtures/*.ged

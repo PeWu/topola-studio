@@ -1,0 +1,166 @@
+0 HEAD
+1 SOUR TOPOLA_STUDIO_PRESET
+1 CHAR UTF-8
+0 @I1@ INDI
+1 NAME Maria /Skłodowska-Curie/
+2 GIVN Maria
+2 SURN Skłodowska-Curie
+1 NAME Maria /Skłodowska/
+2 TYPE maiden
+1 SEX F
+1 BIRT
+2 DATE 7 NOV 1867
+2 PLAC Warszawa, Polska
+3 MAP
+4 LATI N52.2297
+4 LONG E21.0122
+1 DEAT
+2 DATE 4 JUL 1934
+2 PLAC Passy, France
+1 OCCU Physicist & Chemist (2× Nobel Laureate)
+1 FAMC @F1@
+1 FAMS @F2@
+1 OBJE @O1@
+1 WWW https://en.wikipedia.org/wiki/Marie_Curie
+1 NOTE First person to win two Nobel Prizes in two different scientific fields (Physics 1903, Chemistry 1911).
+0 @I2@ INDI
+1 NAME Pierre /Curie/
+1 SEX M
+1 BIRT
+2 DATE 15 MAY 1859
+2 PLAC Paris, France
+1 DEAT
+2 DATE 19 APR 1906
+2 PLAC Paris, France
+1 OCCU Physicist (Nobel Laureate 1903)
+1 FAMC @F3@
+1 FAMS @F2@
+1 OBJE @O2@
+0 @I3@ INDI
+1 NAME Władysław /Skłodowski/
+1 SEX M
+1 BIRT
+2 DATE 20 OCT 1832
+2 PLAC Kielce, Polska
+1 DEAT
+2 DATE 14 MAY 1902
+2 PLAC Warszawa, Polska
+1 OCCU Mathematics & Physics Teacher
+1 FAMS @F1@
+0 @I4@ INDI
+1 NAME Bronisława /Boguska/
+1 SEX F
+1 BIRT
+2 DATE 1835
+1 DEAT
+2 DATE 9 MAY 1878
+2 PLAC Warszawa, Polska
+1 FAMS @F1@
+0 @I5@ INDI
+1 NAME Irène /Joliot-Curie/
+1 SEX F
+1 BIRT
+2 DATE 12 SEP 1897
+2 PLAC Paris, France
+1 DEAT
+2 DATE 17 MAR 1956
+2 PLAC Paris, France
+1 OCCU Chemist (Nobel Laureate 1935)
+1 FAMC @F2@
+1 FAMS @F4@
+0 @I6@ INDI
+1 NAME Frédéric /Joliot-Curie/
+1 SEX M
+1 BIRT
+2 DATE 19 MAR 1900
+2 PLAC Paris, France
+1 DEAT
+2 DATE 14 AUG 1958
+1 OCCU Physicist (Nobel Laureate 1935)
+1 FAMS @F4@
+0 @I7@ INDI
+1 NAME Ève /Curie/
+1 SEX F
+1 BIRT
+2 DATE 6 DEC 1904
+2 PLAC Paris, France
+1 DEAT
+2 DATE 22 OCT 2007
+2 PLAC New York, USA
+1 OCCU Writer & Journalist
+1 FAMC @F2@
+0 @I8@ INDI
+1 NAME Bronisława /Dłuska/
+1 SEX F
+1 BIRT
+2 DATE 28 MAR 1865
+2 PLAC Warszawa, Polska
+1 DEAT
+2 DATE 15 APR 1939
+1 OCCU Physician
+1 FAMC @F1@
+0 @I9@ INDI
+1 NAME Eugène /Curie/
+1 SEX M
+1 BIRT
+2 DATE 28 AUG 1827
+1 DEAT
+2 DATE 25 FEB 1910
+1 OCCU Physician
+1 FAMS @F3@
+0 @I10@ INDI
+1 NAME Sophie-Claire /Depouilly/
+1 SEX F
+1 BIRT
+2 DATE 1832
+1 DEAT
+2 DATE 1897
+1 FAMS @F3@
+0 @I11@ INDI
+1 NAME Hélène /Langevin-Joliot/
+1 SEX F
+1 BIRT
+2 DATE 19 SEP 1927
+2 PLAC Paris, France
+1 OCCU Nuclear Physicist
+1 FAMC @F4@
+0 @I12@ INDI
+1 NAME Pierre /Joliot/
+1 SEX M
+1 BIRT
+2 DATE 12 MAR 1932
+2 PLAC Paris, France
+1 OCCU Biologist
+1 FAMC @F4@
+0 @F1@ FAM
+1 HUSB @I3@
+1 WIFE @I4@
+1 CHIL @I8@
+1 CHIL @I1@
+0 @F2@ FAM
+1 HUSB @I2@
+1 WIFE @I1@
+1 CHIL @I5@
+1 CHIL @I7@
+1 MARR
+2 DATE 26 JUL 1895
+2 PLAC Sceaux, France
+0 @F3@ FAM
+1 HUSB @I9@
+1 WIFE @I10@
+1 CHIL @I2@
+0 @F4@ FAM
+1 HUSB @I6@
+1 WIFE @I5@
+1 CHIL @I11@
+1 CHIL @I12@
+1 MARR
+2 DATE 9 OCT 1926
+2 PLAC Paris, France
+0 @O1@ OBJE
+1 FILE media/marie.svg
+2 FORM svg
+0 @O2@ OBJE
+1 FILE media/pierre.svg
+2 FORM svg
+0 TRLR

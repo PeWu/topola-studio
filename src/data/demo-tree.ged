@@ -1,0 +1,187 @@
+0 HEAD
+1 SOUR TOPOLA_STUDIO_DEMO
+2 VERS 1.0
+1 CHAR UTF-8
+0 @I1@ INDI
+1 NAME Łukasz /Kowalski/
+2 GIVN Łukasz
+2 SURN Kowalski
+1 SEX M
+1 BIRT
+2 DATE 14 MAY 1982
+2 PLAC Kraków, Małopolskie, Polska
+3 MAP
+4 LATI N50.0647
+4 LONG E19.9450
+2 SOUR @S1@
+3 PAGE Registry Entry #142
+3 QUAY 3
+1 OCCU Software Architect
+1 FAMC @F1@
+1 FAMS @F4@
+1 OBJE @O1@
+1 WWW https://example.org/family/lukasz-kowalski
+1 NOTE Passionate genealogist and mountain hiker from Kraków.
+2 CONT Started digitizing the family archive in 2018.
+0 @I2@ INDI
+1 NAME Piotr /Kowalski/
+1 SEX M
+1 BIRT
+2 DATE 3 NOV 1954
+2 PLAC Tarnów, Polska
+1 OCCU Civil Engineer
+1 FAMC @F2@
+1 FAMS @F1@
+1 OBJE @O2@
+1 SOUR @S1@
+2 PAGE Book IV, p. 19
+0 @I3@ INDI
+1 NAME Anna /Nowak/
+2 GIVN Anna
+2 SURN Kowalska
+1 NAME Anna /Nowak/
+2 TYPE maiden
+1 SEX F
+1 BIRT
+2 DATE 22 AUG 1956
+2 PLAC Kraków, Polska
+1 OCCU Botanist
+1 FAMC @F3@
+1 FAMS @F1@
+1 OBJE @O3@
+0 @I4@ INDI
+1 NAME Jan /Kowalski/
+1 SEX M
+1 BIRT
+2 DATE ABT 1924
+2 PLAC Nowy Sącz, Polska
+1 DEAT
+2 DATE 12 JAN 1998
+2 PLAC Tarnów, Polska
+1 FAMC @F5@
+1 FAMS @F2@
+1 NOTE Served as railway stationmaster in Tarnów.
+0 @I5@ INDI
+1 NAME Maria /Żółć/
+1 SEX F
+1 BIRT
+2 DATE 1927
+2 PLAC Bochnia, Polska
+1 DEAT
+2 DATE 2005
+1 FAMS @F2@
+0 @I6@ INDI
+1 NAME Stanisław /Nowak/
+1 SEX M
+1 BIRT
+2 DATE BET 1925 AND 1928
+2 PLAC Wieliczka, Polska
+1 DEAT
+2 DATE 1991
+1 FAMS @F3@
+0 @I7@ INDI
+1 NAME Zofia /Świerczyńska/
+1 SEX F
+1 BIRT
+2 DATE 8 MAR 1930
+2 PLAC Kraków, Polska
+1 DEAT
+2 DATE 2012
+1 FAMS @F3@
+0 @I8@ INDI
+1 NAME Katarzyna /Kowalska/
+1 SEX F
+1 BIRT
+2 DATE 1985
+2 PLAC Kraków, Polska
+1 OCCU Violinist
+1 FAMC @F1@
+0 @I9@ INDI
+1 NAME Ewa /Zielińska/
+1 SEX F
+1 BIRT
+2 DATE 1984
+2 PLAC Gdańsk, Polska
+1 FAMS @F4@
+0 @I10@ INDI
+1 NAME Marek /Kowalski/
+1 SEX M
+1 BIRT
+2 DATE 19 JUN 2012
+2 PLAC Kraków, Polska
+1 FAMC @F4@
+0 @I11@ INDI
+1 NAME Maja /Kowalska/
+1 SEX F
+1 BIRT
+2 DATE 4 OCT 2015
+2 PLAC Kraków, Polska
+1 FAMC @F4@
+0 @I12@ INDI
+1 NAME Tomasz /Kowalski/
+1 SEX M
+1 BIRT
+2 DATE ABT 1895
+2 PLAC Nowy Sącz, Polska
+1 DEAT
+2 DATE 1962
+1 FAMS @F5@
+0 @I13@ INDI
+1 NAME Helena /Wójcik/
+1 SEX F
+1 BIRT
+2 DATE 1898
+1 DEAT
+2 DATE 1974
+1 FAMS @F5@
+0 @F1@ FAM
+1 HUSB @I2@
+1 WIFE @I3@
+1 CHIL @I1@
+1 CHIL @I8@
+1 MARR
+2 DATE 14 JUN 1979
+2 PLAC Kraków, Polska
+0 @F2@ FAM
+1 HUSB @I4@
+1 WIFE @I5@
+1 CHIL @I2@
+1 MARR
+2 DATE 1951
+2 PLAC Tarnów, Polska
+0 @F3@ FAM
+1 HUSB @I6@
+1 WIFE @I7@
+1 CHIL @I3@
+1 MARR
+2 DATE 1953
+2 PLAC Kraków, Polska
+0 @F4@ FAM
+1 HUSB @I1@
+1 WIFE @I9@
+1 CHIL @I10@
+1 CHIL @I11@
+1 MARR
+2 DATE 20 AUG 2009
+2 PLAC Gdańsk, Polska
+0 @F5@ FAM
+1 HUSB @I12@
+1 WIFE @I13@
+1 CHIL @I4@
+0 @O1@ OBJE
+1 FILE media/lukasz.svg
+2 FORM svg
+1 TITL Portrait of Łukasz Kowalski
+0 @O2@ OBJE
+1 FILE media/piotr.svg
+2 FORM svg
+1 TITL Portrait of Piotr Kowalski
+0 @O3@ OBJE
+1 FILE media/anna.svg
+2 FORM svg
+1 TITL Portrait of Anna Nowak
+0 @S1@ SOUR
+1 TITL Kraków Civil & Parish Vital Records
+1 AUTH Archiwum Narodowe w Krakowie
+1 PUBL 1950–2020
+0 TRLR

@@ -1,0 +1,289 @@
+import { ChevronLeft, ChevronRight, Globe, Info, Layers, X } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
+import {
+  pluginEntryKey,
+  resolvePluginAssetUrl,
+  type RegistryPluginEntry,
+} from '../lib/registry.js';
+
+interface Props {
+  plugins: RegistryPluginEntry[];
+  activePluginKey: string;
+  devModeActive: boolean;
+  collapsed: boolean;
+  onToggleCollapse: () => void;
+  onSelectPlugin: (entry: RegistryPluginEntry) => void;
+  onShowPluginInfo: (entry: RegistryPluginEntry) => void;
+  onRemoveCustomPlugin?: (manifestUrl: string) => void;
+}
+
+/**
+ * Compact horizontal visualization switcher shown on narrow/mobile viewports (< 768px)
+ * so switching visualizations stays 1-click and obvious without crushing the canvas.
+ */
+export function MobileVisualizationBar({
+  plugins,
+  activePluginKey,
+  devModeActive,
+  onSelectPlugin,
+  onShowPluginInfo,
+}: Omit<Props, 'collapsed' | 'onToggleCollapse' | 'onRemoveCustomPlugin'>) {
+  const { t } = useTranslation();
+  const activePlugin = !devModeActive
+    ? (plugins.find((p) => pluginEntryKey(p) === activePluginKey) ?? plugins[0])
+    : undefined;
+
+  return (
+    <nav
+      aria-label={t('railTitle')}
+      data-testid="mobile-visualization-bar"
+      className="flex shrink-0 items-center gap-1.5 overflow-x-auto border-b border-slate-200 bg-white px-3 py-1.5 md:hidden"
+    >
+      {plugins.map((plugin) => {
+        const key = pluginEntryKey(plugin);
+        const isActive = !devModeActive && key === activePluginKey;
+        const previewUrl = resolvePluginAssetUrl(plugin.previewImage, plugin.manifestBaseUrl);
+        return (
+          <button
+            key={key}
+            type="button"
+            aria-pressed={isActive}
+            data-testid={`mobile-rail-plugin-${plugin.id}`}
+            onClick={() => onSelectPlugin(plugin)}
+            className={`inline-flex shrink-0 items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-semibold whitespace-nowrap transition ${
+              isActive
+                ? 'border-blue-500 bg-blue-50 text-blue-800 shadow-2xs'
+                : 'border-slate-200 bg-white text-slate-700 hover:border-blue-300'
+            }`}
+          >
+            {previewUrl && (
+              <img
+                src={previewUrl}
+                alt=""
+                aria-hidden="true"
+                className="h-4 w-6 rounded border border-slate-200 object-cover"
+              />
+            )}
+            <span>{plugin.title}</span>
+            {plugin.customManifestUrl && (
+              <span className="rounded bg-purple-100 px-1 py-0.5 text-[9px] font-semibold text-purple-800">
+                {t('badgeCustomShort')}
+              </span>
+            )}
+          </button>
+        );
+      })}
+      {activePlugin && (
+        <button
+          type="button"
+          data-testid={`mobile-rail-info-${activePlugin.id}`}
+          title={`${t('railAboutBtn')}: ${activePlugin.title}`}
+          aria-label={`${t('railAboutBtn')}: ${activePlugin.title}`}
+          onClick={() => onShowPluginInfo(activePlugin)}
+          className="ml-auto inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-500 transition hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700"
+        >
+          <Info className="h-3.5 w-3.5" />
+        </button>
+      )}
+    </nav>
+  );
+}
+
+/** Collapsible left sidebar listing available visualization plugins with preview thumbnails and info triggers. */
+export function VisualizationRail({
+  plugins,
+  activePluginKey,
+  devModeActive,
+  collapsed,
+  onToggleCollapse,
+  onSelectPlugin,
+  onShowPluginInfo,
+  onRemoveCustomPlugin,
+}: Props) {
+  const { t } = useTranslation();
+
+  if (collapsed) {
+    return (
+      <aside
+        aria-label={t('railTitle')}
+        data-testid="visualization-rail"
+        data-collapsed="true"
+        className="hidden h-full w-14 shrink-0 flex-col items-center gap-2 border-r border-slate-200 bg-white py-3 md:flex"
+      >
+        <button
+          type="button"
+          data-testid="btn-toggle-rail"
+          onClick={onToggleCollapse}
+          title={t('railExpand')}
+          aria-label={t('railExpand')}
+          aria-expanded={false}
+          className="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-100"
+        >
+          <ChevronRight className="h-4 w-4" />
+        </button>
+
+        <div className="my-1 h-px w-8 shrink-0 bg-slate-200" />
+
+        <div className="flex min-h-0 w-full flex-1 flex-col items-center gap-2 overflow-y-auto py-0.5">
+          {plugins.map((plugin) => {
+            const key = pluginEntryKey(plugin);
+            const isActive = !devModeActive && key === activePluginKey;
+            const previewUrl = resolvePluginAssetUrl(plugin.previewImage, plugin.manifestBaseUrl);
+            return (
+              <button
+                key={key}
+                type="button"
+                data-testid={`rail-plugin-${plugin.id}`}
+                title={plugin.title}
+                aria-label={plugin.title}
+                aria-pressed={isActive}
+                aria-current={isActive ? 'page' : undefined}
+                onClick={() => onSelectPlugin(plugin)}
+                className={`group relative flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-xl border transition ${
+                  isActive
+                    ? 'border-blue-500 ring-2 ring-blue-500/25'
+                    : 'border-slate-200 hover:border-blue-300'
+                }`}
+              >
+                {previewUrl ? (
+                  <img src={previewUrl} alt={plugin.title} className="h-full w-full object-cover" />
+                ) : (
+                  <Layers className="h-4 w-4 text-slate-500" />
+                )}
+              </button>
+            );
+          })}
+        </div>
+      </aside>
+    );
+  }
+
+  return (
+    <aside
+      aria-label={t('railTitle')}
+      data-testid="visualization-rail"
+      data-collapsed="false"
+      className="hidden h-full w-56 shrink-0 flex-col border-r border-slate-200 bg-white p-3 md:flex"
+    >
+      <div className="mb-2.5 flex shrink-0 items-center justify-between px-1">
+        <span className="text-[11px] font-bold tracking-wider text-slate-500 uppercase">
+          {t('railTitle')}
+        </span>
+        <button
+          type="button"
+          data-testid="btn-toggle-rail"
+          onClick={onToggleCollapse}
+          title={t('railCollapse')}
+          aria-label={t('railCollapse')}
+          aria-expanded={true}
+          className="rounded-md p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+        >
+          <ChevronLeft className="h-4 w-4" />
+        </button>
+      </div>
+
+      <div
+        data-testid="visualization-rail-list"
+        className="rail-scroll flex min-h-0 flex-1 flex-col gap-2.5 overflow-y-auto pr-1"
+      >
+        {plugins.map((plugin) => {
+          const key = pluginEntryKey(plugin);
+          const isActive = !devModeActive && key === activePluginKey;
+          const isOffline = plugin.networkAccess.length === 0;
+          const isCustomUrl = Boolean(plugin.customManifestUrl);
+          const previewUrl = resolvePluginAssetUrl(plugin.previewImage, plugin.manifestBaseUrl);
+          return (
+            <div
+              key={key}
+              className={`group relative shrink-0 overflow-hidden rounded-xl border transition ${
+                isActive
+                  ? 'border-blue-500 bg-blue-50/70 shadow-xs ring-2 ring-blue-500/20'
+                  : 'border-slate-200 bg-white hover:border-blue-300 hover:bg-slate-50/70'
+              }`}
+            >
+              <button
+                type="button"
+                data-testid={`rail-plugin-${plugin.id}`}
+                aria-pressed={isActive}
+                aria-current={isActive ? 'page' : undefined}
+                title={plugin.description}
+                onClick={() => onSelectPlugin(plugin)}
+                className="flex w-full flex-col text-left"
+              >
+                <div className="relative aspect-[2/1] w-full shrink-0 overflow-hidden border-b border-slate-100 bg-slate-50">
+                  {previewUrl ? (
+                    <img
+                      src={previewUrl}
+                      alt={plugin.title}
+                      className="h-full w-full object-cover transition duration-200 group-hover:scale-[1.03]"
+                    />
+                  ) : (
+                    <div className="flex h-full items-center justify-center gap-1.5 px-2 text-[10px] font-medium text-slate-400">
+                      <Layers className="h-3.5 w-3.5 shrink-0" />
+                      <span className="truncate">{plugin.id}</span>
+                    </div>
+                  )}
+                  <div className="absolute top-1.5 left-1.5 flex items-center gap-1">
+                    {isCustomUrl && (
+                      <span className="rounded-full bg-purple-100/95 px-1.5 py-0.5 text-[9px] font-semibold text-purple-800 shadow-2xs">
+                        {t('badgeCustomShort')}
+                      </span>
+                    )}
+                    {!isOffline && (
+                      <span
+                        title={t('badgeNetwork')}
+                        className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-amber-50/95 text-amber-800 shadow-2xs"
+                      >
+                        <Globe className="h-2.5 w-2.5" />
+                      </span>
+                    )}
+                  </div>
+                </div>
+                <div className="flex shrink-0 items-center justify-between gap-1.5 px-2.5 py-2">
+                  <span
+                    title={plugin.title}
+                    className="min-w-0 flex-1 text-xs leading-snug font-bold text-slate-900"
+                  >
+                    {plugin.title}
+                  </span>
+                  {isActive && <span className="h-2 w-2 shrink-0 rounded-full bg-blue-600" />}
+                </div>
+              </button>
+
+              <div className="absolute top-1.5 right-1.5 flex items-center gap-1">
+                {isCustomUrl && onRemoveCustomPlugin && (
+                  <button
+                    type="button"
+                    data-testid={`rail-remove-${plugin.id}`}
+                    title={`${t('removeCustomPlugin')}: ${plugin.title}`}
+                    aria-label={`${t('removeCustomPlugin')}: ${plugin.title}`}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onRemoveCustomPlugin(plugin.customManifestUrl!);
+                    }}
+                    className="inline-flex h-6 w-6 items-center justify-center rounded-full border border-slate-200/90 bg-white/92 text-slate-500 shadow-2xs backdrop-blur-[1px] transition hover:border-red-500 hover:bg-red-500 hover:text-white"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                )}
+                <button
+                  type="button"
+                  data-testid={`rail-info-${plugin.id}`}
+                  title={`${t('railAboutBtn')}: ${plugin.title}`}
+                  aria-label={`${t('railAboutBtn')}: ${plugin.title}`}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onShowPluginInfo(plugin);
+                  }}
+                  className="inline-flex h-6 w-6 items-center justify-center rounded-full border border-slate-200/90 bg-white/92 text-slate-500 shadow-2xs backdrop-blur-[1px] transition hover:border-blue-600 hover:bg-blue-600 hover:text-white focus:opacity-100"
+                >
+                  <Info className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </aside>
+  );
+}

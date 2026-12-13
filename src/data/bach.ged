@@ -1,0 +1,159 @@
+0 HEAD
+1 SOUR TOPOLA_STUDIO_PRESET
+1 CHAR UTF-8
+0 @I1@ INDI
+1 NAME Johann Sebastian /Bach/
+1 SEX M
+1 BIRT
+2 DATE 21 MAR 1685
+2 PLAC Eisenach, Thuringia
+1 DEAT
+2 DATE 28 JUL 1750
+2 PLAC Leipzig, Saxony
+1 OCCU Composer & Organist
+1 FAMC @F1@
+1 FAMS @F2@
+1 FAMS @F3@
+1 OBJE @O1@
+1 NOTE Baroque composer; patriarch of an extraordinary musical dynasty spanning six generations.
+0 @I2@ INDI
+1 NAME Johann Ambrosius /Bach/
+1 SEX M
+1 BIRT
+2 DATE 22 FEB 1645
+2 PLAC Erfurt
+1 DEAT
+2 DATE 20 FEB 1695
+2 PLAC Eisenach
+1 OCCU Town Musician
+1 FAMC @F4@
+1 FAMS @F1@
+0 @I3@ INDI
+1 NAME Maria Elisabeth /Lämmerhirt/
+1 SEX F
+1 BIRT
+2 DATE 24 FEB 1644
+1 DEAT
+2 DATE 1 MAY 1694
+1 FAMS @F1@
+0 @I4@ INDI
+1 NAME Maria Barbara /Bach/
+1 SEX F
+1 BIRT
+2 DATE 20 OCT 1684
+1 DEAT
+2 DATE 7 JUL 1720
+1 FAMS @F2@
+0 @I5@ INDI
+1 NAME Anna Magdalena /Wilcke/
+1 SEX F
+1 BIRT
+2 DATE 22 SEP 1701
+1 DEAT
+2 DATE 27 FEB 1760
+1 OCCU Soprano Singer
+1 FAMS @F3@
+0 @I6@ INDI
+1 NAME Wilhelm Friedemann /Bach/
+1 SEX M
+1 BIRT
+2 DATE 22 NOV 1710
+2 PLAC Weimar
+1 DEAT
+2 DATE 1 JUL 1784
+1 OCCU Composer
+1 FAMC @F2@
+0 @I7@ INDI
+1 NAME Carl Philipp Emanuel /Bach/
+1 SEX M
+1 BIRT
+2 DATE 8 MAR 1714
+2 PLAC Weimar
+1 DEAT
+2 DATE 14 DEC 1788
+2 PLAC Hamburg
+1 OCCU Composer
+1 FAMC @F2@
+0 @I8@ INDI
+1 NAME Johann Christoph Friedrich /Bach/
+1 SEX M
+1 BIRT
+2 DATE 21 JUN 1732
+2 PLAC Leipzig
+1 DEAT
+2 DATE 26 JAN 1795
+1 OCCU Composer
+1 FAMC @F3@
+0 @I9@ INDI
+1 NAME Johann Christian /Bach/
+1 SEX M
+1 BIRT
+2 DATE 5 SEP 1735
+2 PLAC Leipzig
+1 DEAT
+2 DATE 1 JAN 1782
+2 PLAC London
+1 OCCU Composer
+1 FAMC @F3@
+0 @I10@ INDI
+1 NAME Christoph /Bach/
+1 SEX M
+1 BIRT
+2 DATE 19 APR 1613
+1 DEAT
+2 DATE 12 SEP 1661
+1 OCCU Musician
+1 FAMC @F5@
+1 FAMS @F4@
+0 @I11@ INDI
+1 NAME Maria Magdalena /Grabler/
+1 SEX F
+1 BIRT
+2 DATE ABT 1615
+1 DEAT
+2 DATE 1661
+1 FAMS @F4@
+0 @I12@ INDI
+1 NAME Johannes /Bach/
+1 SEX M
+1 BIRT
+2 DATE ABT 1580
+1 DEAT
+2 DATE 1626
+1 FAMS @F5@
+0 @I13@ INDI
+1 NAME Anna /Schmied/
+1 SEX F
+1 FAMS @F5@
+0 @F1@ FAM
+1 HUSB @I2@
+1 WIFE @I3@
+1 CHIL @I1@
+1 MARR
+2 DATE 8 APR 1668
+0 @F2@ FAM
+1 HUSB @I1@
+1 WIFE @I4@
+1 CHIL @I6@
+1 CHIL @I7@
+1 MARR
+2 DATE 17 OCT 1707
+0 @F3@ FAM
+1 HUSB @I1@
+1 WIFE @I5@
+1 CHIL @I8@
+1 CHIL @I9@
+1 MARR
+2 DATE 3 DEC 1721
+0 @F4@ FAM
+1 HUSB @I10@
+1 WIFE @I11@
+1 CHIL @I2@
+0 @F5@ FAM
+1 HUSB @I12@
+1 WIFE @I13@
+1 CHIL @I10@
+0 @O1@ OBJE
+1 FILE media/jsbach.svg
+2 FORM svg
+0 TRLR
