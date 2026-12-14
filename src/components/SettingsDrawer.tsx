@@ -9,6 +9,8 @@ interface Props {
   onClose: () => void;
   schema: SettingsSchema | null;
   values: SettingsValues;
+  /** Optional focused-pane subtitle shown in multi-pane mode. */
+  paneTitle?: string | null;
   onChange: (next: SettingsValues) => void;
   onResetDefaults: () => void;
 }
@@ -109,6 +111,7 @@ export function SettingsDrawer({
   onClose,
   schema,
   values,
+  paneTitle,
   onChange,
   onResetDefaults,
 }: Props) {
@@ -284,7 +287,12 @@ export function SettingsDrawer({
         className="absolute top-0 right-0 bottom-0 z-40 flex w-[min(320px,90vw)] shrink-0 flex-col border-l border-slate-200 bg-white shadow-xl xl:static xl:z-auto xl:h-full xl:w-80 xl:shadow-none"
       >
         <div className="flex items-center justify-between gap-2 border-b border-slate-200 px-4 py-3">
-          <h2 className="text-sm font-bold text-slate-900">{t('settingsDrawerTitle')}</h2>
+          <div className="min-w-0">
+            <h2 className="text-sm font-bold text-slate-900">{t('settingsDrawerTitle')}</h2>
+            {paneTitle && (
+              <div className="truncate text-[11px] font-medium text-slate-500">{paneTitle}</div>
+            )}
+          </div>
           <div className="flex items-center gap-1">
             {modifiedCount > 0 && (
               <button

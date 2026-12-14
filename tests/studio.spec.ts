@@ -728,13 +728,13 @@ test('browser Back navigation returns to launcher instead of skipping /', async 
     page.frameLocator('iframe[data-oaks-plugin="topola-oaks"]').locator('#topola-chart'),
   ).toBeVisible();
 
-  await page.getByTestId('rail-plugin-person-info-oaks').click();
+  await page.getByTestId('rail-plugin-fancy-tree-oaks').click();
   await expect(
-    page.frameLocator('iframe[data-oaks-plugin="person-info-oaks"]').locator('h1'),
-  ).toContainText('Maria Skłodowska-Curie');
+    page.frameLocator('iframe[data-oaks-plugin="fancy-tree-oaks"]').locator('#fancy-tree-chart'),
+  ).toBeVisible();
 
   await page.goBack();
-  await expect(page).toHaveURL(/plugin=topola-oaks/);
+  await expect(page).toHaveURL(/panes=topola-oaks(%2C|,)person-info-oaks/);
   await expect(
     page.frameLocator('iframe[data-oaks-plugin="topola-oaks"]').locator('#topola-chart'),
   ).toBeVisible();
@@ -1009,4 +1009,87 @@ test('UX improvements: rail-to-launcher indicator, non-destructive SourceModal, 
   const href = await fullLink.getAttribute('href');
   expect(href).toContain('source=demo');
   expect(href).not.toContain('embed=');
+});
+
+test('multi-pane workspace: default 70/30 layout, cross-pane sync, preset switching, resize & mobile tabs', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('/?source=preset:curie');
+
+  // 1. Default layout boots into 70/30 Main + Side with Topola Chart (Pane 1) + Person Info (Pane 2)
+  await expect(page.getByTestId('layout-picker')).toBeVisible();
+  await expect(page.getByTestId('layout-preset-main-side')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByTestId('workspace-pane-pane-1')).toHaveAttribute('data-focused', 'true');
+  await expect(page.getByTestId('workspace-pane-pane-2')).toBeVisible();
+  await expect(page.getByTestId('rail-slot-badge-topola-oaks-1')).toBeVisible();
+  await expect(page.getByTestId('rail-slot-badge-person-info-oaks-2')).toBeVisible();
+
+  const topolaFrame = page.frameLocator(
+    '[data-testid="workspace-pane-pane-1"] iframe[data-oaks-plugin="topola-oaks"]',
+  );
+  const infoFrame = page.frameLocator(
+    '[data-testid="workspace-pane-pane-2"] iframe[data-oaks-plugin="person-info-oaks"]',
+  );
+  await expect(topolaFrame.locator('#topola-chart')).toBeVisible({ timeout: 15_000 });
+  await expect(infoFrame.locator('h1')).toContainText('Maria Skłodowska-Curie', {
+    timeout: 15_000,
+  });
+
+  // 2. Cross-pane sync: searching & selecting Pierre Curie updates BOTH panes
+  const searchInput = page.getByTestId('person-search-input');
+  await searchInput.fill('Pierre');
+  await expect(page.getByTestId('person-search-results')).toBeVisible();
+  await searchInput.press('Enter');
+  await expect(infoFrame.locator('h1')).toContainText('Pierre Curie', { timeout: 10_000 });
+
+  // 3. Splitter drag resizes panes cleanly over live iframes; double-click resets
+  const pane1Before = await page.getByTestId('workspace-pane-pane-1').boundingBox();
+  const handle = page.getByTestId('split-handle-split-root');
+  const handleBox = await handle.boundingBox();
+  expect(pane1Before).not.toBeNull();
+  expect(handleBox).not.toBeNull();
+  await page.mouse.move(handleBox!.x + handleBox!.width / 2, handleBox!.y + handleBox!.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(handleBox!.x - 140, handleBox!.y + handleBox!.height / 2, { steps: 6 });
+  await page.mouse.up();
+  const pane1AfterDrag = await page.getByTestId('workspace-pane-pane-1').boundingBox();
+  expect(pane1AfterDrag!.width).toBeLessThan(pane1Before!.width - 80);
+
+  await handle.dblclick();
+  const pane1AfterReset = await page.getByTestId('workspace-pane-pane-1').boundingBox();
+  expect(Math.abs(pane1AfterReset!.width - pane1Before!.width)).toBeLessThan(20);
+
+  // 4. Switch to 1 + 2 Stacked Right preset -> 3rd pane mounts Fancy Tree
+  await page.getByTestId('layout-preset-main-two-right').click();
+  await expect(page.getByTestId('workspace-pane-pane-3')).toBeVisible();
+  const fancyFrame = page.frameLocator(
+    '[data-testid="workspace-pane-pane-3"] iframe[data-oaks-plugin="fancy-tree-oaks"]',
+  );
+  await expect(fancyFrame.locator('#fancy-tree-chart')).toBeVisible({ timeout: 15_000 });
+  await expect(page).toHaveURL(/layout=main-two-right/);
+
+  // 5. Maximize Pane 2 and restore
+  await page.getByTestId('pane-maximize-pane-2').click();
+  await expect(page.getByTestId('workspace-pane-pane-2')).toBeVisible();
+  await expect(page.getByTestId('workspace-pane-pane-1')).toBeHidden();
+  await page.getByTestId('pane-maximize-pane-2').click();
+  await expect(page.getByTestId('workspace-pane-pane-1')).toBeVisible();
+
+  // 6. Switch to Single pane -> hides pane headers and serializes compact ?plugin= URL
+  await page.getByTestId('layout-preset-single').click();
+  await expect(page.getByTestId('pane-header-pane-1')).toHaveCount(0);
+  await expect(page.getByTestId('workspace-pane-pane-2')).toHaveCount(0);
+  await expect(page).toHaveURL(/plugin=topola-oaks/);
+  await expect(page).not.toHaveURL(/layout=/);
+
+  // 7. Switch back to 70/30 and verify mobile viewport tab fallback
+  await page.getByTestId('layout-preset-main-side').click();
+  await expect(page.getByTestId('workspace-pane-pane-2')).toBeVisible();
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(page.getByTestId('mobile-pane-tabs')).toBeVisible();
+  await page.getByTestId('mobile-pane-tab-pane-2').click();
+  await expect(page.getByTestId('workspace-pane-pane-2')).toBeVisible();
+  await expect(page.getByTestId('workspace-pane-pane-1')).toBeHidden();
 });

@@ -1,5 +1,6 @@
 import { ChevronLeft, ChevronRight, Globe, Info, Layers, Plus, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { getPaneBadgeStyle } from '../lib/layout.js';
 import {
   pluginEntryKey,
   resolvePluginAssetUrl,
@@ -9,6 +10,8 @@ import {
 interface Props {
   plugins: RegistryPluginEntry[];
   activePluginKey: string;
+  /** Map of plugin key -> 1-based visible pane slot numbers when >1 pane is open. */
+  activePaneSlots?: Record<string, number[]>;
   devModeActive: boolean;
   collapsed: boolean;
   onToggleCollapse: () => void;
@@ -25,6 +28,7 @@ interface Props {
 export function MobileVisualizationBar({
   plugins,
   activePluginKey,
+  activePaneSlots,
   devModeActive,
   onSelectPlugin,
   onShowPluginInfo,
@@ -43,6 +47,7 @@ export function MobileVisualizationBar({
       {plugins.map((plugin) => {
         const key = pluginEntryKey(plugin);
         const isActive = !devModeActive && key === activePluginKey;
+        const slots = activePaneSlots?.[key] ?? [];
         const previewUrl = resolvePluginAssetUrl(plugin.previewImage, plugin.manifestBaseUrl);
         return (
           <button
@@ -66,6 +71,21 @@ export function MobileVisualizationBar({
               />
             )}
             <span>{plugin.title}</span>
+            {slots.length > 0 && (
+              <span className="inline-flex items-center gap-0.5">
+                {slots.map((slot) => {
+                  const style = getPaneBadgeStyle(slot);
+                  return (
+                    <span
+                      key={slot}
+                      className={`inline-flex h-4 min-w-4 items-center justify-center rounded px-1 text-[9px] font-bold ${style.badgeBg} ${style.badgeText}`}
+                    >
+                      {slot}
+                    </span>
+                  );
+                })}
+              </span>
+            )}
             {plugin.customManifestUrl && (
               <span className="rounded bg-purple-100 px-1 py-0.5 text-[9px] font-semibold text-purple-800">
                 {t('badgeCustomShort')}
@@ -94,6 +114,7 @@ export function MobileVisualizationBar({
 export function VisualizationRail({
   plugins,
   activePluginKey,
+  activePaneSlots,
   devModeActive,
   collapsed,
   onToggleCollapse,
@@ -103,6 +124,7 @@ export function VisualizationRail({
   onRemoveCustomPlugin,
 }: Props) {
   const { t } = useTranslation();
+  const hasMultiPaneSlots = Boolean(activePaneSlots && Object.keys(activePaneSlots).length > 0);
 
   if (collapsed) {
     return (
@@ -130,6 +152,7 @@ export function VisualizationRail({
           {plugins.map((plugin) => {
             const key = pluginEntryKey(plugin);
             const isActive = !devModeActive && key === activePluginKey;
+            const slots = activePaneSlots?.[key] ?? [];
             const previewUrl = resolvePluginAssetUrl(plugin.previewImage, plugin.manifestBaseUrl);
             return (
               <button
@@ -143,13 +166,22 @@ export function VisualizationRail({
                 className={`group relative flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-xl border transition focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none ${
                   isActive
                     ? 'border-blue-500 ring-2 ring-blue-500/25'
-                    : 'border-slate-200 hover:border-blue-300'
+                    : slots.length > 0
+                      ? 'border-slate-300 ring-1 ring-slate-300/60'
+                      : 'border-slate-200 hover:border-blue-300'
                 }`}
               >
                 {previewUrl ? (
                   <img src={previewUrl} alt={plugin.title} className="h-full w-full object-cover" />
                 ) : (
                   <Layers className="h-4 w-4 text-slate-500" />
+                )}
+                {slots.length > 0 && (
+                  <span
+                    className={`absolute right-0.5 bottom-0.5 inline-flex h-3.5 min-w-3.5 items-center justify-center rounded px-0.5 text-[8.5px] font-bold shadow-xs ${getPaneBadgeStyle(slots[0]!).badgeBg} ${getPaneBadgeStyle(slots[0]!).badgeText}`}
+                  >
+                    {slots[0]}
+                  </span>
                 )}
               </button>
             );
@@ -206,6 +238,7 @@ export function VisualizationRail({
         {plugins.map((plugin) => {
           const key = pluginEntryKey(plugin);
           const isActive = !devModeActive && key === activePluginKey;
+          const slots = activePaneSlots?.[key] ?? [];
           const isOffline = plugin.networkAccess.length === 0;
           const isCustomUrl = Boolean(plugin.customManifestUrl);
           const previewUrl = resolvePluginAssetUrl(plugin.previewImage, plugin.manifestBaseUrl);
@@ -215,7 +248,9 @@ export function VisualizationRail({
               className={`group relative shrink-0 overflow-hidden rounded-xl border transition ${
                 isActive
                   ? 'border-blue-500 bg-blue-50/70 shadow-xs ring-2 ring-blue-500/20'
-                  : 'border-slate-200 bg-white hover:border-blue-300 hover:bg-slate-50/70'
+                  : slots.length > 0
+                    ? 'border-slate-300 bg-slate-50/60'
+                    : 'border-slate-200 bg-white hover:border-blue-300 hover:bg-slate-50/70'
               }`}
             >
               <button
@@ -262,7 +297,24 @@ export function VisualizationRail({
                   >
                     {plugin.title}
                   </span>
-                  {isActive && <span className="h-2 w-2 shrink-0 rounded-full bg-blue-600" />}
+                  {hasMultiPaneSlots
+                    ? slots.length > 0 && (
+                        <span className="flex shrink-0 items-center gap-1">
+                          {slots.map((slot) => {
+                            const style = getPaneBadgeStyle(slot);
+                            return (
+                              <span
+                                key={slot}
+                                data-testid={`rail-slot-badge-${plugin.id}-${slot}`}
+                                className={`inline-flex h-4.5 min-w-4.5 items-center justify-center rounded px-1 text-[10px] font-bold ${style.badgeBg} ${style.badgeText}`}
+                              >
+                                {slot}
+                              </span>
+                            );
+                          })}
+                        </span>
+                      )
+                    : isActive && <span className="h-2 w-2 shrink-0 rounded-full bg-blue-600" />}
                 </div>
               </button>
 

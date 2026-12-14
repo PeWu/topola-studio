@@ -172,5 +172,17 @@
   "launcherOpeningIn": "Otworzy się w: {{title}}",
   "deleteTreeConfirm": "Potwierdź?",
   "deleteTreeConfirmTitle": "Kliknij ponownie, aby trwale usunąć",
-  "searchRemoteHint": "Wpisz min. 2 znaki, aby przeszukać również WikiTree…"
+  "searchRemoteHint": "Wpisz min. 2 znaki, aby przeszukać również WikiTree…",
+  "layoutPickerLabel": "Układ przestrzeni roboczej",
+  "layoutPresetSingle": "Pojedynczy panel",
+  "layoutPresetMainSide": "Główny + panel boczny (70/30)",
+  "layoutPresetMainTwoRight": "Główny + 2 panele po prawej",
+  "paneAriaLabel": "Panel {{number}}: {{title}}",
+  "paneMaximizeBtn": "Maksymalizuj panel",
+  "paneRestoreBtn": "Przywróć układ podzielony",
+  "paneTabsLabel": "Otwarte panele wizualizacji",
+  "splitResizeLabel": "Zmień rozmiar paneli",
+  "splitResizeHint": "Przeciągnij, aby zmienić rozmiar · kliknij dwukrotnie, aby zresetować",
+  "exportPaneHeader": "Panel {{number}} · {{title}}",
+  "devModeShort": "Tryb Dev"
 }
