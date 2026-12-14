@@ -7,7 +7,8 @@ export type SourceSpec =
   | { kind: 'preset'; presetId: string }
   | { kind: 'local'; treeId: string }
   | { kind: 'url'; url: string; useCorsProxy?: boolean }
-  | { kind: 'wikitree'; wikitreeId: string; useCorsProxy?: boolean };
+  | { kind: 'wikitree'; wikitreeId: string; useCorsProxy?: boolean }
+  | { kind: 'invalid'; raw: string };
 
 /** Complete application state synchronized with the browser URL query string. */
 export interface StudioUrlState {
@@ -90,9 +91,11 @@ export function parseStudioUrl(search: string): StudioUrlState {
 
   const sourceParam = params.get('source');
   const hasExplicitSource = sourceParam !== null && sourceParam.trim() !== '';
-  const sourceRaw = sourceParam || 'demo';
+  const sourceRaw = (sourceParam ?? '').trim() || 'demo';
   let source: SourceSpec = { kind: 'demo' };
-  if (sourceRaw.startsWith('preset:')) {
+  if (sourceRaw === 'demo') {
+    source = { kind: 'demo' };
+  } else if (sourceRaw.startsWith('preset:')) {
     source = { kind: 'preset', presetId: sourceRaw.slice('preset:'.length) };
   } else if (sourceRaw.startsWith('local:')) {
     source = { kind: 'local', treeId: sourceRaw.slice('local:'.length) };
@@ -108,6 +111,8 @@ export function parseStudioUrl(search: string): StudioUrlState {
       wikitreeId: sourceRaw.slice('wikitree:'.length),
       useCorsProxy: params.get('corsProxy') === '1',
     };
+  } else {
+    source = { kind: 'invalid', raw: sourceRaw };
   }
 
   const plugin = params.get('plugin') || 'topola-oaks';
@@ -168,6 +173,8 @@ export function serializeStudioUrl(
   } else if (state.source.kind === 'wikitree') {
     params.set('source', `wikitree:${state.source.wikitreeId}`);
     if (state.source.useCorsProxy) params.set('corsProxy', '1');
+  } else if (state.source.kind === 'invalid') {
+    params.set('source', state.source.raw);
   } else {
     params.set('source', 'demo');
   }

@@ -56,17 +56,25 @@ export function SourceModal({
   const fileInputRef = useRef<HTMLInputElement>(null);
   const urlInputRef = useRef<HTMLInputElement>(null);
   const [urlInput, setUrlInput] = useState('');
-  const [wtId, setWtId] = useState('Windsor-1');
+  const [wtId, setWtId] = useState('');
   const [pendingAction, setPendingAction] = useState<'file' | 'url' | 'wikitree' | null>(null);
   const [localError, setLocalError] = useState<string | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const onWtHost = isOnWikiTreeHost();
 
   useEffect(() => {
     if (!open) {
       setLocalError(null);
       setPendingAction(null);
+      setConfirmDeleteId(null);
     }
   }, [open]);
+
+  useEffect(() => {
+    if (!confirmDeleteId) return;
+    const timer = window.setTimeout(() => setConfirmDeleteId(null), 4000);
+    return () => window.clearTimeout(timer);
+  }, [confirmDeleteId]);
 
   const handleDrop = (e: React.DragEvent) => {
     e.preventDefault();
@@ -302,11 +310,22 @@ export function SourceModal({
                       <button
                         type="button"
                         data-testid={`delete-tree-${tree.id}`}
-                        onClick={() => onDeleteStoredTree(tree.id)}
-                        className="inline-flex items-center gap-1 rounded-lg border border-red-200 bg-red-50 px-2.5 py-1 text-xs font-semibold text-red-700 hover:bg-red-100"
+                        onClick={() => {
+                          if (confirmDeleteId === tree.id) {
+                            setConfirmDeleteId(null);
+                            onDeleteStoredTree(tree.id);
+                          } else {
+                            setConfirmDeleteId(tree.id);
+                          }
+                        }}
+                        className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-semibold transition focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none ${
+                          confirmDeleteId === tree.id
+                            ? 'border-red-600 bg-red-600 text-white hover:bg-red-700'
+                            : 'border-red-200 bg-red-50 text-red-700 hover:bg-red-100'
+                        }`}
                       >
                         <Trash2 className="h-3.5 w-3.5" />
-                        {t('deleteTreeBtn')}
+                        {confirmDeleteId === tree.id ? t('deleteTreeConfirm') : t('deleteTreeBtn')}
                       </button>
                     </div>
                   </li>
@@ -388,7 +407,7 @@ export function SourceModal({
               <button
                 type="submit"
                 data-testid="btn-load-wikitree"
-                disabled={loading}
+                disabled={loading || !wtId.trim()}
                 className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-50"
               >
                 {loading && pendingAction === 'wikitree' && (

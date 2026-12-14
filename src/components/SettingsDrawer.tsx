@@ -73,8 +73,8 @@ function NumberStepperField({
             setDraft(raw);
             if (raw.trim() === '') return;
             const n = Number(raw);
-            if (Number.isFinite(n)) {
-              onUpdate(clamp(n));
+            if (Number.isFinite(n) && n === clamp(n)) {
+              onUpdate(n);
             }
           }}
           onBlur={() => {
@@ -276,11 +276,12 @@ export function SettingsDrawer({
       <div
         aria-hidden="true"
         onClick={onClose}
-        className="fixed inset-0 z-30 bg-slate-900/20 xl:hidden"
+        className="absolute inset-0 z-30 bg-slate-900/20 xl:hidden"
       />
       <aside
+        aria-label={t('settingsDrawerTitle')}
         data-testid="settings-drawer"
-        className="fixed top-14 right-0 bottom-0 z-40 flex w-[min(320px,90vw)] shrink-0 flex-col border-l border-slate-200 bg-white shadow-xl xl:static xl:z-auto xl:h-full xl:w-80 xl:shadow-none"
+        className="absolute top-0 right-0 bottom-0 z-40 flex w-[min(320px,90vw)] shrink-0 flex-col border-l border-slate-200 bg-white shadow-xl xl:static xl:z-auto xl:h-full xl:w-80 xl:shadow-none"
       >
         <div className="flex items-center justify-between gap-2 border-b border-slate-200 px-4 py-3">
           <h2 className="text-sm font-bold text-slate-900">{t('settingsDrawerTitle')}</h2>
@@ -290,7 +291,7 @@ export function SettingsDrawer({
                 type="button"
                 data-testid="btn-reset-settings"
                 onClick={onResetDefaults}
-                className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-semibold text-blue-700 hover:bg-blue-50"
+                className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-semibold text-blue-700 hover:bg-blue-50 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none"
               >
                 <RotateCcw className="h-3 w-3" />
                 {t('resetDefaultsBtn')}
@@ -300,7 +301,7 @@ export function SettingsDrawer({
               type="button"
               onClick={onClose}
               aria-label={t('closeSettingsLabel')}
-              className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+              className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none"
             >
               <X className="h-4 w-4" />
             </button>

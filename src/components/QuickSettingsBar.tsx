@@ -64,6 +64,8 @@ export function QuickSettingsBar({
   const inlineCandidates = allFields.filter((f) => f.type !== 'string');
   const quickFields = inlineCandidates.slice(0, 4);
   const hiddenCount = Math.max(0, allFields.length - quickFields.length);
+  const hasDescriptions = allFields.some((f) => Boolean(f.description));
+  const showDrawerBtn = hiddenCount > 0 || hasDescriptions;
   const modifiedCount = countModifiedSettings(schema, values);
 
   const updateField = (key: string, val: boolean | number | string) => {
@@ -82,10 +84,11 @@ export function QuickSettingsBar({
             key={field.key}
             role="group"
             aria-label={field.label}
+            title={field.description ?? field.label}
             data-testid={`quick-setting-${field.key}`}
             className="flex items-center gap-1.5"
           >
-            <span className="hidden text-[11px] font-semibold text-slate-500 xl:inline">
+            <span className="hidden text-[11px] font-semibold whitespace-nowrap text-slate-500 sm:inline">
               {field.label}
             </span>
             <div className="inline-flex rounded-lg border border-slate-200 bg-slate-100/90 p-0.5">
@@ -98,7 +101,7 @@ export function QuickSettingsBar({
                     aria-pressed={active}
                     data-testid={`quick-opt-${field.key}-${opt.value}`}
                     onClick={() => updateField(field.key, opt.value)}
-                    className={`rounded-md px-2 py-1 text-xs font-semibold whitespace-nowrap transition ${
+                    className={`rounded-md px-2 py-1 text-xs font-semibold whitespace-nowrap transition focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none ${
                       active
                         ? 'bg-white text-blue-700 shadow-2xs ring-1 ring-blue-200/80'
                         : 'text-slate-600 hover:text-slate-900'
@@ -167,7 +170,7 @@ export function QuickSettingsBar({
                   field.min !== undefined ? Math.max(field.min, numVal - step) : numVal - step;
                 updateField(field.key, next);
               }}
-              className="flex h-6 w-6 items-center justify-center text-slate-600 hover:bg-slate-100 disabled:opacity-35"
+              className="flex h-7 w-7 items-center justify-center text-slate-600 hover:bg-slate-100 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none disabled:opacity-35 sm:h-6 sm:w-6"
             >
               <Minus className="h-3 w-3" />
             </button>
@@ -187,7 +190,7 @@ export function QuickSettingsBar({
                   field.max !== undefined ? Math.min(field.max, numVal + step) : numVal + step;
                 updateField(field.key, next);
               }}
-              className="flex h-6 w-6 items-center justify-center text-slate-600 hover:bg-slate-100 disabled:opacity-35"
+              className="flex h-7 w-7 items-center justify-center text-slate-600 hover:bg-slate-100 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none disabled:opacity-35 sm:h-6 sm:w-6"
             >
               <Plus className="h-3 w-3" />
             </button>
@@ -256,7 +259,7 @@ export function QuickSettingsBar({
         {quickFields.map((field, idx) => renderQuickControl(field, idx))}
       </div>
 
-      {(modifiedCount > 0 || hiddenCount > 0) && (
+      {(modifiedCount > 0 || showDrawerBtn) && (
         <div className="flex shrink-0 items-center gap-1.5">
           {modifiedCount > 0 && (
             <button
@@ -264,20 +267,20 @@ export function QuickSettingsBar({
               data-testid="btn-quick-reset"
               onClick={onResetDefaults}
               title={t('resetDefaultsBtn')}
-              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs font-medium text-slate-600 transition hover:border-slate-300 hover:bg-slate-50 hover:text-slate-900"
+              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs font-medium text-slate-600 transition hover:border-slate-300 hover:bg-slate-50 hover:text-slate-900 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none"
             >
               <RotateCcw className="h-3 w-3" />
               <span className="hidden sm:inline">{t('resetDefaultsBtn')}</span>
             </button>
           )}
 
-          {hiddenCount > 0 && (
+          {showDrawerBtn && (
             <button
               type="button"
               data-testid="btn-quick-customize"
               aria-expanded={drawerOpen}
               onClick={onToggleDrawer}
-              className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-semibold whitespace-nowrap transition ${
+              className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-semibold whitespace-nowrap transition focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none ${
                 drawerOpen
                   ? 'border-blue-400 bg-blue-50 text-blue-700'
                   : 'border-slate-200 bg-slate-50 text-slate-700 hover:border-blue-300 hover:bg-blue-50/50 hover:text-blue-700'

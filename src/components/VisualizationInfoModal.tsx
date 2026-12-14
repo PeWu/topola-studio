@@ -188,6 +188,25 @@ export function VisualizationInfoModal({
     setLightboxIdx(null);
   }, [plugin?.id, open]);
 
+  const screenshotsCount = plugin?.screenshots?.length ?? 0;
+
+  useEffect(() => {
+    if (!open || lightboxIdx === null || screenshotsCount <= 1) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        setLightboxIdx((prev) =>
+          prev === null ? null : (prev - 1 + screenshotsCount) % screenshotsCount,
+        );
+      } else if (e.key === 'ArrowRight') {
+        e.preventDefault();
+        setLightboxIdx((prev) => (prev === null ? null : (prev + 1) % screenshotsCount));
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [open, lightboxIdx, screenshotsCount]);
+
   if (!plugin) return null;
 
   const isOffline = plugin.networkAccess.length === 0;
@@ -206,6 +225,12 @@ export function VisualizationInfoModal({
         <Dialog.Overlay className="fixed inset-0 z-50 bg-slate-900/45 backdrop-blur-[2px]" />
         <Dialog.Content
           data-testid="visualization-info-modal"
+          onEscapeKeyDown={(e) => {
+            if (lightboxIdx !== null) {
+              e.preventDefault();
+              setLightboxIdx(null);
+            }
+          }}
           className="fixed top-1/2 left-1/2 z-50 flex max-h-[88vh] w-[min(820px,95vw)] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl"
         >
           {/* Header */}

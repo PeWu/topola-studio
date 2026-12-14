@@ -107,6 +107,11 @@ test.beforeAll(async () => {
         return;
       }
     }
+    if (urlPath === '/500.ged') {
+      res.writeHead(500, { ...cors, 'Content-Type': 'text/plain' });
+      res.end('Internal Server Error');
+      return;
+    }
     res.writeHead(404, cors);
     res.end('Not found');
   });
@@ -310,12 +315,16 @@ test('uploads local .ged file directly in center DataLoaderPanel, shows in Recen
     page.frameLocator('iframe[data-oaks-plugin="person-info-oaks"]').locator('h1'),
   ).toContainText('Maria Curie-Skłodowska');
 
-  // Tree dropdown lists the recently used uploaded tree + Home Screen link; return home and delete from browser
+  // Tree dropdown lists the recently used uploaded tree + Home Screen link; return home and delete from browser (2-step confirm)
   await page.getByTestId('btn-dataset-switcher').click();
   await expect(page.locator('[data-testid^="switcher-recent-local:"]')).toHaveCount(1);
   await page.getByTestId('switcher-back-launcher').click();
   await expect(page.getByTestId('data-loader-panel')).toContainText('curie.ged');
-  await page.locator('[data-testid^="delete-tree-"]').first().click();
+  const deleteBtn = page.locator('[data-testid^="delete-tree-"]').first();
+  await deleteBtn.click();
+  await expect(deleteBtn).toContainText('Confirm?');
+  await expect(page.getByTestId('data-loader-panel')).toContainText('curie.ged');
+  await deleteBtn.click();
   await expect(page.getByTestId('data-loader-panel')).not.toContainText('curie.ged');
 });
 
@@ -708,4 +717,296 @@ test('person search supports ArrowDown/ArrowUp/Enter keyboard navigation into re
 
   await expect(resultsBox).toBeHidden();
   await expect(infoFrame.locator('h1')).toContainText(secondName);
+});
+
+test('browser Back navigation returns to launcher instead of skipping /', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.getByTestId('data-loader-panel')).toBeVisible();
+
+  await page.getByTestId('preset-dataset-curie').click();
+  await expect(
+    page.frameLocator('iframe[data-oaks-plugin="topola-oaks"]').locator('#topola-chart'),
+  ).toBeVisible();
+
+  await page.getByTestId('rail-plugin-person-info-oaks').click();
+  await expect(
+    page.frameLocator('iframe[data-oaks-plugin="person-info-oaks"]').locator('h1'),
+  ).toContainText('Maria Skłodowska-Curie');
+
+  await page.goBack();
+  await expect(page).toHaveURL(/plugin=topola-oaks/);
+  await expect(
+    page.frameLocator('iframe[data-oaks-plugin="topola-oaks"]').locator('#topola-chart'),
+  ).toBeVisible();
+
+  await page.goBack();
+  await expect(page.getByTestId('data-loader-panel')).toBeVisible();
+});
+
+test('canceling SecurityGate on initial custom plugin URL falls back to curated plugin instead of blank canvas', async ({
+  page,
+}) => {
+  const customManifestUrl = `${fixtureOrigin}/custom-manifest.json`;
+  await page.goto(`/?plugin=${encodeURIComponent(customManifestUrl)}`);
+
+  await expect(page.getByTestId('security-gate-modal')).toBeVisible();
+  await page.getByTestId('gate-cancel-btn').click();
+  await expect(page.getByTestId('security-gate-modal')).toBeHidden();
+  await expect(
+    page.frameLocator('iframe[data-oaks-plugin="topola-oaks"]').locator('#topola-chart'),
+  ).toBeVisible();
+});
+
+test('broken registry error boundary Reload button retries and recovers when registry becomes available', async ({
+  page,
+}) => {
+  let failRegistry = true;
+  const testRegistryUrl = 'https://registry-retry.example/registry.json';
+  await page.route(testRegistryUrl, async (route) => {
+    if (failRegistry) {
+      await route.fulfill({
+        status: 500,
+        contentType: 'text/plain',
+        headers: { 'Access-Control-Allow-Origin': '*' },
+        body: 'Registry unavailable',
+      });
+      return;
+    }
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      headers: { 'Access-Control-Allow-Origin': '*' },
+      body: JSON.stringify({
+        plugins: [
+          {
+            id: 'custom-ref-plugin',
+            title: 'Recovered Fixture',
+            description: 'Recovered plugin',
+            author: 'Test',
+            protocolVersion: '1',
+            bundleUrl: `${fixtureOrigin}/reference-plugin.js`,
+            sha256: fixtureBundles.get('reference-plugin')!.sha256,
+            networkAccess: [],
+            supportedFormats: ['simple'],
+            capabilities: { queries: ['getAll'] },
+            curated: true,
+          },
+        ],
+      }),
+    });
+  });
+
+  await page.goto(`/?registry=${encodeURIComponent(testRegistryUrl)}`);
+  await expect(page.getByTestId('pane-error-boundary')).toBeVisible();
+
+  failRegistry = false;
+  await page.locator('[data-testid="pane-error-boundary"] button').click();
+  await expect(page.getByTestId('pane-error-boundary')).toHaveCount(0);
+  await expect(page.getByTestId('data-loader-panel')).toBeVisible();
+  await expect(page.getByTestId('rail-plugin-custom-ref-plugin')).toBeVisible();
+});
+
+test('rejects empty/0-person GEDCOM, deduplicates re-uploaded filenames, and skips CORS proxy offer on HTTP 500', async ({
+  page,
+}) => {
+  await page.goto('/');
+
+  // Empty 0-byte file
+  await page.getByTestId('launcher-file-input').setInputFiles({
+    name: 'empty.ged',
+    mimeType: 'text/plain',
+    buffer: Buffer.from('', 'utf8'),
+  });
+  await expect(page.getByTestId('launcher-error')).toContainText('no individuals');
+  await expect(page.locator('[data-testid^="stored-tree-"]')).toHaveCount(0);
+
+  // Header-only 0-person file
+  await page.getByTestId('launcher-file-input').setInputFiles({
+    name: 'header-only.ged',
+    mimeType: 'text/plain',
+    buffer: Buffer.from('0 HEAD\n1 CHAR UTF-8\n0 TRLR\n', 'utf8'),
+  });
+  await expect(page.getByTestId('launcher-error')).toContainText('no individuals');
+  await expect(page.locator('[data-testid^="stored-tree-"]')).toHaveCount(0);
+
+  // HTTP 500 remote URL must NOT offer CORS proxy
+  const urlInput = page.getByTestId('launcher-url-input');
+  await urlInput.fill(`${fixtureOrigin}/500.ged`);
+  await urlInput.press('Enter');
+  await expect(page.getByTestId('launcher-error')).toContainText('HTTP 500');
+  await expect(page.getByTestId('cors-proxy-offer')).toHaveCount(0);
+
+  // Re-uploading the same filename updates in place (no duplicate IndexedDB chip)
+  await page.getByTestId('launcher-file-input').setInputFiles({
+    name: 'same-name.ged',
+    mimeType: 'text/plain',
+    buffer: Buffer.from(SAMPLE_REMOTE_GED, 'utf8'),
+  });
+  await expect(
+    page.frameLocator('iframe[data-oaks-plugin="topola-oaks"]').locator('#topola-chart'),
+  ).toBeVisible();
+  await page.getByTestId('btn-brand-home').click();
+  await expect(page.locator('[data-testid^="stored-tree-"]')).toHaveCount(1);
+
+  await page.getByTestId('launcher-file-input').setInputFiles({
+    name: 'same-name.ged',
+    mimeType: 'text/plain',
+    buffer: Buffer.from(SAMPLE_REMOTE_GED, 'utf8'),
+  });
+  await expect(
+    page.frameLocator('iframe[data-oaks-plugin="topola-oaks"]').locator('#topola-chart'),
+  ).toBeVisible();
+  await page.getByTestId('btn-brand-home').click();
+  await expect(page.locator('[data-testid^="stored-tree-"]')).toHaveCount(1);
+});
+
+test('direct dataset switch clears search query & pluginState; invalid URL params fail cleanly or fall back', async ({
+  page,
+}) => {
+  // Invalid root falls back to default root rather than rendering an empty chart
+  await page.goto('/?source=demo&plugin=person-info-oaks&root=NONEXISTENT');
+  const infoFrame = page.frameLocator('iframe[data-oaks-plugin="person-info-oaks"]');
+  await expect(infoFrame.locator('h1')).toContainText('Łukasz Kowalski');
+  await expect(page).toHaveURL(/root=I1/);
+
+  // Unknown preset & unknown source show clear errors
+  await page.goto('/?source=preset:nonexistent');
+  await expect(page.getByTestId('launcher-error')).toContainText('not found');
+  await page.goto('/?source=unknown:foo');
+  await expect(page.getByTestId('launcher-error')).toContainText('Unsupported data source');
+
+  // Unknown plugin ID shows plugin-not-found error
+  await page.goto('/?source=demo&plugin=does-not-exist');
+  await expect(page.getByTestId('pane-error-boundary')).toContainText('not found');
+
+  // Upload two local trees and verify direct switch clears PersonSearch & pluginState
+  await page.goto('/');
+  await page.getByTestId('launcher-file-input').setInputFiles({
+    name: 'tree-a.ged',
+    mimeType: 'text/plain',
+    buffer: Buffer.from(SAMPLE_REMOTE_GED, 'utf8'),
+  });
+  await expect(
+    page.frameLocator('iframe[data-oaks-plugin="topola-oaks"]').locator('#topola-chart'),
+  ).toBeVisible();
+  await page.getByTestId('btn-brand-home').click();
+  await page.getByTestId('launcher-file-input').setInputFiles({
+    name: 'tree-b.ged',
+    mimeType: 'text/plain',
+    buffer: Buffer.from(
+      SAMPLE_REMOTE_GED.replace('Maria /Curie-Skłodowska/', 'Jan /Nowak/'),
+      'utf8',
+    ),
+  });
+  await expect(
+    page.frameLocator('iframe[data-oaks-plugin="topola-oaks"]').locator('#topola-chart'),
+  ).toBeVisible();
+
+  // Inject pluginState into URL and type in PersonSearch, then switch directly via switcher menu
+  const fakeState = Buffer.from(JSON.stringify({ expanded: ['I1'] })).toString('base64url');
+  await page.goto(`${page.url()}&pluginState=${fakeState}`);
+  await expect(
+    page.frameLocator('iframe[data-oaks-plugin="topola-oaks"]').locator('#topola-chart'),
+  ).toBeVisible();
+  await page.getByTestId('person-search-input').fill('Nowak');
+  await page.getByTestId('btn-dataset-switcher').click();
+  await page.locator('[data-testid^="switcher-recent-local:"]').nth(1).click();
+  await expect(page.getByTestId('person-search-input')).toHaveValue('');
+  await expect(page).not.toHaveURL(/pluginState=/);
+});
+
+test('mobile SettingsDrawer does not overlap wrapped topbar, number input clamps on blur, and locale syncs html lang', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 667 });
+  await page.goto('/?source=demo&plugin=topola-oaks');
+  await expect(
+    page.frameLocator('iframe[data-oaks-plugin="topola-oaks"]').locator('#topola-chart'),
+  ).toBeVisible();
+
+  await page.getByTestId('btn-quick-customize').click();
+  await expect(page.getByTestId('settings-drawer')).toBeVisible();
+  const rects = await page.evaluate(() => ({
+    topbarBottom: document.querySelector('[data-testid="studio-topbar"]')!.getBoundingClientRect()
+      .bottom,
+    drawerTop: document.querySelector('[data-testid="settings-drawer"]')!.getBoundingClientRect()
+      .top,
+  }));
+  expect(rects.drawerTop).toBeGreaterThanOrEqual(rects.topbarBottom - 1);
+
+  // Typing out-of-range digit does not snap until blur
+  const inp = page.locator('#setting-field-descendantGenerations');
+  await inp.click();
+  await inp.fill('');
+  await page.keyboard.type('0');
+  await expect(inp).toHaveValue('0');
+  await inp.blur();
+  await expect(inp).toHaveValue('1');
+
+  // Close drawer and switch locale to Polish -> <html lang="pl">
+  await page.keyboard.press('Escape');
+  await page.getByTestId('btn-studio-menu').click();
+  await page.getByTestId('btn-locale-pl').click();
+  await expect.poll(() => page.evaluate(() => document.documentElement.lang)).toBe('pl');
+});
+
+test('UX improvements: rail-to-launcher indicator, non-destructive SourceModal, "/" search shortcut, lightbox Escape, rail catalog, and Embed Full Studio link', async ({
+  page,
+}) => {
+  await page.goto('/');
+
+  // 1. Pre-selecting a visualization updates the launcher indicator
+  await expect(page.getByTestId('launcher-selected-plugin')).toContainText('Topola Tree Chart');
+  await page.getByTestId('rail-plugin-person-info-oaks').click();
+  await expect(page.getByTestId('launcher-selected-plugin')).toContainText('Person Info Page');
+
+  // 2. WikiTree input starts empty (placeholder only)
+  await expect(page.getByTestId('launcher-wikitree-input')).toHaveValue('');
+
+  // 3. Rail catalog footer button opens PluginCatalogModal
+  await page.getByTestId('btn-rail-catalog').click();
+  await expect(page.getByTestId('plugin-catalog-modal')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('plugin-catalog-modal')).toBeHidden();
+
+  // 4. Open sample tree, then open SourceModal non-destructively from DatasetSwitcherMenu and cancel
+  await page.getByTestId('preset-dataset-demo').click();
+  const infoFrame = page.frameLocator('iframe[data-oaks-plugin="person-info-oaks"]');
+  await expect(infoFrame.locator('h1')).toContainText('Łukasz Kowalski');
+
+  await page.getByTestId('btn-dataset-switcher').click();
+  await page.getByTestId('switcher-open-source-modal').click();
+  await expect(page.getByTestId('source-modal')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('source-modal')).toBeHidden();
+  // Active visualization stayed intact
+  await expect(infoFrame.locator('h1')).toContainText('Łukasz Kowalski');
+
+  // 5. Global "/" shortcut focuses PersonSearch and selecting a result clears the query
+  await page.keyboard.press('/');
+  const searchInput = page.getByTestId('person-search-input');
+  await expect(searchInput).toBeFocused();
+  await searchInput.fill('Anna');
+  await expect(page.getByTestId('person-search-results')).toBeVisible();
+  await searchInput.press('Enter');
+  await expect(searchInput).toHaveValue('');
+
+  // 6. Lightbox Escape closes only the lightbox, leaving VisualizationInfoModal open
+  await page.getByTestId('rail-info-topola-oaks').click();
+  await expect(page.getByTestId('visualization-info-modal')).toBeVisible();
+  await page.getByTestId('viz-info-screenshot-0').click();
+  await expect(page.getByTestId('viz-info-lightbox')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('viz-info-lightbox')).toBeHidden();
+  await expect(page.getByTestId('visualization-info-modal')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('visualization-info-modal')).toBeHidden();
+
+  // 7. Embed Mode exposes "Open in Full Studio" link without embed=1
+  await page.goto('/?embed=1&source=demo&plugin=topola-oaks');
+  const fullLink = page.getByTestId('embed-open-full');
+  await expect(fullLink).toBeVisible();
+  const href = await fullLink.getAttribute('href');
+  expect(href).toContain('source=demo');
+  expect(href).not.toContain('embed=');
 });

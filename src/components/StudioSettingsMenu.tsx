@@ -34,7 +34,7 @@ export function StudioSettingsMenu({
           data-testid="btn-studio-menu"
           title={t('studioMenuTooltip')}
           aria-label={t('studioMenuTooltip')}
-          className="relative flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 transition hover:border-slate-300 hover:bg-slate-50 hover:text-slate-900"
+          className="relative flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 transition hover:border-slate-300 hover:bg-slate-50 hover:text-slate-900 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none"
         >
           <Settings className="h-4 w-4" />
           {approvals.length > 0 && (
@@ -90,7 +90,7 @@ export function StudioSettingsMenu({
           <DropdownMenu.Item
             data-testid="menu-open-catalog"
             onSelect={onOpenCatalog}
-            className="flex cursor-pointer items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium text-slate-700 outline-none hover:bg-blue-50 hover:text-blue-700"
+            className="flex cursor-pointer items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium text-slate-700 outline-none data-[highlighted]:bg-blue-50 data-[highlighted]:text-blue-700"
           >
             <Code2 className="h-3.5 w-3.5" />
             {t('studioMenuCustomPlugins')}

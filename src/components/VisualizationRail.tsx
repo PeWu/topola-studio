@@ -1,4 +1,4 @@
-import { ChevronLeft, ChevronRight, Globe, Info, Layers, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Globe, Info, Layers, Plus, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import {
   pluginEntryKey,
@@ -14,6 +14,7 @@ interface Props {
   onToggleCollapse: () => void;
   onSelectPlugin: (entry: RegistryPluginEntry) => void;
   onShowPluginInfo: (entry: RegistryPluginEntry) => void;
+  onOpenCatalog?: () => void;
   onRemoveCustomPlugin?: (manifestUrl: string) => void;
 }
 
@@ -27,7 +28,7 @@ export function MobileVisualizationBar({
   devModeActive,
   onSelectPlugin,
   onShowPluginInfo,
-}: Omit<Props, 'collapsed' | 'onToggleCollapse' | 'onRemoveCustomPlugin'>) {
+}: Omit<Props, 'collapsed' | 'onToggleCollapse' | 'onOpenCatalog' | 'onRemoveCustomPlugin'>) {
   const { t } = useTranslation();
   const activePlugin = !devModeActive
     ? (plugins.find((p) => pluginEntryKey(p) === activePluginKey) ?? plugins[0])
@@ -80,9 +81,9 @@ export function MobileVisualizationBar({
           title={`${t('railAboutBtn')}: ${activePlugin.title}`}
           aria-label={`${t('railAboutBtn')}: ${activePlugin.title}`}
           onClick={() => onShowPluginInfo(activePlugin)}
-          className="ml-auto inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-500 transition hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700"
+          className="ml-auto inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-500 transition hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none"
         >
-          <Info className="h-3.5 w-3.5" />
+          <Info className="h-4 w-4" />
         </button>
       )}
     </nav>
@@ -98,6 +99,7 @@ export function VisualizationRail({
   onToggleCollapse,
   onSelectPlugin,
   onShowPluginInfo,
+  onOpenCatalog,
   onRemoveCustomPlugin,
 }: Props) {
   const { t } = useTranslation();
@@ -117,7 +119,7 @@ export function VisualizationRail({
           title={t('railExpand')}
           aria-label={t('railExpand')}
           aria-expanded={false}
-          className="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-100"
+          className="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-100 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none"
         >
           <ChevronRight className="h-4 w-4" />
         </button>
@@ -137,9 +139,8 @@ export function VisualizationRail({
                 title={plugin.title}
                 aria-label={plugin.title}
                 aria-pressed={isActive}
-                aria-current={isActive ? 'page' : undefined}
                 onClick={() => onSelectPlugin(plugin)}
-                className={`group relative flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-xl border transition ${
+                className={`group relative flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-xl border transition focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none ${
                   isActive
                     ? 'border-blue-500 ring-2 ring-blue-500/25'
                     : 'border-slate-200 hover:border-blue-300'
@@ -154,6 +155,22 @@ export function VisualizationRail({
             );
           })}
         </div>
+
+        {onOpenCatalog && (
+          <>
+            <div className="my-0.5 h-px w-8 shrink-0 bg-slate-200" />
+            <button
+              type="button"
+              data-testid="btn-rail-catalog"
+              onClick={onOpenCatalog}
+              title={t('railBrowseCatalog')}
+              aria-label={t('railBrowseCatalog')}
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-dashed border-slate-300 text-slate-500 transition hover:border-blue-400 hover:bg-blue-50 hover:text-blue-700 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none"
+            >
+              <Plus className="h-4 w-4" />
+            </button>
+          </>
+        )}
       </aside>
     );
   }
@@ -176,7 +193,7 @@ export function VisualizationRail({
           title={t('railCollapse')}
           aria-label={t('railCollapse')}
           aria-expanded={true}
-          className="rounded-md p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+          className="rounded-md p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none"
         >
           <ChevronLeft className="h-4 w-4" />
         </button>
@@ -205,10 +222,9 @@ export function VisualizationRail({
                 type="button"
                 data-testid={`rail-plugin-${plugin.id}`}
                 aria-pressed={isActive}
-                aria-current={isActive ? 'page' : undefined}
                 title={plugin.description}
                 onClick={() => onSelectPlugin(plugin)}
-                className="flex w-full flex-col text-left"
+                className="flex w-full flex-col text-left focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none focus-visible:ring-inset"
               >
                 <div className="relative aspect-[2/1] w-full shrink-0 overflow-hidden border-b border-slate-100 bg-slate-50">
                   {previewUrl ? (
@@ -261,7 +277,7 @@ export function VisualizationRail({
                       e.stopPropagation();
                       onRemoveCustomPlugin(plugin.customManifestUrl!);
                     }}
-                    className="inline-flex h-6 w-6 items-center justify-center rounded-full border border-slate-200/90 bg-white/92 text-slate-500 shadow-2xs backdrop-blur-[1px] transition hover:border-red-500 hover:bg-red-500 hover:text-white"
+                    className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-slate-200/90 bg-white/92 text-slate-500 shadow-2xs backdrop-blur-[1px] transition hover:border-red-500 hover:bg-red-500 hover:text-white focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none"
                   >
                     <X className="h-3.5 w-3.5" />
                   </button>
@@ -275,7 +291,7 @@ export function VisualizationRail({
                     e.stopPropagation();
                     onShowPluginInfo(plugin);
                   }}
-                  className="inline-flex h-6 w-6 items-center justify-center rounded-full border border-slate-200/90 bg-white/92 text-slate-500 shadow-2xs backdrop-blur-[1px] transition hover:border-blue-600 hover:bg-blue-600 hover:text-white focus:opacity-100"
+                  className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-slate-200/90 bg-white/92 text-slate-500 shadow-2xs backdrop-blur-[1px] transition hover:border-blue-600 hover:bg-blue-600 hover:text-white focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none"
                 >
                   <Info className="h-3.5 w-3.5" />
                 </button>
@@ -284,6 +300,20 @@ export function VisualizationRail({
           );
         })}
       </div>
+
+      {onOpenCatalog && (
+        <div className="mt-2.5 shrink-0 border-t border-slate-100 pt-2.5">
+          <button
+            type="button"
+            data-testid="btn-rail-catalog"
+            onClick={onOpenCatalog}
+            className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-dashed border-slate-300 bg-slate-50/70 px-2.5 py-2 text-xs font-semibold text-slate-600 transition hover:border-blue-400 hover:bg-blue-50 hover:text-blue-700 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none"
+          >
+            <Plus className="h-3.5 w-3.5" />
+            <span>{t('railBrowseCatalog')}</span>
+          </button>
+        </div>
+      )}
     </aside>
   );
 }

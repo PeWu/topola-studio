@@ -36,6 +36,14 @@ export function PersonSearch({ searchEngine, dataSource, onSelectPerson, compact
   }, []);
 
   useEffect(() => {
+    setQuery('');
+    setOpen(false);
+    setActiveIndex(-1);
+    setResults([]);
+    setLoadingRemote(false);
+  }, [dataSource]);
+
+  useEffect(() => {
     setActiveIndex(-1);
   }, [query, open]);
 
@@ -56,8 +64,38 @@ export function PersonSearch({ searchEngine, dataSource, onSelectPerson, compact
     focusOption(mode === 'first' ? 0 : results.length - 1);
   }, [open, results]);
 
+  useEffect(() => {
+    const onGlobalKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        inputRef.current?.focus();
+        inputRef.current?.select();
+        setOpen(true);
+        return;
+      }
+      if (e.key === '/' && !e.metaKey && !e.ctrlKey && !e.altKey) {
+        const target = e.target as HTMLElement | null;
+        if (
+          target &&
+          (target.tagName === 'INPUT' ||
+            target.tagName === 'TEXTAREA' ||
+            target.tagName === 'SELECT' ||
+            target.isContentEditable)
+        ) {
+          return;
+        }
+        e.preventDefault();
+        inputRef.current?.focus();
+        setOpen(true);
+      }
+    };
+    window.addEventListener('keydown', onGlobalKeyDown);
+    return () => window.removeEventListener('keydown', onGlobalKeyDown);
+  }, []);
+
   const selectResult = (personId: string) => {
     onSelectPerson(personId);
+    setQuery('');
     setOpen(false);
     setActiveIndex(-1);
   };
@@ -162,18 +200,28 @@ export function PersonSearch({ searchEngine, dataSource, onSelectPerson, compact
           placeholder={t('searchPlaceholder')}
           className="w-full rounded-lg border border-slate-300 bg-white py-1.5 pr-8 pl-8 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 focus:outline-none"
         />
-        {query && (
+        {query ? (
           <button
             type="button"
             onClick={() => {
               setQuery('');
               setResults(searchEngine.searchLocal('', 20));
             }}
-            className="absolute right-2 text-slate-400 hover:text-slate-600"
+            className="absolute right-2 rounded text-slate-400 hover:text-slate-600 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none"
             aria-label={t('clearSearchLabel')}
           >
             <X className="h-3.5 w-3.5" />
           </button>
+        ) : (
+          !compact &&
+          !open && (
+            <kbd
+              aria-hidden="true"
+              className="pointer-events-none absolute right-2 hidden rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-slate-400 sm:inline-block"
+            >
+              /
+            </kbd>
+          )
         )}
       </div>
 
@@ -189,6 +237,11 @@ export function PersonSearch({ searchEngine, dataSource, onSelectPerson, compact
             <div className="flex items-center gap-2 border-b border-slate-100 px-3 py-2 text-xs text-slate-500">
               <Loader2 className="h-3.5 w-3.5 animate-spin" />
               {t('searchingRemote')}
+            </div>
+          )}
+          {!loadingRemote && dataSource?.searchRemote && query.trim().length < 2 && (
+            <div className="border-b border-slate-100 bg-slate-50/70 px-3 py-1.5 text-[11px] text-slate-500">
+              {t('searchRemoteHint')}
             </div>
           )}
           {results.length === 0 ? (
