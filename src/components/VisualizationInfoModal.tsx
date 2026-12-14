@@ -21,6 +21,7 @@ interface Props {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   isActive: boolean;
+  targetSlotNumber?: number | null;
   onUsePlugin: (entry: RegistryPluginEntry) => void;
 }
 
@@ -178,6 +179,7 @@ export function VisualizationInfoModal({
   open,
   onOpenChange,
   isActive,
+  targetSlotNumber = null,
   onUsePlugin,
 }: Props) {
   const { t, i18n } = useTranslation();
@@ -373,7 +375,9 @@ export function VisualizationInfoModal({
                   }}
                   className="rounded-lg bg-blue-600 px-3.5 py-1.5 text-xs font-bold text-white shadow-xs transition hover:bg-blue-700"
                 >
-                  {t('vizInfoUseBtn')}
+                  {targetSlotNumber
+                    ? t('vizInfoUseInPaneBtn', { number: targetSlotNumber })
+                    : t('vizInfoUseBtn')}
                 </button>
               )}
 

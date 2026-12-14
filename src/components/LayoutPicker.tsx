@@ -3,6 +3,7 @@ import type { PresetLayoutId } from '../lib/layout.js';
 
 interface Props {
   value: PresetLayoutId;
+  maximized?: boolean;
   onChange: (next: PresetLayoutId) => void;
 }
 
@@ -54,7 +55,7 @@ function PresetIcon({ id }: { id: PresetLayoutId }) {
 }
 
 /** Compact top-bar segmented control for switching between preset workspace layouts. */
-export function LayoutPicker({ value, onChange }: Props) {
+export function LayoutPicker({ value, maximized = false, onChange }: Props) {
   const { t } = useTranslation();
 
   return (
@@ -65,7 +66,7 @@ export function LayoutPicker({ value, onChange }: Props) {
       className="hidden items-center gap-0.5 rounded-lg border border-slate-200 bg-slate-100/90 p-0.5 md:inline-flex"
     >
       {PRESETS.map((preset) => {
-        const active = value === preset.id;
+        const active = value === preset.id && !maximized;
         const label = t(preset.labelKey);
         return (
           <button

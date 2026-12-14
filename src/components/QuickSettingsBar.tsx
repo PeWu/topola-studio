@@ -257,25 +257,27 @@ export function QuickSettingsBar({
   return (
     <div
       data-testid="quick-settings-bar"
-      className="flex shrink-0 items-center justify-between gap-2 border-b border-slate-200 bg-white/95 px-3 py-1.5 md:flex-wrap"
+      className="flex shrink-0 items-center justify-between gap-2 border-b border-slate-200 bg-white/95 px-3 py-1.5"
     >
-      <div className="flex min-w-0 flex-1 flex-nowrap items-center gap-2.5 overflow-x-auto md:flex-wrap md:overflow-visible">
+      <div className="rail-scroll flex min-w-0 flex-1 flex-nowrap items-center gap-2.5 overflow-x-auto">
         {paneBadge && (
           <div
             data-testid="quick-settings-pane-badge"
-            className="inline-flex shrink-0 items-center gap-1.5 border-r border-slate-200 pr-2.5"
+            title={t('exportPaneHeader', { number: paneBadge.slotNumber, title: paneBadge.title })}
+            className="inline-flex shrink-0 items-center gap-1.5 border-r border-slate-200 pr-2"
           >
             <span
               className={`inline-flex h-4.5 min-w-4.5 items-center justify-center rounded px-1 text-[10px] font-bold ${getPaneBadgeStyle(paneBadge.slotNumber).badgeBg} ${getPaneBadgeStyle(paneBadge.slotNumber).badgeText}`}
             >
               {paneBadge.slotNumber}
             </span>
-            <span className="hidden max-w-[120px] truncate text-[11px] font-semibold text-slate-600 sm:inline">
-              {paneBadge.title}
-            </span>
           </div>
         )}
-        {quickFields.map((field, idx) => renderQuickControl(field, idx))}
+        {quickFields.map((field, idx) => (
+          <div key={field.key} className="shrink-0">
+            {renderQuickControl(field, idx)}
+          </div>
+        ))}
       </div>
 
       {(modifiedCount > 0 || showDrawerBtn) && (

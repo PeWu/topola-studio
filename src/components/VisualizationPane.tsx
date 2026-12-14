@@ -12,6 +12,7 @@ import {
   Minimize2,
   Printer,
   RefreshCw,
+  X,
 } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -24,6 +25,7 @@ interface Props {
   paneId: PaneId;
   slotNumber: number;
   showHeader: boolean;
+  canClose?: boolean;
   isFocused: boolean;
   isMaximized: boolean;
   pluginParam: string;
@@ -38,17 +40,19 @@ interface Props {
   onSelectPlugin: (paneId: PaneId, entry: RegistryPluginEntry) => void;
   onExport: (paneId: PaneId, format: ExportFormat) => void;
   onToggleMaximize: (paneId: PaneId) => void;
+  onClose?: (paneId: PaneId) => void;
   onReload: (paneId: PaneId) => void;
 }
 
 /**
  * Self-contained workspace pane wrapping an OAKS plugin iframe container, optional multi-pane
- * header (slot badge, plugin switcher, export, maximize), delayed booting spinner, and error UI.
+ * header (slot badge, plugin switcher, export, maximize/restore, close), delayed booting spinner, and error UI.
  */
 export function VisualizationPane({
   paneId,
   slotNumber,
   showHeader,
+  canClose = false,
   isFocused,
   isMaximized,
   pluginParam,
@@ -63,6 +67,7 @@ export function VisualizationPane({
   onSelectPlugin,
   onExport,
   onToggleMaximize,
+  onClose,
   onReload,
 }: Props) {
   const { t } = useTranslation();
@@ -95,10 +100,11 @@ export function VisualizationPane({
       aria-label={t('paneAriaLabel', { number: slotNumber, title })}
       data-testid={`workspace-pane-${paneId}`}
       data-focused={isFocused ? 'true' : 'false'}
-      onClickCapture={() => onFocus(paneId)}
+      onPointerDownCapture={() => onFocus(paneId)}
+      onFocusCapture={() => onFocus(paneId)}
       className={`relative flex h-full min-h-0 w-full min-w-0 flex-col overflow-hidden bg-white ${
         showHeader && isFocused
-          ? 'border-t-2 border-t-blue-600'
+          ? `border-t-2 ${badge.focusBorderTop}`
           : showHeader
             ? 'border-t-2 border-t-transparent'
             : ''
@@ -109,8 +115,8 @@ export function VisualizationPane({
           data-testid={`pane-header-${paneId}`}
           className={`flex h-8 shrink-0 items-center justify-between gap-2 border-b px-2 transition-colors ${
             isFocused
-              ? 'border-blue-200/80 bg-blue-50/70'
-              : 'border-slate-200 bg-slate-50/90 hover:bg-slate-100/70'
+              ? `${badge.focusHeaderBorder} ${badge.focusHeaderBg}`
+              : 'border-slate-200 bg-slate-50/90 hover:bg-slate-100/80'
           }`}
         >
           <div className="flex min-w-0 items-center gap-1.5">
@@ -125,7 +131,10 @@ export function VisualizationPane({
                 <button
                   type="button"
                   data-testid={`pane-switcher-${paneId}`}
-                  className="inline-flex min-w-0 items-center gap-1 rounded-md px-1.5 py-0.5 text-xs font-semibold text-slate-800 transition hover:bg-white/80 hover:text-blue-700 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none"
+                  title={t('paneSwitchTooltip', { number: slotNumber })}
+                  className={`inline-flex min-w-0 items-center gap-1 rounded-md border border-transparent px-1.5 py-0.5 text-xs font-semibold transition hover:border-slate-200/90 hover:bg-white hover:text-slate-950 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none ${
+                    isFocused ? 'text-slate-900' : 'text-slate-600'
+                  }`}
                 >
                   {devModeUrl && <Code2 className="h-3 w-3 shrink-0 text-amber-600" />}
                   <span className="truncate">{title}</span>
@@ -165,8 +174,8 @@ export function VisualizationPane({
                   <button
                     type="button"
                     data-testid={`pane-export-${paneId}`}
-                    title={t('exportTooltip')}
-                    aria-label={t('exportTooltip')}
+                    title={t('exportPaneTooltip', { number: slotNumber })}
+                    aria-label={t('exportPaneTooltip', { number: slotNumber })}
                     disabled={paneState !== 'ready' || Boolean(exportingFormat)}
                     className="inline-flex h-6 w-6 items-center justify-center rounded-md text-slate-500 transition hover:bg-white hover:text-slate-900 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none disabled:opacity-40"
                   >
@@ -216,14 +225,34 @@ export function VisualizationPane({
               aria-label={isMaximized ? t('paneRestoreBtn') : t('paneMaximizeBtn')}
               aria-pressed={isMaximized}
               onClick={() => onToggleMaximize(paneId)}
-              className="inline-flex h-6 w-6 items-center justify-center rounded-md text-slate-500 transition hover:bg-white hover:text-slate-900 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none"
+              className={
+                isMaximized
+                  ? 'inline-flex h-6 items-center gap-1 rounded-md border border-blue-300 bg-white px-2 text-[11px] font-semibold text-blue-700 shadow-2xs transition hover:bg-blue-50 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none'
+                  : 'inline-flex h-6 w-6 items-center justify-center rounded-md text-slate-500 transition hover:bg-white hover:text-slate-900 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none'
+              }
             >
               {isMaximized ? (
-                <Minimize2 className="h-3.5 w-3.5" />
+                <>
+                  <Minimize2 className="h-3.5 w-3.5" />
+                  <span>{t('paneRestoreShort')}</span>
+                </>
               ) : (
                 <Maximize2 className="h-3.5 w-3.5" />
               )}
             </button>
+
+            {canClose && onClose && (
+              <button
+                type="button"
+                data-testid={`pane-close-${paneId}`}
+                title={t('paneCloseBtn')}
+                aria-label={`${t('paneCloseBtn')}: ${title}`}
+                onClick={() => onClose(paneId)}
+                className="inline-flex h-6 w-6 items-center justify-center rounded-md text-slate-500 transition hover:bg-white hover:text-red-600 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            )}
           </div>
         </div>
       )}

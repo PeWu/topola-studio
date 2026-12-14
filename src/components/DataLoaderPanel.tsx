@@ -115,7 +115,7 @@ export function DataLoaderPanel({
   return (
     <div
       data-testid="data-loader-panel"
-      className="absolute inset-0 z-10 flex items-center justify-center overflow-y-auto bg-gradient-to-b from-slate-50 via-slate-50 to-blue-50/40 p-4 sm:p-6"
+      className="absolute inset-0 z-20 flex items-center justify-center overflow-y-auto bg-slate-50 bg-gradient-to-b from-slate-50 via-slate-50 to-blue-50/40 p-4 sm:p-6"
     >
       <div className="my-auto flex w-full max-w-3xl flex-col gap-5">
         {/* Concise Heading */}

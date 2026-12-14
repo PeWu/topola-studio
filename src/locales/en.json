@@ -177,10 +177,20 @@
   "layoutPresetMainTwoRight": "Main + 2 stacked right panes",
   "paneAriaLabel": "Pane {{number}}: {{title}}",
   "paneMaximizeBtn": "Maximize pane",
-  "paneRestoreBtn": "Restore split layout",
+  "paneRestoreBtn": "Restore split layout (Esc)",
+  "paneRestoreShort": "Restore",
+  "paneCloseBtn": "Close pane",
+  "paneSwitchTooltip": "Switch visualization in Pane {{number}}",
   "paneTabsLabel": "Open visualization panes",
   "splitResizeLabel": "Resize panes",
-  "splitResizeHint": "Drag to resize · double-click to reset",
+  "splitResizeHint": "Drag or use arrow keys to resize · double-click or Enter to reset",
   "exportPaneHeader": "Pane {{number}} · {{title}}",
-  "devModeShort": "Dev Mode"
+  "exportPaneTooltip": "Export Pane {{number}}",
+  "exportNoFormatsForPane": "Pane {{number}} has no exports",
+  "railTargetPane": "Target: Pane {{number}}",
+  "railClickReplaceHint": "Open {{title}} in Pane {{number}}",
+  "railClickFocusHint": "Focus Pane {{number}} ({{title}})",
+  "vizInfoUseInPaneBtn": "Open in Pane {{number}}",
+  "devModeShort": "Dev Mode",
+  "devModeBannerPane": "Pane {{number}}"
 }

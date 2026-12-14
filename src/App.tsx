@@ -69,9 +69,11 @@ import {
   createWorkspaceLayout,
   DEFAULT_SLOT_PLUGINS,
   getLeafPaneIds,
+  getPaneBadgeStyle,
   getSplitRatios,
   pickDefaultPluginForSlot,
   PRESET_PANE_IDS,
+  presetForPaneCount,
   resetSplitRatio,
   savePresetRatios,
   switchWorkspacePreset,
@@ -115,14 +117,30 @@ const ALLOW_LOCAL_HTTP_NET =
     (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1'));
 
 const RAIL_STORAGE_KEY = 'topola-studio:rail-collapsed:v1';
+const RAIL_AUTO_COLLAPSE_BREAKPOINT_PX = 1024;
 const MAX_WARM_PANES = 6;
 
-function loadRailCollapsed(): boolean {
+function loadSavedRailCollapsed(): boolean | null {
   try {
-    return window.localStorage.getItem(RAIL_STORAGE_KEY) === '1';
+    const raw = window.localStorage.getItem(RAIL_STORAGE_KEY);
+    if (raw === '1') return true;
+    if (raw === '0') return false;
+    return null;
   } catch {
-    return false;
+    return null;
   }
+}
+
+function loadInitialRailCollapsed(): boolean {
+  const saved = loadSavedRailCollapsed();
+  if (saved !== null) return saved;
+  return typeof window !== 'undefined' && window.innerWidth < RAIL_AUTO_COLLAPSE_BREAKPOINT_PX;
+}
+
+function paneHasConfigurableSettings(rec: PaneRecord | undefined): boolean {
+  return Boolean(
+    rec?.settingsSchema && rec.settingsSchema.sections.some((sec) => sec.fields.length > 0),
+  );
 }
 
 function shouldOfferCorsProxy(spec: SourceSpec, err: unknown): boolean {
@@ -239,8 +257,9 @@ export function App() {
     initialUrl.panes.some((p) => isCustomManifestUrl(p));
 
   const [initialBooting, setInitialBooting] = useState<boolean>(autoLoadOnBoot);
-  const [railCollapsed, setRailCollapsed] = useState<boolean>(() => loadRailCollapsed());
+  const [railCollapsed, setRailCollapsed] = useState<boolean>(() => loadInitialRailCollapsed());
   const [draggingFile, setDraggingFile] = useState<boolean>(false);
+  const [lastConfigurablePaneId, setLastConfigurablePaneId] = useState<PaneId | null>(null);
 
   const [embed] = useState(initialUrl.embed);
   const [locale, setLocale] = useState<StudioLocale>(initialUrl.locale);
@@ -404,9 +423,21 @@ export function App() {
     document.title = i18n.t('appPageTitle', { lng: locale });
   }, [locale]);
 
-  // Detect clicks inside sandboxed plugin iframes so focus follows user interaction
+  // Auto-collapse left rail on tablet (< 1024px) unless the user has explicitly toggled it
   useEffect(() => {
-    const onWindowBlur = () => {
+    if (typeof window === 'undefined' || !window.matchMedia) return;
+    const mq = window.matchMedia(`(max-width: ${RAIL_AUTO_COLLAPSE_BREAKPOINT_PX - 1}px)`);
+    const onChange = () => {
+      if (loadSavedRailCollapsed() !== null) return;
+      setRailCollapsed(mq.matches);
+    };
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
+
+  // Detect clicks inside sandboxed plugin iframes (including direct iframe-to-iframe switches)
+  useEffect(() => {
+    const syncFocusFromActiveIframe = () => {
       const activeEl = document.activeElement;
       if (!(activeEl instanceof HTMLIFrameElement)) return;
       for (const [paneId, container] of paneContainersRef.current.entries()) {
@@ -421,9 +452,58 @@ export function App() {
         }
       }
     };
-    window.addEventListener('blur', onWindowBlur);
-    return () => window.removeEventListener('blur', onWindowBlur);
+    window.addEventListener('blur', syncFocusFromActiveIframe);
+    const interval = window.setInterval(() => {
+      if (getLeafPaneIds(layoutRef.current.root).length > 1) {
+        syncFocusFromActiveIframe();
+      }
+    }, 200);
+    return () => {
+      window.removeEventListener('blur', syncFocusFromActiveIframe);
+      window.clearInterval(interval);
+    };
   }, []);
+
+  // Workspace keyboard shortcuts: Escape restores maximized pane; Alt+1/2/3 focuses panes
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (
+        e.key === 'Escape' &&
+        layoutRef.current.maximizedPaneId &&
+        !settingsDrawerOpen &&
+        !sourceModalOpen &&
+        !catalogModalOpen &&
+        !infoModalPlugin &&
+        !pendingGateCtx
+      ) {
+        e.preventDefault();
+        setLayout((prev) => {
+          if (!prev.maximizedPaneId) return prev;
+          const next = { ...prev, maximizedPaneId: null };
+          layoutRef.current = next;
+          return next;
+        });
+        return;
+      }
+
+      if (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && dataSourceRef.current) {
+        const idx = Number(e.key) - 1;
+        const leafIds = getLeafPaneIds(layoutRef.current.root);
+        if (idx >= 0 && idx < leafIds.length) {
+          const targetId = leafIds[idx]!;
+          e.preventDefault();
+          setLayout((prev) => {
+            if (prev.focusedPaneId === targetId) return prev;
+            const next = { ...prev, focusedPaneId: targetId };
+            layoutRef.current = next;
+            return next;
+          });
+        }
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [catalogModalOpen, infoModalPlugin, pendingGateCtx, settingsDrawerOpen, sourceModalOpen]);
 
   // Sync URL permalinks + browser history (only while a dataset is loaded)
   const syncUrl = useCallback(
@@ -669,6 +749,18 @@ export function App() {
     }
   }, []);
 
+  const evictWarmPanesForPane = useCallback(
+    (paneId: PaneId) => {
+      for (const [key, entry] of Array.from(panePoolRef.current.entries())) {
+        if (entry.paneId === paneId) {
+          evictWarmPane(key);
+        }
+      }
+      activePaneKeysRef.current.delete(paneId);
+    },
+    [evictWarmPane],
+  );
+
   const clearWarmPool = useCallback(
     (exceptKeys?: Set<string>) => {
       for (const key of Array.from(panePoolRef.current.keys())) {
@@ -728,22 +820,17 @@ export function App() {
       return;
     }
     paneContainersRef.current.set(paneId, el);
-    // Re-attach any active wrapper if React re-mounted this pane's container
+    // Keep any already-attached active wrapper visible without reparenting iframes
+    // (moving an iframe between DOM parents reloads it and breaks its MessageChannel session).
     const dev = devSessionsRef.current.get(paneId);
-    if (dev) {
-      if (dev.wrapperEl.parentElement !== el) {
-        el.appendChild(dev.wrapperEl);
-      }
+    if (dev && dev.wrapperEl.parentElement === el) {
       dev.wrapperEl.style.display = 'block';
       return;
     }
     const activeKey = activePaneKeysRef.current.get(paneId);
     if (activeKey) {
       const entry = panePoolRef.current.get(activeKey);
-      if (entry) {
-        if (entry.wrapperEl.parentElement !== el) {
-          el.appendChild(entry.wrapperEl);
-        }
+      if (entry && entry.wrapperEl.parentElement === el) {
         entry.wrapperEl.style.display = 'block';
       }
     }
@@ -840,9 +927,15 @@ export function App() {
         }
       }
 
-      // Fast path: reuse an already-warm iframe for this pane + plugin + DataSource
+      // Fast path: reuse an already-warm iframe attached to this pane's live container
       const warm = panePoolRef.current.get(paneKey);
-      if (warm && warm.dataSource === ds && warm.session.currentState === 'ready') {
+      if (
+        warm &&
+        warm.dataSource === ds &&
+        warm.session.currentState === 'ready' &&
+        warm.wrapperEl.isConnected &&
+        warm.wrapperEl.parentElement === container
+      ) {
         const nextSeq = (mountSeqByPaneRef.current.get(paneId) ?? 0) + 1;
         mountSeqByPaneRef.current.set(paneId, nextSeq);
         activePaneKeysRef.current.set(paneId, paneKey);
@@ -850,9 +943,6 @@ export function App() {
         panePoolRef.current.delete(paneKey);
         panePoolRef.current.set(paneKey, warm);
 
-        if (warm.wrapperEl.parentElement !== container) {
-          container.appendChild(warm.wrapperEl);
-        }
         setVisiblePaneWrapperForPane(paneId, warm.wrapperEl);
 
         updatePaneRecord(paneId, (rec) => ({
@@ -1607,12 +1697,12 @@ export function App() {
           setSelectedPersonId(targetSelected);
           selectedPersonIdRef.current = targetSelected;
 
-          // Hide warm wrappers for panes no longer visible
+          // Evict sessions for panes no longer mounted so expanding back later boots cleanly
           const visibleSet = new Set(slotIds);
           for (const paneId of Array.from(activePaneKeysRef.current.keys())) {
             if (!visibleSet.has(paneId)) {
-              setVisiblePaneWrapperForPane(paneId, null);
-              activePaneKeysRef.current.delete(paneId);
+              evictWarmPanesForPane(paneId);
+              destroyDevPane(paneId);
             }
           }
 
@@ -1620,9 +1710,12 @@ export function App() {
             slotIds.map((paneId) => {
               const target = explicitPanes[paneId]!;
               const prevRec = panesByIdRef.current[paneId];
+              const activeKey = activePaneKeysRef.current.get(paneId);
+              const liveEntry = activeKey ? panePoolRef.current.get(activeKey) : undefined;
               const liveSession = getActiveSessionForPane(paneId);
               if (
                 liveSession &&
+                liveEntry?.wrapperEl.isConnected &&
                 prevRec?.pluginParam === target.pluginParam &&
                 !prevRec.devModeUrl
               ) {
@@ -1661,11 +1754,11 @@ export function App() {
     activateSourceSpec,
     clearWarmPool,
     destroyDevPane,
+    evictWarmPanesForPane,
     getActiveSessionForPane,
     getAllActivePaneSessions,
     mountVisiblePanes,
     resolveAndRequestPluginForPane,
-    setVisiblePaneWrapperForPane,
     updatePaneRecord,
   ]);
 
@@ -1999,25 +2092,36 @@ export function App() {
       const current = layoutRef.current;
       if (current.preset === nextPreset && !current.maximizedPaneId) return;
 
+      const prevLeafIds = getLeafPaneIds(current.root);
+      const prevLeafSet = new Set(prevLeafIds);
       const nextLayout = switchWorkspacePreset(current, nextPreset);
       const nextLeafIds = getLeafPaneIds(nextLayout.root);
       const nextLeafSet = new Set(nextLeafIds);
 
-      // Hide warm wrappers for panes no longer visible (keeping them warm in the pool)
+      // Evict sessions for panes being removed from the split tree (keeping their PaneRecord
+      // in panesById so expanding back restores the same plugin/settings cleanly).
       for (const paneId of Array.from(activePaneKeysRef.current.keys())) {
         if (!nextLeafSet.has(paneId)) {
-          setVisiblePaneWrapperForPane(paneId, null);
+          evictWarmPanesForPane(paneId);
+          destroyDevPane(paneId);
+        }
+      }
+      for (const paneId of Array.from(devSessionsRef.current.keys())) {
+        if (!nextLeafSet.has(paneId)) {
+          destroyDevPane(paneId);
         }
       }
 
-      // Ensure every newly visible pane has a PaneRecord
+      // Ensure every newly visible pane has a PaneRecord; avoid accidental duplicate plugins
+      // when expanding reveals a previously hidden slot whose remembered plugin is now open elsewhere.
       const usedPlugins: string[] = [];
       const newlyVisibleToMount: Array<{ paneId: PaneId; pluginParam: string }> = [];
 
       const nextPanesMap: Record<PaneId, PaneRecord> = { ...panesByIdRef.current };
       nextLeafIds.forEach((paneId, idx) => {
         const existing = nextPanesMap[paneId];
-        if (existing) {
+        const wasVisible = prevLeafSet.has(paneId);
+        if (existing && (wasVisible || !usedPlugins.includes(existing.pluginParam))) {
           usedPlugins.push(existing.pluginParam);
           newlyVisibleToMount.push({ paneId, pluginParam: existing.pluginParam });
         } else {
@@ -2040,7 +2144,7 @@ export function App() {
         void Promise.all(
           newlyVisibleToMount.map(({ paneId, pluginParam }) => {
             const dev = devSessionsRef.current.get(paneId);
-            if (dev) {
+            if (dev && dev.wrapperEl.isConnected) {
               dev.wrapperEl.style.display = 'block';
               return Promise.resolve();
             }
@@ -2050,7 +2154,8 @@ export function App() {
               warm &&
               warm.pluginParam === pluginParam &&
               warm.dataSource === ds &&
-              warm.session.currentState === 'ready'
+              warm.session.currentState === 'ready' &&
+              warm.wrapperEl.isConnected
             ) {
               warm.wrapperEl.style.display = 'block';
               if (warm.locale !== localeRef.current) {
@@ -2081,7 +2186,90 @@ export function App() {
         );
       }
     },
-    [resolveAndRequestPluginForPane, setVisiblePaneWrapperForPane],
+    [destroyDevPane, evictWarmPanesForPane, resolveAndRequestPluginForPane],
+  );
+
+  // Close a specific pane in multi-pane mode, shifting remaining panes smoothly into slots 1..M
+  const handleClosePane = useCallback(
+    (closingPaneId: PaneId) => {
+      const current = layoutRef.current;
+      const currentLeafIds = getLeafPaneIds(current.root);
+      if (currentLeafIds.length <= 1 || !currentLeafIds.includes(closingPaneId)) return;
+
+      const remainingIds = currentLeafIds.filter((id) => id !== closingPaneId);
+      const nextPreset = presetForPaneCount(remainingIds.length);
+      const nextLeafIds = PRESET_PANE_IDS[nextPreset];
+
+      const prevFocusIdx = remainingIds.indexOf(current.focusedPaneId);
+      const nextFocusedPaneId = prevFocusIdx >= 0 ? nextLeafIds[prevFocusIdx]! : nextLeafIds[0]!;
+      const nextLayout = createWorkspaceLayout(nextPreset, { focusedPaneId: nextFocusedPaneId });
+
+      const nextPanesMap: Record<PaneId, PaneRecord> = { ...panesByIdRef.current };
+      const slotsToRemount: Array<{
+        paneId: PaneId;
+        pluginParam: string;
+        settings: SettingsValues;
+        pluginState: PluginState;
+      }> = [];
+
+      remainingIds.forEach((oldPaneId, idx) => {
+        const newPaneId = nextLeafIds[idx]!;
+        const sourceRec = panesByIdRef.current[oldPaneId];
+        if (!sourceRec) return;
+        if (oldPaneId === newPaneId) {
+          // Stays at the exact same slot -> keep its live iframe untouched!
+          nextPanesMap[newPaneId] = sourceRec;
+          return;
+        }
+        // Shifted into a new slot -> copy its plugin/settings/state and mount cleanly
+        nextPanesMap[newPaneId] = createPaneRecord(
+          newPaneId,
+          sourceRec.pluginParam,
+          { ...sourceRec.settings },
+          sourceRec.pluginState,
+        );
+        slotsToRemount.push({
+          paneId: newPaneId,
+          pluginParam: sourceRec.pluginParam,
+          settings: { ...sourceRec.settings },
+          pluginState: sourceRec.pluginState,
+        });
+      });
+
+      // Evict sessions for slots that were removed OR whose slot content shifted
+      const shiftedSlotSet = new Set(slotsToRemount.map((s) => s.paneId));
+      const nextLeafSet = new Set(nextLeafIds);
+      for (const paneId of currentLeafIds) {
+        if (!nextLeafSet.has(paneId) || shiftedSlotSet.has(paneId)) {
+          evictWarmPanesForPane(paneId);
+          destroyDevPane(paneId);
+        }
+      }
+
+      pendingHistoryPushRef.current = true;
+      setPanesById(nextPanesMap);
+      panesByIdRef.current = nextPanesMap;
+      setLayout(nextLayout);
+      layoutRef.current = nextLayout;
+
+      const ds = dataSourceRef.current;
+      if (ds && slotsToRemount.length > 0) {
+        void Promise.all(
+          slotsToRemount.map(({ paneId, pluginParam, settings, pluginState }) =>
+            resolveAndRequestPluginForPane(paneId, pluginParam, registryPluginsRef.current, {
+              overrideSource: {
+                ds,
+                rootId: rootPersonIdRef.current,
+                selId: selectedPersonIdRef.current,
+              },
+              settings,
+              pluginState,
+            }),
+          ),
+        );
+      }
+    },
+    [destroyDevPane, evictWarmPanesForPane, resolveAndRequestPluginForPane],
   );
 
   const handleResizeSplit = useCallback((splitId: string, ratio: number) => {
@@ -2356,9 +2544,10 @@ export function App() {
   }, [isMultiPane, panesById, visiblePaneIds]);
 
   const activeDevPane = useMemo(() => {
-    for (const paneId of visiblePaneIds) {
+    for (let i = 0; i < visiblePaneIds.length; i++) {
+      const paneId = visiblePaneIds[i]!;
       const rec = panesById[paneId];
-      if (rec?.devModeUrl) return { paneId, url: rec.devModeUrl };
+      if (rec?.devModeUrl) return { paneId, slotNumber: i + 1, url: rec.devModeUrl };
     }
     return null;
   }, [panesById, visiblePaneIds]);
@@ -2383,23 +2572,58 @@ export function App() {
 
   const sourceInfo = dataSource?.getSourceInfo();
   const hasData = Boolean(dataSource);
-  const focusedHasSettings = Boolean(
-    hasData &&
-    focusedPane.settingsSchema &&
-    focusedPane.settingsSchema.sections.some((sec) => sec.fields.length > 0),
-  );
+  const focusedHasSettings = hasData && paneHasConfigurableSettings(focusedPane);
+
+  // Remember the most recently focused pane with configurable settings so focusing an info-only
+  // pane (like Person Info) in multi-pane mode keeps QuickSettingsBar stable with zero layout jump.
+  useEffect(() => {
+    if (!hasData) {
+      setLastConfigurablePaneId(null);
+      return;
+    }
+    if (focusedHasSettings) {
+      setLastConfigurablePaneId(focusedPaneId);
+    } else if (
+      lastConfigurablePaneId &&
+      (!visiblePaneIds.includes(lastConfigurablePaneId) ||
+        !paneHasConfigurableSettings(panesById[lastConfigurablePaneId]))
+    ) {
+      setLastConfigurablePaneId(null);
+    }
+  }, [
+    focusedHasSettings,
+    focusedPaneId,
+    hasData,
+    lastConfigurablePaneId,
+    panesById,
+    visiblePaneIds,
+  ]);
+
+  const settingsTargetPaneId: PaneId = focusedHasSettings
+    ? focusedPaneId
+    : isMultiPane &&
+        lastConfigurablePaneId &&
+        visiblePaneIds.includes(lastConfigurablePaneId) &&
+        paneHasConfigurableSettings(panesById[lastConfigurablePaneId])
+      ? lastConfigurablePaneId
+      : focusedPaneId;
+  const settingsTargetPane = panesById[settingsTargetPaneId] ?? focusedPane;
+  const settingsTargetSlotNumber = Math.max(1, visiblePaneIds.indexOf(settingsTargetPaneId) + 1);
+  const settingsTargetHasSettings = hasData && paneHasConfigurableSettings(settingsTargetPane);
+
   const focusedExportingFormat = exportingByPane[focusedPaneId] ?? null;
 
   useEffect(() => {
-    if (!focusedHasSettings && settingsDrawerOpen) {
+    if (!settingsTargetHasSettings && settingsDrawerOpen) {
       setSettingsDrawerOpen(false);
     }
-  }, [focusedHasSettings, settingsDrawerOpen]);
+  }, [settingsTargetHasSettings, settingsDrawerOpen]);
 
   const anyPaneInErrorBeforeData =
     !hasData && visiblePaneIds.some((id) => panesById[id]?.paneState === 'error');
   const showDataLoader =
     !embed && !hasData && !initialBooting && !pendingGateCtx && !anyPaneInErrorBeforeData;
+  const hideSplitWorkspace = showDataLoader || (!hasData && !anyPaneInErrorBeforeData);
 
   return (
     <div className="relative flex h-full w-full flex-col overflow-hidden bg-slate-50 text-slate-900">
@@ -2412,6 +2636,7 @@ export function App() {
           <div className="flex items-center gap-2">
             <Code2 className="h-4 w-4" />
             <span>
+              {isMultiPane && `${t('devModeBannerPane', { number: activeDevPane.slotNumber })} · `}
               {t('devModeBanner')} ({activeDevPane.url})
             </span>
           </div>
@@ -2474,7 +2699,11 @@ export function App() {
 
           {/* Right: Layout Picker, Share, Export, Gear Menu */}
           <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
-            {hasData && <LayoutPicker value={layout.preset} onChange={handleSelectPreset} />}
+            <LayoutPicker
+              value={layout.preset}
+              maximized={Boolean(layout.maximizedPaneId)}
+              onChange={handleSelectPreset}
+            />
 
             {hasData && (
               <button
@@ -2506,8 +2735,18 @@ export function App() {
                   <button
                     type="button"
                     data-testid="btn-export-menu"
-                    title={t('exportTooltip')}
-                    aria-label={t('exportTooltip')}
+                    title={
+                      isMultiPane && focusedPane.supportedExports.length === 0
+                        ? t('exportNoFormatsForPane', { number: focusedSlotNumber })
+                        : isMultiPane
+                          ? t('exportPaneTooltip', { number: focusedSlotNumber })
+                          : t('exportTooltip')
+                    }
+                    aria-label={
+                      isMultiPane
+                        ? t('exportPaneTooltip', { number: focusedSlotNumber })
+                        : t('exportTooltip')
+                    }
                     aria-busy={Boolean(focusedExportingFormat) || undefined}
                     disabled={
                       focusedPane.paneState !== 'ready' ||
@@ -2524,6 +2763,13 @@ export function App() {
                     <span className="hidden md:inline">
                       {focusedExportingFormat ? t('exportingBtn') : t('exportBtn')}
                     </span>
+                    {isMultiPane && (
+                      <span
+                        className={`hidden h-4 min-w-4 items-center justify-center rounded px-1 text-[9.5px] font-bold md:inline-flex ${getPaneBadgeStyle(focusedSlotNumber).badgeBg} ${getPaneBadgeStyle(focusedSlotNumber).badgeText}`}
+                      >
+                        {focusedSlotNumber}
+                      </span>
+                    )}
                   </button>
                 </DropdownMenu.Trigger>
                 <DropdownMenu.Portal>
@@ -2590,6 +2836,8 @@ export function App() {
           plugins={allPlugins}
           activePluginKey={focusedPane.pluginParam}
           activePaneSlots={activePaneSlots}
+          focusedSlotNumber={focusedSlotNumber}
+          hasData={hasData}
           devModeActive={Boolean(focusedPane.devModeUrl)}
           onSelectPlugin={handleSelectRegistryPlugin}
           onShowPluginInfo={(entry) => setInfoModalPlugin(entry)}
@@ -2603,6 +2851,8 @@ export function App() {
             plugins={allPlugins}
             activePluginKey={focusedPane.pluginParam}
             activePaneSlots={activePaneSlots}
+            focusedSlotNumber={focusedSlotNumber}
+            hasData={hasData}
             devModeActive={Boolean(focusedPane.devModeUrl)}
             collapsed={railCollapsed}
             onToggleCollapse={handleToggleRail}
@@ -2668,61 +2918,71 @@ export function App() {
 
         {/* Center Column: Contextual Quick-Config Bar + SplitLayout / Data Loader */}
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-          {!embed && hasData && (
+          {!embed && settingsTargetHasSettings && (
             <QuickSettingsBar
-              schema={focusedPane.settingsSchema}
-              values={focusedPane.settings}
+              schema={settingsTargetPane.settingsSchema}
+              values={settingsTargetPane.settings}
               drawerOpen={settingsDrawerOpen}
               paneBadge={
                 isMultiPane
                   ? {
-                      slotNumber: focusedSlotNumber,
-                      title: paneTitles[focusedPaneId] ?? focusedPane.pluginParam,
+                      slotNumber: settingsTargetSlotNumber,
+                      title: paneTitles[settingsTargetPaneId] ?? settingsTargetPane.pluginParam,
                     }
                   : null
               }
-              onChange={(next) => handleSettingsChangeForPane(focusedPaneId, next)}
-              onResetDefaults={() => handleResetSettingsForPane(focusedPaneId)}
+              onChange={(next) => handleSettingsChangeForPane(settingsTargetPaneId, next)}
+              onResetDefaults={() => handleResetSettingsForPane(settingsTargetPaneId)}
               onToggleDrawer={() => setSettingsDrawerOpen((v) => !v)}
             />
           )}
 
           {/* Split Workspace (always mounted so pane container refs exist) + DataLoaderPanel when no data yet */}
           <div className="relative min-h-0 min-w-0 flex-1">
-            <SplitLayout
-              layout={layout}
-              paneTitles={paneTitles}
-              onFocusPane={focusPane}
-              onResizeSplit={handleResizeSplit}
-              onResetSplit={handleResetSplit}
-              renderPane={(paneId, slotNumber) => {
-                const rec =
-                  panesById[paneId] ??
-                  createPaneRecord(paneId, DEFAULT_SLOT_PLUGINS[slotNumber - 1] ?? 'topola-oaks');
-                return (
-                  <VisualizationPane
-                    paneId={paneId}
-                    slotNumber={slotNumber}
-                    showHeader={!embed && hasData && isMultiPane}
-                    isFocused={paneId === focusedPaneId}
-                    isMaximized={layout.maximizedPaneId === paneId}
-                    pluginParam={rec.pluginParam}
-                    plugins={allPlugins}
-                    devModeUrl={rec.devModeUrl}
-                    paneState={rec.paneState}
-                    paneError={rec.paneError}
-                    supportedExports={rec.supportedExports}
-                    exportingFormat={exportingByPane[paneId] ?? null}
-                    onRegisterContainer={registerPaneContainer}
-                    onFocus={focusPane}
-                    onSelectPlugin={handleSelectPanePlugin}
-                    onExport={(id, fmt) => void handleExport(id, fmt)}
-                    onToggleMaximize={handleToggleMaximize}
-                    onReload={handleReloadPane}
-                  />
-                );
-              }}
-            />
+            <div
+              className={
+                hideSplitWorkspace ? 'pointer-events-none invisible h-full w-full' : 'h-full w-full'
+              }
+              aria-hidden={hideSplitWorkspace || undefined}
+            >
+              <SplitLayout
+                layout={layout}
+                paneTitles={paneTitles}
+                onFocusPane={focusPane}
+                onClosePane={hasData && !embed ? handleClosePane : undefined}
+                onResizeSplit={handleResizeSplit}
+                onResetSplit={handleResetSplit}
+                renderPane={(paneId, slotNumber, { isCompactTabs }) => {
+                  const rec =
+                    panesById[paneId] ??
+                    createPaneRecord(paneId, DEFAULT_SLOT_PLUGINS[slotNumber - 1] ?? 'topola-oaks');
+                  return (
+                    <VisualizationPane
+                      paneId={paneId}
+                      slotNumber={slotNumber}
+                      showHeader={!embed && hasData && isMultiPane && !isCompactTabs}
+                      canClose={!embed && hasData && isMultiPane && !layout.maximizedPaneId}
+                      isFocused={paneId === focusedPaneId}
+                      isMaximized={layout.maximizedPaneId === paneId}
+                      pluginParam={rec.pluginParam}
+                      plugins={allPlugins}
+                      devModeUrl={rec.devModeUrl}
+                      paneState={rec.paneState}
+                      paneError={rec.paneError}
+                      supportedExports={rec.supportedExports}
+                      exportingFormat={exportingByPane[paneId] ?? null}
+                      onRegisterContainer={registerPaneContainer}
+                      onFocus={focusPane}
+                      onSelectPlugin={handleSelectPanePlugin}
+                      onExport={(id, fmt) => void handleExport(id, fmt)}
+                      onToggleMaximize={handleToggleMaximize}
+                      onClose={handleClosePane}
+                      onReload={handleReloadPane}
+                    />
+                  );
+                }}
+              />
+            </div>
 
             {showDataLoader && (
               <DataLoaderPanel
@@ -2765,19 +3025,23 @@ export function App() {
         </div>
 
         {/* Settings / Customization Drawer */}
-        {!embed && focusedHasSettings && (
+        {!embed && settingsTargetHasSettings && (
           <SettingsDrawer
             open={settingsDrawerOpen}
             onClose={() => setSettingsDrawerOpen(false)}
-            schema={focusedPane.settingsSchema}
-            values={focusedPane.settings}
-            paneTitle={
+            schema={settingsTargetPane.settingsSchema}
+            values={settingsTargetPane.settings}
+            isMultiPane={isMultiPane}
+            paneBadge={
               isMultiPane
-                ? `${focusedSlotNumber}. ${paneTitles[focusedPaneId] ?? focusedPane.pluginParam}`
+                ? {
+                    slotNumber: settingsTargetSlotNumber,
+                    title: paneTitles[settingsTargetPaneId] ?? settingsTargetPane.pluginParam,
+                  }
                 : null
             }
-            onChange={(next) => handleSettingsChangeForPane(focusedPaneId, next)}
-            onResetDefaults={() => handleResetSettingsForPane(focusedPaneId)}
+            onChange={(next) => handleSettingsChangeForPane(settingsTargetPaneId, next)}
+            onResetDefaults={() => handleResetSettingsForPane(settingsTargetPaneId)}
           />
         )}
       </main>
@@ -2918,8 +3182,13 @@ export function App() {
         onOpenChange={setCatalogModalOpen}
         plugins={allPlugins}
         activePluginKey={focusedPane.pluginParam}
+        targetSlotNumber={isMultiPane ? focusedSlotNumber : null}
         devModeUrl={focusedPane.devModeUrl}
-        onSelectRegistryPlugin={handleSelectRegistryPlugin}
+        onSelectRegistryPlugin={
+          hasData
+            ? (entry) => handleSelectPanePlugin(focusedPaneId, entry)
+            : handleSelectRegistryPlugin
+        }
         onRemoveCustomPlugin={handleRemoveCustomPlugin}
         onLoadCustomManifest={async (manifestUrl) => {
           setCatalogModalOpen(false);
@@ -2972,7 +3241,12 @@ export function App() {
           !focusedPane.devModeUrl &&
           pluginEntryKey(infoModalPlugin!) === focusedPane.pluginParam
         }
-        onUsePlugin={handleSelectRegistryPlugin}
+        targetSlotNumber={isMultiPane ? focusedSlotNumber : null}
+        onUsePlugin={
+          hasData
+            ? (entry) => handleSelectPanePlugin(focusedPaneId, entry)
+            : handleSelectRegistryPlugin
+        }
       />
 
       <SecurityGateModal

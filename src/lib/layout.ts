@@ -53,6 +53,13 @@ export interface PaneBadgeStyle {
   badgeText: string;
   dotBg: string;
   ringColor: string;
+  focusBorderTop: string;
+  focusHeaderBg: string;
+  focusHeaderBorder: string;
+  focusCardBorder: string;
+  focusCardBg: string;
+  focusTabBorder: string;
+  focusTabText: string;
 }
 
 const BADGE_PALETTE: readonly PaneBadgeStyle[] = [
@@ -61,29 +68,63 @@ const BADGE_PALETTE: readonly PaneBadgeStyle[] = [
     badgeText: 'text-white',
     dotBg: 'bg-blue-600',
     ringColor: 'ring-blue-500/20',
+    focusBorderTop: 'border-t-blue-600',
+    focusHeaderBg: 'bg-blue-50/85',
+    focusHeaderBorder: 'border-blue-200/90',
+    focusCardBorder: 'border-blue-500',
+    focusCardBg: 'bg-blue-50/70',
+    focusTabBorder: 'border-blue-400',
+    focusTabText: 'text-blue-800',
   },
   {
     badgeBg: 'bg-teal-600',
     badgeText: 'text-white',
     dotBg: 'bg-teal-600',
     ringColor: 'ring-teal-500/20',
+    focusBorderTop: 'border-t-teal-600',
+    focusHeaderBg: 'bg-teal-50/85',
+    focusHeaderBorder: 'border-teal-200/90',
+    focusCardBorder: 'border-teal-500',
+    focusCardBg: 'bg-teal-50/70',
+    focusTabBorder: 'border-teal-400',
+    focusTabText: 'text-teal-800',
   },
   {
     badgeBg: 'bg-violet-600',
     badgeText: 'text-white',
     dotBg: 'bg-violet-600',
     ringColor: 'ring-violet-500/20',
+    focusBorderTop: 'border-t-violet-600',
+    focusHeaderBg: 'bg-violet-50/85',
+    focusHeaderBorder: 'border-violet-200/90',
+    focusCardBorder: 'border-violet-500',
+    focusCardBg: 'bg-violet-50/70',
+    focusTabBorder: 'border-violet-400',
+    focusTabText: 'text-violet-800',
   },
   {
     badgeBg: 'bg-amber-600',
     badgeText: 'text-white',
     dotBg: 'bg-amber-600',
     ringColor: 'ring-amber-500/20',
+    focusBorderTop: 'border-t-amber-600',
+    focusHeaderBg: 'bg-amber-50/85',
+    focusHeaderBorder: 'border-amber-200/90',
+    focusCardBorder: 'border-amber-500',
+    focusCardBg: 'bg-amber-50/70',
+    focusTabBorder: 'border-amber-400',
+    focusTabText: 'text-amber-800',
   },
 ];
 
 export function getPaneBadgeStyle(slotNumber: number): PaneBadgeStyle {
   return BADGE_PALETTE[(Math.max(1, slotNumber) - 1) % BADGE_PALETTE.length]!;
+}
+
+export function presetForPaneCount(count: number): PresetLayoutId {
+  if (count <= 1) return 'single';
+  if (count === 2) return 'main-side';
+  return 'main-two-right';
 }
 
 const RATIOS_STORAGE_KEY = 'topola-studio:layout-ratios:v1';

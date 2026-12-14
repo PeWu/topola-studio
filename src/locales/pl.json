@@ -179,10 +179,20 @@
   "layoutPresetMainTwoRight": "Główny + 2 panele po prawej",
   "paneAriaLabel": "Panel {{number}}: {{title}}",
   "paneMaximizeBtn": "Maksymalizuj panel",
-  "paneRestoreBtn": "Przywróć układ podzielony",
+  "paneRestoreBtn": "Przywróć układ podzielony (Esc)",
+  "paneRestoreShort": "Przywróć",
+  "paneCloseBtn": "Zamknij panel",
+  "paneSwitchTooltip": "Zmień wizualizację w panelu {{number}}",
   "paneTabsLabel": "Otwarte panele wizualizacji",
   "splitResizeLabel": "Zmień rozmiar paneli",
-  "splitResizeHint": "Przeciągnij, aby zmienić rozmiar · kliknij dwukrotnie, aby zresetować",
+  "splitResizeHint": "Przeciągnij lub użyj strzałek, aby zmienić rozmiar · kliknij dwukrotnie lub Enter, aby zresetować",
   "exportPaneHeader": "Panel {{number}} · {{title}}",
-  "devModeShort": "Tryb Dev"
+  "exportPaneTooltip": "Eksportuj panel {{number}}",
+  "exportNoFormatsForPane": "Panel {{number}} nie obsługuje eksportu",
+  "railTargetPane": "Cel: Panel {{number}}",
+  "railClickReplaceHint": "Otwórz {{title}} w panelu {{number}}",
+  "railClickFocusHint": "Przejdź do panelu {{number}} ({{title}})",
+  "vizInfoUseInPaneBtn": "Otwórz w panelu {{number}}",
+  "devModeShort": "Tryb Dev",
+  "devModeBannerPane": "Panel {{number}}"
 }

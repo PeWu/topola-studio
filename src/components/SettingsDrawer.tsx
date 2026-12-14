@@ -2,6 +2,7 @@ import type { SettingsField, SettingsSchema, SettingsValues } from '@oaksjs/plug
 import { Minus, Plus, RotateCcw, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { getPaneBadgeStyle } from '../lib/layout.js';
 import { countModifiedSettings } from './QuickSettingsBar.js';
 
 interface Props {
@@ -9,8 +10,10 @@ interface Props {
   onClose: () => void;
   schema: SettingsSchema | null;
   values: SettingsValues;
-  /** Optional focused-pane subtitle shown in multi-pane mode. */
-  paneTitle?: string | null;
+  /** Optional target-pane badge shown in multi-pane mode. */
+  paneBadge?: { slotNumber: number; title: string } | null;
+  /** When true, keep the drawer as an overlay until `2xl` so multi-pane layouts aren't crushed at `1280px`. */
+  isMultiPane?: boolean;
   onChange: (next: SettingsValues) => void;
   onResetDefaults: () => void;
 }
@@ -111,7 +114,8 @@ export function SettingsDrawer({
   onClose,
   schema,
   values,
-  paneTitle,
+  paneBadge,
+  isMultiPane = false,
   onChange,
   onResetDefaults,
 }: Props) {
@@ -273,24 +277,39 @@ export function SettingsDrawer({
     }
   };
 
+  const badgeStyle = paneBadge ? getPaneBadgeStyle(paneBadge.slotNumber) : null;
+
   return (
     <>
-      {/* Backdrop overlay on < xl viewports so the drawer never crushes the canvas */}
+      {/* Backdrop overlay so the drawer never crushes narrow/multi-pane canvases */}
       <div
         aria-hidden="true"
         onClick={onClose}
-        className="absolute inset-0 z-30 bg-slate-900/20 xl:hidden"
+        className={`absolute inset-0 z-30 bg-slate-900/20 ${isMultiPane ? '2xl:hidden' : 'xl:hidden'}`}
       />
       <aside
         aria-label={t('settingsDrawerTitle')}
         data-testid="settings-drawer"
-        className="absolute top-0 right-0 bottom-0 z-40 flex w-[min(320px,90vw)] shrink-0 flex-col border-l border-slate-200 bg-white shadow-xl xl:static xl:z-auto xl:h-full xl:w-80 xl:shadow-none"
+        className={`absolute top-0 right-0 bottom-0 z-40 flex w-[min(320px,90vw)] shrink-0 flex-col border-l border-slate-200 bg-white shadow-xl ${
+          isMultiPane
+            ? '2xl:static 2xl:z-auto 2xl:h-full 2xl:w-80 2xl:shadow-none'
+            : 'xl:static xl:z-auto xl:h-full xl:w-80 xl:shadow-none'
+        }`}
       >
         <div className="flex items-center justify-between gap-2 border-b border-slate-200 px-4 py-3">
           <div className="min-w-0">
             <h2 className="text-sm font-bold text-slate-900">{t('settingsDrawerTitle')}</h2>
-            {paneTitle && (
-              <div className="truncate text-[11px] font-medium text-slate-500">{paneTitle}</div>
+            {paneBadge && badgeStyle && (
+              <div className="mt-1 flex items-center gap-1.5">
+                <span
+                  className={`inline-flex h-4 min-w-4 shrink-0 items-center justify-center rounded px-1 text-[9.5px] font-bold ${badgeStyle.badgeBg} ${badgeStyle.badgeText}`}
+                >
+                  {paneBadge.slotNumber}
+                </span>
+                <span className="truncate text-[11px] font-medium text-slate-600">
+                  {paneBadge.title}
+                </span>
+              </div>
             )}
           </div>
           <div className="flex items-center gap-1">

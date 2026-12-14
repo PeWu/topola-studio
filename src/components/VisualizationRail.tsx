@@ -12,6 +12,10 @@ interface Props {
   activePluginKey: string;
   /** Map of plugin key -> 1-based visible pane slot numbers when >1 pane is open. */
   activePaneSlots?: Record<string, number[]>;
+  /** 1-based slot number of the currently focused pane when >1 pane is open. */
+  focusedSlotNumber?: number;
+  /** Whether a dataset is currently loaded (affects rail click hints). */
+  hasData?: boolean;
   devModeActive: boolean;
   collapsed: boolean;
   onToggleCollapse: () => void;
@@ -29,6 +33,7 @@ export function MobileVisualizationBar({
   plugins,
   activePluginKey,
   activePaneSlots,
+  focusedSlotNumber = 1,
   devModeActive,
   onSelectPlugin,
   onShowPluginInfo,
@@ -37,12 +42,13 @@ export function MobileVisualizationBar({
   const activePlugin = !devModeActive
     ? (plugins.find((p) => pluginEntryKey(p) === activePluginKey) ?? plugins[0])
     : undefined;
+  const focusedStyle = getPaneBadgeStyle(focusedSlotNumber);
 
   return (
     <nav
       aria-label={t('railTitle')}
       data-testid="mobile-visualization-bar"
-      className="flex shrink-0 items-center gap-1.5 overflow-x-auto border-b border-slate-200 bg-white px-3 py-1.5 md:hidden"
+      className="flex shrink-0 items-center gap-1.5 overflow-x-auto border-b border-slate-200 bg-white px-2.5 py-1 md:hidden"
     >
       {plugins.map((plugin) => {
         const key = pluginEntryKey(plugin);
@@ -56,9 +62,9 @@ export function MobileVisualizationBar({
             aria-pressed={isActive}
             data-testid={`mobile-rail-plugin-${plugin.id}`}
             onClick={() => onSelectPlugin(plugin)}
-            className={`inline-flex shrink-0 items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-semibold whitespace-nowrap transition ${
+            className={`inline-flex shrink-0 items-center gap-1.5 rounded-lg border px-2 py-1 text-xs font-semibold whitespace-nowrap transition ${
               isActive
-                ? 'border-blue-500 bg-blue-50 text-blue-800 shadow-2xs'
+                ? `${focusedStyle.focusCardBorder} ${focusedStyle.focusCardBg} ${focusedStyle.focusTabText} shadow-2xs`
                 : 'border-slate-200 bg-white text-slate-700 hover:border-blue-300'
             }`}
           >
@@ -67,7 +73,7 @@ export function MobileVisualizationBar({
                 src={previewUrl}
                 alt=""
                 aria-hidden="true"
-                className="h-4 w-6 rounded border border-slate-200 object-cover"
+                className="h-4 w-5 rounded border border-slate-200 object-cover"
               />
             )}
             <span>{plugin.title}</span>
@@ -101,9 +107,9 @@ export function MobileVisualizationBar({
           title={`${t('railAboutBtn')}: ${activePlugin.title}`}
           aria-label={`${t('railAboutBtn')}: ${activePlugin.title}`}
           onClick={() => onShowPluginInfo(activePlugin)}
-          className="ml-auto inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-500 transition hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none"
+          className="ml-auto inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-500 transition hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none"
         >
-          <Info className="h-4 w-4" />
+          <Info className="h-3.5 w-3.5" />
         </button>
       )}
     </nav>
@@ -115,6 +121,8 @@ export function VisualizationRail({
   plugins,
   activePluginKey,
   activePaneSlots,
+  focusedSlotNumber = 1,
+  hasData = false,
   devModeActive,
   collapsed,
   onToggleCollapse,
@@ -125,6 +133,15 @@ export function VisualizationRail({
 }: Props) {
   const { t } = useTranslation();
   const hasMultiPaneSlots = Boolean(activePaneSlots && Object.keys(activePaneSlots).length > 0);
+  const focusedStyle = getPaneBadgeStyle(focusedSlotNumber);
+
+  const getCardActionHint = (plugin: RegistryPluginEntry, slots: number[]): string => {
+    if (!hasMultiPaneSlots) return plugin.description;
+    if (hasData && slots.length > 0 && !slots.includes(focusedSlotNumber)) {
+      return t('railClickFocusHint', { number: slots[0]!, title: plugin.title });
+    }
+    return t('railClickReplaceHint', { title: plugin.title, number: focusedSlotNumber });
+  };
 
   if (collapsed) {
     return (
@@ -159,13 +176,13 @@ export function VisualizationRail({
                 key={key}
                 type="button"
                 data-testid={`rail-plugin-${plugin.id}`}
-                title={plugin.title}
+                title={getCardActionHint(plugin, slots)}
                 aria-label={plugin.title}
                 aria-pressed={isActive}
                 onClick={() => onSelectPlugin(plugin)}
                 className={`group relative flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-xl border transition focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none ${
                   isActive
-                    ? 'border-blue-500 ring-2 ring-blue-500/25'
+                    ? `${focusedStyle.focusCardBorder} ring-2 ${focusedStyle.ringColor}`
                     : slots.length > 0
                       ? 'border-slate-300 ring-1 ring-slate-300/60'
                       : 'border-slate-200 hover:border-blue-300'
@@ -178,9 +195,9 @@ export function VisualizationRail({
                 )}
                 {slots.length > 0 && (
                   <span
-                    className={`absolute right-0.5 bottom-0.5 inline-flex h-3.5 min-w-3.5 items-center justify-center rounded px-0.5 text-[8.5px] font-bold shadow-xs ${getPaneBadgeStyle(slots[0]!).badgeBg} ${getPaneBadgeStyle(slots[0]!).badgeText}`}
+                    className={`absolute right-0.5 bottom-0.5 inline-flex h-3.5 min-w-3.5 items-center justify-center rounded px-0.5 text-[8.5px] font-bold shadow-xs ${getPaneBadgeStyle(slots.includes(focusedSlotNumber) ? focusedSlotNumber : slots[0]!).badgeBg} ${getPaneBadgeStyle(slots.includes(focusedSlotNumber) ? focusedSlotNumber : slots[0]!).badgeText}`}
                   >
-                    {slots[0]}
+                    {slots.join('·')}
                   </span>
                 )}
               </button>
@@ -214,7 +231,7 @@ export function VisualizationRail({
       data-collapsed="false"
       className="hidden h-full w-56 shrink-0 flex-col border-r border-slate-200 bg-white p-3 md:flex"
     >
-      <div className="mb-2.5 flex shrink-0 items-center justify-between px-1">
+      <div className="mb-2 flex shrink-0 items-center justify-between px-1">
         <span className="text-[11px] font-bold tracking-wider text-slate-500 uppercase">
           {t('railTitle')}
         </span>
@@ -230,6 +247,20 @@ export function VisualizationRail({
           <ChevronLeft className="h-4 w-4" />
         </button>
       </div>
+
+      {hasMultiPaneSlots && (
+        <div
+          data-testid="rail-target-pane-hint"
+          className="mb-2 flex shrink-0 items-center gap-1.5 rounded-lg bg-slate-50 px-2 py-1 text-[10.5px] font-semibold text-slate-600"
+        >
+          <span
+            className={`inline-flex h-4 min-w-4 items-center justify-center rounded px-1 text-[9.5px] font-bold ${focusedStyle.badgeBg} ${focusedStyle.badgeText}`}
+          >
+            {focusedSlotNumber}
+          </span>
+          <span className="truncate">{t('railTargetPane', { number: focusedSlotNumber })}</span>
+        </div>
+      )}
 
       <div
         data-testid="visualization-rail-list"
@@ -247,7 +278,7 @@ export function VisualizationRail({
               key={key}
               className={`group relative shrink-0 overflow-hidden rounded-xl border transition ${
                 isActive
-                  ? 'border-blue-500 bg-blue-50/70 shadow-xs ring-2 ring-blue-500/20'
+                  ? `${focusedStyle.focusCardBorder} ${focusedStyle.focusCardBg} shadow-xs ring-2 ${focusedStyle.ringColor}`
                   : slots.length > 0
                     ? 'border-slate-300 bg-slate-50/60'
                     : 'border-slate-200 bg-white hover:border-blue-300 hover:bg-slate-50/70'
@@ -257,7 +288,7 @@ export function VisualizationRail({
                 type="button"
                 data-testid={`rail-plugin-${plugin.id}`}
                 aria-pressed={isActive}
-                title={plugin.description}
+                title={getCardActionHint(plugin, slots)}
                 onClick={() => onSelectPlugin(plugin)}
                 className="flex w-full flex-col text-left focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none focus-visible:ring-inset"
               >
