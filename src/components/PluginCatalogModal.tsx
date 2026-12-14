@@ -13,6 +13,7 @@ interface Props {
   onOpenChange: (open: boolean) => void;
   plugins: RegistryPluginEntry[];
   activePluginKey: string;
+  targetSlotNumber?: number | null;
   devModeUrl: string | null;
   onSelectRegistryPlugin: (entry: RegistryPluginEntry) => void;
   onRemoveCustomPlugin?: (manifestUrl: string) => void;
@@ -27,6 +28,7 @@ export function PluginCatalogModal({
   onOpenChange,
   plugins,
   activePluginKey,
+  targetSlotNumber = null,
   devModeUrl,
   onSelectRegistryPlugin,
   onRemoveCustomPlugin,
@@ -177,7 +179,11 @@ export function PluginCatalogModal({
                               : 'bg-blue-600 text-white hover:bg-blue-700'
                           }`}
                         >
-                          {isActive ? t('catalogActiveBtn') : t('catalogUseBtn')}
+                          {isActive
+                            ? t('catalogActiveBtn')
+                            : targetSlotNumber
+                              ? t('vizInfoUseInPaneBtn', { number: targetSlotNumber })
+                              : t('catalogUseBtn')}
                         </button>
                       </div>
                     </div>

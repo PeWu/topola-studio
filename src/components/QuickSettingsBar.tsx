@@ -1,11 +1,14 @@
 import type { SettingsField, SettingsSchema, SettingsValues } from '@oaksjs/plugin/types';
 import { Minus, Plus, RotateCcw, SlidersHorizontal } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { getPaneBadgeStyle } from '../lib/layout.js';
 
 interface Props {
   schema: SettingsSchema | null;
   values: SettingsValues;
   drawerOpen: boolean;
+  /** Optional focused-pane badge shown when >1 pane is open. */
+  paneBadge?: { slotNumber: number; title: string } | null;
   onChange: (next: SettingsValues) => void;
   onResetDefaults: () => void;
   onToggleDrawer: () => void;
@@ -49,6 +52,7 @@ export function QuickSettingsBar({
   schema,
   values,
   drawerOpen,
+  paneBadge,
   onChange,
   onResetDefaults,
   onToggleDrawer,
@@ -253,10 +257,27 @@ export function QuickSettingsBar({
   return (
     <div
       data-testid="quick-settings-bar"
-      className="flex shrink-0 items-center justify-between gap-2 border-b border-slate-200 bg-white/95 px-3 py-1.5 md:flex-wrap"
+      className="flex shrink-0 items-center justify-between gap-2 border-b border-slate-200 bg-white/95 px-3 py-1.5"
     >
-      <div className="flex min-w-0 flex-1 flex-nowrap items-center gap-2.5 overflow-x-auto md:flex-wrap md:overflow-visible">
-        {quickFields.map((field, idx) => renderQuickControl(field, idx))}
+      <div className="rail-scroll flex min-w-0 flex-1 flex-nowrap items-center gap-2.5 overflow-x-auto">
+        {paneBadge && (
+          <div
+            data-testid="quick-settings-pane-badge"
+            title={t('exportPaneHeader', { number: paneBadge.slotNumber, title: paneBadge.title })}
+            className="inline-flex shrink-0 items-center gap-1.5 border-r border-slate-200 pr-2"
+          >
+            <span
+              className={`inline-flex h-4.5 min-w-4.5 items-center justify-center rounded px-1 text-[10px] font-bold ${getPaneBadgeStyle(paneBadge.slotNumber).badgeBg} ${getPaneBadgeStyle(paneBadge.slotNumber).badgeText}`}
+            >
+              {paneBadge.slotNumber}
+            </span>
+          </div>
+        )}
+        {quickFields.map((field, idx) => (
+          <div key={field.key} className="shrink-0">
+            {renderQuickControl(field, idx)}
+          </div>
+        ))}
       </div>
 
       {(modifiedCount > 0 || showDrawerBtn) && (
