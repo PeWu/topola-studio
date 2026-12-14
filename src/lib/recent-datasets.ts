@@ -25,11 +25,13 @@ export function sourceSpecKey(spec: SourceSpec): string {
       return `url:${spec.url}`;
     case 'wikitree':
       return `wikitree:${spec.wikitreeId}`;
+    case 'invalid':
+      return `invalid:${spec.raw}`;
   }
 }
 
 function isSampleSpec(spec: SourceSpec): boolean {
-  return spec.kind === 'demo' || spec.kind === 'preset';
+  return spec.kind === 'demo' || spec.kind === 'preset' || spec.kind === 'invalid';
 }
 
 /** Loads recently used non-sample datasets from `localStorage`. */

@@ -5,12 +5,14 @@ import {
   Database,
   Globe,
   HardDrive,
+  Layers,
   Loader2,
+  Lock,
   Sparkles,
   Trash2,
   Upload,
 } from 'lucide-react';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toStudioLocale } from '../i18n.js';
 import type { RecentDatasetEntry } from '../lib/recent-datasets.js';
@@ -20,6 +22,7 @@ import { getLocalizedSourceLabel, PREDEFINED_DATASETS } from '../predefined-data
 interface Props {
   recentDatasets: RecentDatasetEntry[];
   storedTrees: StoredTreeMetadata[];
+  selectedPluginTitle?: string | null;
   corsProxyUrl: string;
   canRetryWithCorsProxy?: boolean;
   onRetryWithCorsProxy?: () => void;
@@ -38,6 +41,7 @@ interface Props {
 export function DataLoaderPanel({
   recentDatasets,
   storedTrees,
+  selectedPluginTitle = null,
   corsProxyUrl,
   canRetryWithCorsProxy = false,
   onRetryWithCorsProxy,
@@ -53,10 +57,17 @@ export function DataLoaderPanel({
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const [urlInput, setUrlInput] = useState('');
-  const [wtId, setWtId] = useState('Windsor-1');
+  const [wtId, setWtId] = useState('');
   const [uploadingFile, setUploadingFile] = useState(false);
   const [pendingAction, setPendingAction] = useState<'sample' | 'url' | 'wikitree' | null>(null);
   const [localError, setLocalError] = useState<string | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!confirmDeleteId) return;
+    const timer = window.setTimeout(() => setConfirmDeleteId(null), 4000);
+    return () => window.clearTimeout(timer);
+  }, [confirmDeleteId]);
 
   const busy = loading || uploadingFile;
 
@@ -112,7 +123,21 @@ export function DataLoaderPanel({
           <h1 className="text-xl font-extrabold tracking-tight text-slate-900 sm:text-2xl">
             {t('launcherHeadline')}
           </h1>
-          <p className="mt-1 text-xs text-slate-500 sm:text-sm">{t('launcherSubhead')}</p>
+          <div className="mt-2 flex flex-wrap items-center justify-center gap-2">
+            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-medium text-emerald-700 ring-1 ring-emerald-200/70">
+              <Lock className="h-3 w-3" />
+              {t('privacyPill')}
+            </span>
+            {selectedPluginTitle && (
+              <span
+                data-testid="launcher-selected-plugin"
+                className="inline-flex items-center gap-1 rounded-full bg-blue-50 px-2.5 py-0.5 text-xs font-medium text-blue-700 ring-1 ring-blue-200/70"
+              >
+                <Layers className="h-3 w-3" />
+                {t('launcherOpeningIn', { title: selectedPluginTitle })}
+              </span>
+            )}
+          </div>
         </div>
 
         {(error || localError) && (
@@ -206,23 +231,47 @@ export function DataLoaderPanel({
                         type="button"
                         disabled={busy}
                         data-testid={`launcher-stored-${tree.id}`}
+                        title={`${tree.filename} (${t('peopleCount', { count: tree.individualCount })})`}
                         onClick={() => openSource({ kind: 'local', treeId: tree.id })}
                         className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-blue-50 hover:text-blue-800 disabled:opacity-50"
                       >
                         <HardDrive className="h-3 w-3 text-slate-400" />
                         <span className="max-w-[160px] truncate">{tree.filename}</span>
+                        <span className="text-[10px] font-medium text-slate-400">
+                          ({tree.individualCount})
+                        </span>
                       </button>
                       {onDeleteStoredTree && (
                         <button
                           type="button"
                           disabled={busy}
                           data-testid={`delete-tree-${tree.id}`}
-                          title={`${t('deleteTreeBtn')}: ${tree.filename}`}
-                          aria-label={`${t('deleteTreeBtn')}: ${tree.filename}`}
-                          onClick={() => onDeleteStoredTree(tree.id)}
-                          className="border-l border-slate-200 px-1.5 py-1 text-slate-400 hover:bg-red-50 hover:text-red-600 disabled:opacity-50"
+                          title={
+                            confirmDeleteId === tree.id
+                              ? t('deleteTreeConfirmTitle')
+                              : `${t('deleteTreeBtn')}: ${tree.filename}`
+                          }
+                          aria-label={
+                            confirmDeleteId === tree.id
+                              ? `${t('deleteTreeConfirmTitle')}: ${tree.filename}`
+                              : `${t('deleteTreeBtn')}: ${tree.filename}`
+                          }
+                          onClick={() => {
+                            if (confirmDeleteId === tree.id) {
+                              setConfirmDeleteId(null);
+                              onDeleteStoredTree(tree.id);
+                            } else {
+                              setConfirmDeleteId(tree.id);
+                            }
+                          }}
+                          className={`inline-flex items-center gap-1 border-l border-slate-200 px-2 py-1 text-[11px] font-semibold transition focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none disabled:opacity-50 ${
+                            confirmDeleteId === tree.id
+                              ? 'bg-red-600 text-white hover:bg-red-700'
+                              : 'text-slate-400 hover:bg-red-50 hover:text-red-600'
+                          }`}
                         >
                           <Trash2 className="h-3 w-3" />
+                          {confirmDeleteId === tree.id && <span>{t('deleteTreeConfirm')}</span>}
                         </button>
                       )}
                     </div>
@@ -373,10 +422,14 @@ export function DataLoaderPanel({
                   type="button"
                   disabled={busy}
                   data-testid={`preset-dataset-${ds.id}`}
+                  title={ds.subtitle[locale]}
                   onClick={() => openSource(spec)}
                   className="group inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 shadow-2xs transition hover:border-blue-500 hover:bg-blue-50 hover:text-blue-800 focus:border-blue-600 focus:ring-2 focus:ring-blue-500/20 focus:outline-none disabled:opacity-50"
                 >
                   <span>{ds.title[locale]}</span>
+                  <span className="text-[10.5px] font-medium text-slate-400">
+                    ({ds.personCount})
+                  </span>
                   <ArrowRight className="h-3 w-3 text-slate-400 transition group-hover:translate-x-0.5 group-hover:text-blue-600" />
                 </button>
               );

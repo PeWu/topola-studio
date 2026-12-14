@@ -1,5 +1,6 @@
 {
   "appTitle": "Topola Studio",
+  "appPageTitle": "Topola Studio — Privacy-First Genealogy Visualizations",
   "sourceBtn": "Data Source",
   "pluginsBtn": "Visualizations",
   "exportBtn": "Export",
@@ -155,5 +156,19 @@
   "errPluginNotFound": "Visualization plugin was not found in registry.",
   "errInvalidUrl": "Please enter a valid http:// or https:// GEDCOM / GEDZIP URL.",
   "errInvalidWikiTreeId": "Invalid WikiTree ID (expected e.g. Windsor-1).",
-  "errUploadFailed": "Could not load file"
+  "errUploadFailed": "Could not load file",
+  "errExportFailed": "Could not export visualization",
+  "errNoIndividuals": "This GEDCOM file contains no individuals.",
+  "errUnknownPreset": "Sample family tree was not found.",
+  "errUnknownSource": "Unsupported data source parameter.",
+  "exportingBtn": "Exporting…",
+  "shareBtn": "Share",
+  "shareTooltip": "Copy shareable link",
+  "shareCopied": "Copied!",
+  "shareLocalNotice": "Local files stay private in your browser and cannot be shared via link. Load from a URL or WikiTree to share.",
+  "loadingDataset": "Loading family tree…",
+  "launcherOpeningIn": "Opening in: {{title}}",
+  "deleteTreeConfirm": "Confirm?",
+  "deleteTreeConfirmTitle": "Click again to permanently delete",
+  "searchRemoteHint": "Type 2+ characters to also search WikiTree…"
 }

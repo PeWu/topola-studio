@@ -1,4 +1,5 @@
 import {
+  GedcomDataSource,
   loadGedcomFromUrl,
   LocalTreeStore,
   WikiTreeDataSource,
@@ -26,6 +27,7 @@ import {
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
 import {
   AlertCircle,
+  Check,
   Code2,
   Download,
   ExternalLink,
@@ -33,6 +35,7 @@ import {
   Lock,
   Printer,
   RefreshCw,
+  Share2,
   Upload,
   X,
 } from 'lucide-react';
@@ -112,7 +115,7 @@ function shouldOfferCorsProxy(spec: SourceSpec, err: unknown): boolean {
   if (code === 'RATE_LIMITED') return false;
   const msg = err instanceof Error ? err.message : String(err);
   if (
-    /Invalid GEDCOM URL|Unsupported URL protocol|Invalid WikiTree ID|was not found or is private|HTTP 404/i.test(
+    /Invalid GEDCOM|Unsupported URL protocol|Invalid WikiTree ID|was not found or is private|HTTP \d{3}|invalid zip data|GEDCOM \(\.ged\) file not found|contains no individuals|nie zawiera żadnych osób/i.test(
       msg,
     )
   ) {
@@ -202,9 +205,11 @@ export function App() {
   const [paneError, setPaneError] = useState<string | null>(null);
   const [settingsSchema, setSettingsSchema] = useState<SettingsSchema | null>(null);
   const [supportedExports, setSupportedExports] = useState<ExportFormat[]>([]);
+  const [exportingFormat, setExportingFormat] = useState<ExportFormat | null>(null);
+  const [shareCopied, setShareCopied] = useState(false);
+  const [workspaceToastInfo, setWorkspaceToastInfo] = useState<string | null>(null);
 
   const [sourceModalOpen, setSourceModalOpen] = useState(false);
-  const [sourceModalFocus, setSourceModalFocus] = useState<'file' | 'url'>('file');
   const [catalogModalOpen, setCatalogModalOpen] = useState(false);
   const [infoModalPlugin, setInfoModalPlugin] = useState<RegistryPluginEntry | null>(null);
   const [settingsDrawerOpen, setSettingsDrawerOpen] = useState(false);
@@ -245,6 +250,7 @@ export function App() {
   const searchEngineRef = useRef(new HybridPersonSearch());
   const treeStoreRef = useRef(new LocalTreeStore('topola-studio-trees'));
   const skipHistoryPushRef = useRef(false);
+  const pendingHistoryPushRef = useRef(false);
 
   // Keep refs in sync with latest state
   dataSourceRef.current = dataSource;
@@ -257,6 +263,11 @@ export function App() {
   pluginStateRef.current = pluginState;
 
   const { t } = useTranslation();
+
+  useEffect(() => {
+    document.documentElement.lang = locale;
+    document.title = i18n.t('appPageTitle', { lng: locale });
+  }, [locale]);
 
   // Sync URL permalinks + browser history (only while a dataset is loaded)
   const syncUrl = useCallback(
@@ -307,7 +318,7 @@ export function App() {
       spec: SourceSpec,
       preferredRoot?: string | null,
       preferredSelected?: string | null,
-      options?: { openModalOnError?: boolean },
+      options?: { openModalOnError?: boolean; pushHistory?: boolean; resetPluginState?: boolean },
     ) => {
       const seq = ++sourceSeqRef.current;
       setSourceLoading(true);
@@ -316,11 +327,20 @@ export function App() {
       setWorkspaceToastError(null);
       try {
         let ds: DataSource;
-        if (spec.kind === 'demo') {
+        if (spec.kind === 'invalid') {
+          throw new Error(
+            `${i18n.t('errUnknownSource', { lng: localeRef.current })} ("${spec.raw}")`,
+          );
+        } else if (spec.kind === 'demo') {
           ds = createDemoDataSource();
         } else if (spec.kind === 'preset') {
           const preset = getPredefinedDataset(spec.presetId);
-          ds = preset ? preset.createDataSource() : createDemoDataSource();
+          if (!preset) {
+            throw new Error(
+              `${i18n.t('errUnknownPreset', { lng: localeRef.current })} ("${spec.presetId}")`,
+            );
+          }
+          ds = preset.createDataSource();
         } else if (spec.kind === 'local') {
           const loaded = await treeStoreRef.current.loadTree(spec.treeId);
           if (!loaded) {
@@ -352,14 +372,37 @@ export function App() {
           return null;
         }
 
+        const info = ds.getSourceInfo();
         const defaultRoot = await ds.getDefaultRootPersonId();
         if (seq !== sourceSeqRef.current) {
           ds.dispose();
           return null;
         }
 
-        const nextRoot = preferredRoot ?? defaultRoot;
-        const nextSelected = preferredSelected ?? nextRoot;
+        if (info.personCount === 0 || (ds.isEager && defaultRoot === null)) {
+          ds.dispose();
+          throw new Error(i18n.t('errNoIndividuals', { lng: localeRef.current }));
+        }
+
+        let validRoot = preferredRoot ?? defaultRoot;
+        let validSelected = preferredSelected ?? validRoot;
+        if (ds.isEager && ds.getSearchablePeople && (preferredRoot || preferredSelected)) {
+          const people = await ds.getSearchablePeople();
+          if (seq !== sourceSeqRef.current) {
+            ds.dispose();
+            return null;
+          }
+          const knownIds = new Set(people.map((p) => p.id));
+          if (validRoot && !knownIds.has(validRoot)) {
+            validRoot = defaultRoot;
+          }
+          if (validSelected && !knownIds.has(validSelected)) {
+            validSelected = validRoot;
+          }
+        }
+
+        const nextRoot = validRoot;
+        const nextSelected = validSelected;
 
         await searchEngineRef.current.indexFromDataSource(ds);
         if (seq !== sourceSeqRef.current) {
@@ -367,8 +410,15 @@ export function App() {
           return null;
         }
 
-        const info = ds.getSourceInfo();
         setRecentDatasets(recordRecentDataset(spec, info.label, info.personCount));
+
+        if (options?.resetPluginState) {
+          setPluginState(null);
+          pluginStateRef.current = null;
+        }
+        if (options?.pushHistory) {
+          pendingHistoryPushRef.current = true;
+        }
 
         setDataSource((prev) => {
           prev?.dispose();
@@ -936,7 +986,9 @@ export function App() {
       }
       lastPluginTargetRef.current = { pluginParam, pluginsList: effectivePlugins };
 
-      const found = effectivePlugins.find((p) => p.id === pluginParam) ?? effectivePlugins[0];
+      const found = pluginParam
+        ? effectivePlugins.find((p) => p.id === pluginParam)
+        : effectivePlugins[0];
       if (!found) {
         setPaneState('error');
         setPaneError(
@@ -961,54 +1013,57 @@ export function App() {
     [requestPluginActivation],
   );
 
-  // Initial bootstrap: always load registry & IndexedDB list; auto-boot data+plugin if permalink/embed
-  const bootedRef = useRef(false);
-  useEffect(() => {
-    if (bootedRef.current) return;
-    bootedRef.current = true;
-
-    void (async () => {
+  const bootstrapApp = useCallback(async () => {
+    try {
+      setPaneError(null);
+      await refreshStoredTrees();
+      let loadedPlugins: RegistryPluginEntry[] = [];
       try {
-        await refreshStoredTrees();
-        let loadedPlugins: RegistryPluginEntry[] = [];
-        try {
-          const loadPromise = loadPluginRegistry(registryUrlParam, {
-            allowLocalHttpNetworkAccess: ALLOW_LOCAL_HTTP_NET,
-          }).then((reg) => reg.plugins);
-          registryLoadPromiseRef.current = loadPromise;
-          loadedPlugins = await loadPromise;
-          setRegistryPlugins(loadedPlugins);
-        } catch (err) {
-          setPaneState('error');
-          setPaneError(err instanceof Error ? err.message : String(err));
-          return;
-        }
-
-        if (!autoLoadOnBoot) {
-          return;
-        }
-
-        const src = await activateSourceSpec(
-          initialUrl.source,
-          initialUrl.rootPersonId,
-          initialUrl.selectedPersonId,
-          { openModalOnError: false },
-        );
-        if (src) {
-          await resolveAndRequestPlugin(initialUrl.plugin, loadedPlugins, {
-            overrideSource: {
-              ds: src.ds,
-              rootId: src.nextRoot,
-              selId: src.nextSelected,
-            },
-            settings: initialUrl.settings,
-            pluginState: initialUrl.pluginState,
-          });
-        }
-      } finally {
-        setInitialBooting(false);
+        const loadPromise = loadPluginRegistry(registryUrlParam, {
+          allowLocalHttpNetworkAccess: ALLOW_LOCAL_HTTP_NET,
+        }).then((reg) => reg.plugins);
+        registryLoadPromiseRef.current = loadPromise;
+        loadedPlugins = await loadPromise;
+        setRegistryPlugins(loadedPlugins);
+      } catch (err) {
+        setPaneState('error');
+        setPaneError(err instanceof Error ? err.message : String(err));
+        return;
       }
-    })();
+
+      if (!autoLoadOnBoot && !dataSourceRef.current) {
+        setPaneState('idle');
+        return;
+      }
+
+      if (dataSourceRef.current) {
+        await resolveAndRequestPlugin(activePluginParamRef.current, loadedPlugins, {
+          settings: settingsRef.current,
+          pluginState: pluginStateRef.current,
+        });
+        return;
+      }
+
+      const src = await activateSourceSpec(
+        initialUrl.source,
+        initialUrl.rootPersonId,
+        initialUrl.selectedPersonId,
+        { openModalOnError: false },
+      );
+      if (src) {
+        await resolveAndRequestPlugin(initialUrl.plugin, loadedPlugins, {
+          overrideSource: {
+            ds: src.ds,
+            rootId: src.nextRoot,
+            selId: src.nextSelected,
+          },
+          settings: initialUrl.settings,
+          pluginState: initialUrl.pluginState,
+        });
+      }
+    } finally {
+      setInitialBooting(false);
+    }
   }, [
     activateSourceSpec,
     autoLoadOnBoot,
@@ -1017,6 +1072,14 @@ export function App() {
     registryUrlParam,
     resolveAndRequestPlugin,
   ]);
+
+  // Initial bootstrap: always load registry & IndexedDB list; auto-boot data+plugin if permalink/embed
+  const bootedRef = useRef(false);
+  useEffect(() => {
+    if (bootedRef.current) return;
+    bootedRef.current = true;
+    void bootstrapApp();
+  }, [bootstrapApp]);
 
   // Delay showing the booting overlay so fast / cached plugin switches don't flash a spinner
   useEffect(() => {
@@ -1050,7 +1113,9 @@ export function App() {
   // Keep URL updated while a dataset is loaded
   useEffect(() => {
     if (!dataSource) return;
-    syncUrl(false);
+    const push = pendingHistoryPushRef.current;
+    pendingHistoryPushRef.current = false;
+    syncUrl(push);
   }, [
     dataSource,
     locale,
@@ -1139,6 +1204,7 @@ export function App() {
               await sessionRef.current.switchDataSource(res.ds, {
                 rootPersonId: res.nextRoot,
                 selectedPersonId: res.nextSelected,
+                pluginState: parsed.pluginState,
                 queryCache: queryCacheRef.current,
               });
               sessionRef.current?.setSettings(parsed.settings);
@@ -1259,17 +1325,14 @@ export function App() {
 
   const handleSwitchSource = useCallback(
     async (spec: SourceSpec, options?: { openModalOnError?: boolean }) => {
-      const res = await activateSourceSpec(spec, null, null, options);
+      const res = await activateSourceSpec(spec, null, null, {
+        ...options,
+        pushHistory: true,
+        resetPluginState: true,
+      });
       if (!res) return;
       const pluginId = activePluginParamRef.current;
       const restoredSettings = settingsByPluginRef.current[pluginId] ?? settingsRef.current;
-      syncUrl(true, {
-        source: spec,
-        plugin: pluginId,
-        rootPersonId: res.nextRoot,
-        selectedPersonId: res.nextSelected,
-        settings: restoredSettings,
-      });
       if (sessionRef.current && (activeManifest || devModeUrl)) {
         clearWarmPool(activePaneKeyRef.current ?? undefined);
         setPaneState('booting');
@@ -1277,6 +1340,7 @@ export function App() {
           await sessionRef.current.switchDataSource(res.ds, {
             rootPersonId: res.nextRoot,
             selectedPersonId: res.nextSelected,
+            pluginState: null,
             queryCache: queryCacheRef.current,
           });
           if (activePaneKeyRef.current) {
@@ -1311,14 +1375,25 @@ export function App() {
       devModeUrl,
       registryPlugins,
       resolveAndRequestPlugin,
-      syncUrl,
     ],
   );
 
   const handleUploadFileToStore = useCallback(
     async (file: File) => {
       const buf = await file.arrayBuffer();
-      const saved = await treeStoreRef.current.saveFile(file.name, buf);
+      if (buf.byteLength === 0) {
+        throw new Error(i18n.t('errNoIndividuals', { lng: localeRef.current }));
+      }
+      const previewDs = GedcomDataSource.fromBuffer('validate', file.name, buf);
+      const count = previewDs.individualCount;
+      previewDs.dispose();
+      if (count === 0) {
+        throw new Error(i18n.t('errNoIndividuals', { lng: localeRef.current }));
+      }
+      const existing = (await treeStoreRef.current.listStoredTrees()).find(
+        (t) => t.filename === file.name,
+      );
+      const saved = await treeStoreRef.current.saveFile(file.name, buf, existing?.id);
       await refreshStoredTrees();
       return {
         id: saved.metadata.id,
@@ -1528,6 +1603,12 @@ export function App() {
       void sessionRef.current.reload();
       return;
     }
+    if (registryPlugins.length === 0) {
+      setPaneState('booting');
+      setPaneError(null);
+      void bootstrapApp();
+      return;
+    }
     if (lastPluginTargetRef.current) {
       void resolveAndRequestPlugin(
         lastPluginTargetRef.current.pluginParam,
@@ -1535,7 +1616,7 @@ export function App() {
       );
       return;
     }
-    if (registryPlugins.length > 0 && dataSourceRef.current) {
+    if (dataSourceRef.current) {
       void resolveAndRequestPlugin(activePluginParamRef.current, registryPlugins);
     }
   };
@@ -1589,7 +1670,9 @@ export function App() {
   };
 
   const handleExport = async (format: ExportFormat) => {
-    if (!sessionRef.current) return;
+    if (!sessionRef.current || exportingFormat) return;
+    setExportingFormat(format);
+    setWorkspaceToastError(null);
     try {
       const result = await sessionRef.current.export(format);
       if (format === 'print-html') {
@@ -1601,9 +1684,61 @@ export function App() {
         triggerBlobDownload(blob, filename);
       }
     } catch (err) {
-      setPaneError(err instanceof Error ? err.message : String(err));
+      const msg = err instanceof Error ? err.message : String(err);
+      setWorkspaceToastError(`${i18n.t('errExportFailed', { lng: localeRef.current })}: ${msg}`);
+    } finally {
+      setExportingFormat(null);
     }
   };
+
+  const shareTimerRef = useRef<number | null>(null);
+  const infoToastTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (shareTimerRef.current) window.clearTimeout(shareTimerRef.current);
+      if (infoToastTimerRef.current) window.clearTimeout(infoToastTimerRef.current);
+    };
+  }, []);
+
+  const handleShareLink = async () => {
+    if (sourceSpec.kind === 'local') {
+      setWorkspaceToastInfo(i18n.t('shareLocalNotice', { lng: localeRef.current }));
+      if (infoToastTimerRef.current) window.clearTimeout(infoToastTimerRef.current);
+      infoToastTimerRef.current = window.setTimeout(() => setWorkspaceToastInfo(null), 5000);
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(window.location.href);
+      setShareCopied(true);
+      if (shareTimerRef.current) window.clearTimeout(shareTimerRef.current);
+      shareTimerRef.current = window.setTimeout(() => setShareCopied(false), 2200);
+    } catch {
+      setWorkspaceToastInfo(window.location.href);
+    }
+  };
+
+  const fullStudioHref = useMemo(() => {
+    if (!embed) return '';
+    const params = new URLSearchParams(window.location.search);
+    params.delete('embed');
+    const qs = params.toString();
+    return `${window.location.pathname}${qs ? `?${qs}` : ''}`;
+  }, [
+    embed,
+    locale,
+    sourceSpec,
+    activePluginParam,
+    rootPersonId,
+    selectedPersonId,
+    settings,
+    pluginState,
+  ]);
+
+  const selectedPluginTitle = useMemo(() => {
+    const match = allPlugins.find((p) => pluginEntryKey(p) === activePluginParam) ?? allPlugins[0];
+    return match?.title ?? null;
+  }, [allPlugins, activePluginParam]);
 
   const sourceInfo = dataSource?.getSourceInfo();
   const hasData = Boolean(dataSource);
@@ -1660,7 +1795,7 @@ export function App() {
               onClick={handleBackToDataLoader}
               title={t('datasetMenuBackLauncher')}
               aria-label={t('datasetMenuBackLauncher')}
-              className="flex shrink-0 items-center gap-2 font-bold tracking-tight text-slate-900 hover:opacity-85"
+              className="flex shrink-0 items-center gap-2 rounded-lg font-bold tracking-tight text-slate-900 hover:opacity-85 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none"
             >
               <BrandIcon className="h-8 w-8 shrink-0 rounded-lg shadow-xs" />
               <span className={hasData ? 'hidden lg:inline' : 'inline'}>{t('appTitle')}</span>
@@ -1672,8 +1807,10 @@ export function App() {
                 currentSpec={sourceSpec}
                 currentLabel={sourceInfo?.label ?? t('sourceBtn')}
                 usedCorsProxy={sourceInfo?.usedCorsProxy}
+                loading={sourceLoading}
                 recentDatasets={recentDatasets}
                 onSwitchSource={(spec) => void handleSwitchSource(spec)}
+                onOpenSourceModal={() => setSourceModalOpen(true)}
                 onBackToLauncher={handleBackToDataLoader}
               />
             )}
@@ -1688,8 +1825,32 @@ export function App() {
             />
           )}
 
-          {/* Right: Export, Gear Menu */}
+          {/* Right: Share, Export, Gear Menu */}
           <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+            {hasData && (
+              <button
+                type="button"
+                data-testid="btn-share-link"
+                onClick={() => void handleShareLink()}
+                title={shareCopied ? t('shareCopied') : t('shareTooltip')}
+                aria-label={shareCopied ? t('shareCopied') : t('shareTooltip')}
+                className={`flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none ${
+                  shareCopied
+                    ? 'border-emerald-300 bg-emerald-50 text-emerald-700'
+                    : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                }`}
+              >
+                {shareCopied ? (
+                  <Check className="h-3.5 w-3.5 text-emerald-600" />
+                ) : (
+                  <Share2 className="h-3.5 w-3.5" />
+                )}
+                <span className="hidden lg:inline">
+                  {shareCopied ? t('shareCopied') : t('shareBtn')}
+                </span>
+              </button>
+            )}
+
             {hasData && (
               <DropdownMenu.Root>
                 <DropdownMenu.Trigger asChild>
@@ -1698,11 +1859,22 @@ export function App() {
                     data-testid="btn-export-menu"
                     title={t('exportTooltip')}
                     aria-label={t('exportTooltip')}
-                    disabled={paneState !== 'ready' || supportedExports.length === 0}
-                    className="flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-40"
+                    aria-busy={Boolean(exportingFormat) || undefined}
+                    disabled={
+                      paneState !== 'ready' ||
+                      supportedExports.length === 0 ||
+                      Boolean(exportingFormat)
+                    }
+                    className="flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none disabled:opacity-40"
                   >
-                    <Download className="h-3.5 w-3.5" />
-                    <span className="hidden md:inline">{t('exportBtn')}</span>
+                    {exportingFormat ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin text-blue-600" />
+                    ) : (
+                      <Download className="h-3.5 w-3.5" />
+                    )}
+                    <span className="hidden md:inline">
+                      {exportingFormat ? t('exportingBtn') : t('exportBtn')}
+                    </span>
                   </button>
                 </DropdownMenu.Trigger>
                 <DropdownMenu.Portal>
@@ -1715,8 +1887,9 @@ export function App() {
                       <DropdownMenu.Item
                         key={fmt}
                         data-testid={`export-option-${fmt}`}
+                        disabled={Boolean(exportingFormat)}
                         onSelect={() => void handleExport(fmt)}
-                        className="flex cursor-pointer items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium text-slate-800 outline-none hover:bg-blue-50 hover:text-blue-700"
+                        className="flex cursor-pointer items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium text-slate-800 outline-none data-[disabled]:pointer-events-none data-[disabled]:opacity-50 data-[highlighted]:bg-blue-50 data-[highlighted]:text-blue-700"
                       >
                         {fmt === 'print-html' ? (
                           <Printer className="h-3.5 w-3.5" />
@@ -1778,6 +1951,7 @@ export function App() {
             onToggleCollapse={handleToggleRail}
             onSelectPlugin={handleSelectRegistryPlugin}
             onShowPluginInfo={(entry) => setInfoModalPlugin(entry)}
+            onOpenCatalog={() => setCatalogModalOpen(true)}
             onRemoveCustomPlugin={handleRemoveCustomPlugin}
           />
         )}
@@ -1794,17 +1968,35 @@ export function App() {
               dataSource={dataSource}
               onSelectPerson={handleSetRootPerson}
             />
-            {supportedExports.includes('svg') && (
+            {supportedExports.length > 0 && (
               <button
                 type="button"
-                onClick={() => void handleExport('svg')}
-                title={t('exportSvg')}
-                aria-label={t('exportSvg')}
-                className="rounded-lg border border-slate-200 p-1.5 text-slate-600 hover:bg-slate-100"
+                disabled={paneState !== 'ready' || Boolean(exportingFormat)}
+                onClick={() =>
+                  void handleExport(supportedExports.includes('svg') ? 'svg' : supportedExports[0]!)
+                }
+                title={supportedExports.includes('svg') ? t('exportSvg') : t('exportTooltip')}
+                aria-label={supportedExports.includes('svg') ? t('exportSvg') : t('exportTooltip')}
+                className="rounded-lg border border-slate-200 p-1.5 text-slate-600 hover:bg-slate-100 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none disabled:opacity-40"
               >
-                <Download className="h-4 w-4" />
+                {exportingFormat ? (
+                  <Loader2 className="h-4 w-4 animate-spin text-blue-600" />
+                ) : (
+                  <Download className="h-4 w-4" />
+                )}
               </button>
             )}
+            <a
+              href={fullStudioHref}
+              target="_blank"
+              rel="noopener noreferrer"
+              data-testid="embed-open-full"
+              title={t('embedOpenFull')}
+              aria-label={t('embedOpenFull')}
+              className="rounded-lg border border-slate-200 p-1.5 text-slate-600 hover:bg-slate-100 hover:text-blue-700 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none"
+            >
+              <ExternalLink className="h-4 w-4" />
+            </a>
           </div>
         )}
 
@@ -1830,6 +2022,7 @@ export function App() {
               <DataLoaderPanel
                 recentDatasets={recentDatasets}
                 storedTrees={storedTrees}
+                selectedPluginTitle={selectedPluginTitle}
                 corsProxyUrl={CORS_PROXY_URL}
                 canRetryWithCorsProxy={Boolean(corsRetrySpec)}
                 onRetryWithCorsProxy={() => {
@@ -1851,11 +2044,14 @@ export function App() {
               />
             )}
 
-            {showBootingOverlay && (
-              <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center bg-slate-50/80">
+            {(showBootingOverlay || (sourceLoading && hasData)) && (
+              <div
+                data-testid="workspace-loading-overlay"
+                className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center bg-slate-50/80"
+              >
                 <div className="flex items-center gap-2.5 rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm font-medium text-slate-700 shadow-sm">
                   <Loader2 className="h-4 w-4 animate-spin text-blue-600" />
-                  {t('bootingPlugin')}
+                  {sourceLoading && hasData ? t('loadingDataset') : t('bootingPlugin')}
                 </div>
               </div>
             )}
@@ -1931,7 +2127,27 @@ export function App() {
         </div>
       )}
 
-      {/* Workspace Upload / Drop Error Toast */}
+      {/* Workspace Info Toast (e.g. local-only share notice) */}
+      {workspaceToastInfo && (
+        <div
+          data-testid="workspace-info-toast"
+          role="status"
+          className="fixed bottom-4 left-4 z-50 flex max-w-md items-center gap-3 rounded-xl border border-blue-200 bg-white px-4 py-3 text-xs text-slate-800 shadow-xl"
+        >
+          <Lock className="h-4 w-4 shrink-0 text-emerald-600" />
+          <span className="flex-1">{workspaceToastInfo}</span>
+          <button
+            type="button"
+            onClick={() => setWorkspaceToastInfo(null)}
+            aria-label={t('dismiss')}
+            className="rounded p-1 text-slate-400 hover:bg-slate-100 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+      )}
+
+      {/* Workspace Upload / Drop / Export Error Toast */}
       {workspaceToastError && (
         <div
           data-testid="workspace-error-toast"
@@ -1984,7 +2200,6 @@ export function App() {
       {/* Modals */}
       <SourceModal
         open={sourceModalOpen}
-        initialFocus={sourceModalFocus}
         onOpenChange={setSourceModalOpen}
         storedTrees={storedTrees}
         corsProxyUrl={CORS_PROXY_URL}
@@ -2065,7 +2280,25 @@ export function App() {
       <SecurityGateModal
         pending={pendingGateCtx?.request ?? null}
         onApprove={handleApproveGate}
-        onCancel={() => setPendingGateCtx(null)}
+        onCancel={() => {
+          setPendingGateCtx(null);
+          if (!sessionRef.current && !devModeUrl) {
+            const fallback =
+              registryPlugins.find((p) => p.id === 'topola-oaks') ?? registryPlugins[0];
+            if (dataSourceRef.current && fallback) {
+              void requestPluginActivation(extractPluginManifest(fallback), {
+                manifestBaseUrl: fallback.manifestBaseUrl,
+                identity: fallback.id,
+                isCustom: !fallback.curated,
+                pluginParam: fallback.id,
+                settings: settingsByPluginRef.current[fallback.id] ?? {},
+                pluginState: null,
+              });
+            } else if (!embed) {
+              handleBackToDataLoader();
+            }
+          }
+        }}
       />
     </div>
   );

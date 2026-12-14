@@ -1,5 +1,6 @@
 {
   "appTitle": "Topola Studio",
+  "appPageTitle": "Topola Studio — Prywatne wizualizacje drzew genealogicznych",
   "sourceBtn": "Źródło danych",
   "pluginsBtn": "Wizualizacje",
   "exportBtn": "Eksport",
@@ -157,5 +158,19 @@
   "errPluginNotFound": "Nie znaleziono wtyczki wizualizacji w rejestrze.",
   "errInvalidUrl": "Podaj poprawny adres URL GEDCOM / GEDZIP (http:// lub https://).",
   "errInvalidWikiTreeId": "Nieprawidłowe ID WikiTree (np. Windsor-1).",
-  "errUploadFailed": "Nie udało się wczytać pliku"
+  "errUploadFailed": "Nie udało się wczytać pliku",
+  "errExportFailed": "Nie udało się wyeksportować wizualizacji",
+  "errNoIndividuals": "Ten plik GEDCOM nie zawiera żadnych osób.",
+  "errUnknownPreset": "Nie znaleziono wybranego przykładowego drzewa.",
+  "errUnknownSource": "Nieobsługiwany parametr źródła danych.",
+  "exportingBtn": "Eksportowanie…",
+  "shareBtn": "Udostępnij",
+  "shareTooltip": "Kopiuj link do udostępnienia",
+  "shareCopied": "Skopiowano!",
+  "shareLocalNotice": "Pliki lokalne pozostają prywatne w przeglądarce i nie można ich udostępnić linkiem. Użyj adresu URL lub WikiTree, aby udostępnić.",
+  "loadingDataset": "Wczytywanie drzewa rodzinnego…",
+  "launcherOpeningIn": "Otworzy się w: {{title}}",
+  "deleteTreeConfirm": "Potwierdź?",
+  "deleteTreeConfirmTitle": "Kliknij ponownie, aby trwale usunąć",
+  "searchRemoteHint": "Wpisz min. 2 znaki, aby przeszukać również WikiTree…"
 }
