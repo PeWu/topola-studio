@@ -403,11 +403,14 @@ test('proposes CORS proxy only AFTER direct fetch fails and loads only when user
   expect(proxyCalls).toBe(1);
 });
 
-test('connects Public WikiTree source (mocked API) via center DataLoaderPanel and renders profile', async ({
+test('connects Public WikiTree source (mocked API) via center DataLoaderPanel using CORS proxy off apps.wikitree.com', async ({
   page,
 }) => {
+  const requestedUrls: string[] = [];
   await page.route(/api\.wikitree\.com\/api\.php/, async (route) => {
-    const url = new URL(route.request().url().replace('https://topolaproxy.bieda.it/', ''));
+    const reqUrl = route.request().url();
+    requestedUrls.push(reqUrl);
+    const url = new URL(reqUrl.replace('https://topolaproxy.bieda.it/', ''));
     const action = url.searchParams.get('action');
     if (action === 'getPeople') {
       await route.fulfill({
@@ -451,14 +454,28 @@ test('connects Public WikiTree source (mocked API) via center DataLoaderPanel an
   });
 
   await page.goto('/');
+  await expect(page.getByTestId('launcher-wikitree-proxy-info')).toBeVisible();
+  await expect(page.getByTestId('launcher-wikitree-proxy-info').locator('a')).toHaveAttribute(
+    'href',
+    'https://apps.wikitree.com/apps/wiech13/topola-studio/',
+  );
+
   await page.getByTestId('rail-plugin-person-info-oaks').click();
   await page.getByTestId('launcher-wikitree-input').fill('Windsor-1');
   await page.getByTestId('launcher-wikitree-submit').click();
 
   await expect(page.getByTestId('btn-dataset-switcher')).toContainText('WikiTree (Windsor-1)');
+  await expect(page.getByTestId('cors-proxy-badge')).toBeVisible();
+  await expect(page.getByTestId('wikitree-proxy-banner')).toBeVisible();
+  await expect(page.getByTestId('wikitree-proxy-banner-link')).toHaveAttribute(
+    'href',
+    'https://apps.wikitree.com/apps/wiech13/topola-studio/?source=wikitree%3AWindsor-1',
+  );
   await expect(
     page.frameLocator('iframe[data-oaks-plugin="person-info-oaks"]').locator('h1'),
   ).toContainText('Elizabeth Windsor');
+  expect(requestedUrls.length).toBeGreaterThan(0);
+  expect(requestedUrls.every((u) => u.startsWith('https://topolaproxy.bieda.it/'))).toBe(true);
 });
 
 test('narrow mobile viewport keeps Dataset Switcher, Export, Gear Menu, 1-click visualization switcher, and Quick-Config Bar inside viewport', async ({
@@ -951,15 +968,19 @@ test('mobile SettingsDrawer does not overlap wrapped topbar, number input clamps
   await expect.poll(() => page.evaluate(() => document.documentElement.lang)).toBe('pl');
 });
 
-test('UX improvements: rail-to-launcher indicator, non-destructive SourceModal, "/" search shortcut, lightbox Escape, rail catalog, and Embed Full Studio link', async ({
+test('UX improvements: launcher GitHub link, brand pointer cursor, non-destructive SourceModal, "/" search shortcut, lightbox Escape, rail catalog, and Embed Full Studio link', async ({
   page,
 }) => {
   await page.goto('/');
 
-  // 1. Pre-selecting a visualization updates the launcher indicator
-  await expect(page.getByTestId('launcher-selected-plugin')).toContainText('Topola Tree Chart');
+  // 1. Launcher shows GitHub link, hides removed pills, and brand home button has pointer cursor
+  await expect(page.getByTestId('launcher-selected-plugin')).toHaveCount(0);
+  await expect(page.getByTestId('launcher-github-link')).toHaveAttribute(
+    'href',
+    'https://github.com/PeWu/topola-studio',
+  );
+  await expect(page.getByTestId('btn-brand-home')).toHaveCSS('cursor', 'pointer');
   await page.getByTestId('rail-plugin-person-info-oaks').click();
-  await expect(page.getByTestId('launcher-selected-plugin')).toContainText('Person Info Page');
 
   // 2. WikiTree input starts empty (placeholder only)
   await expect(page.getByTestId('launcher-wikitree-input')).toHaveValue('');

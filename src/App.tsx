@@ -1,5 +1,6 @@
 import {
   GedcomDataSource,
+  isOnWikiTreeHost,
   loadGedcomFromUrl,
   LocalTreeStore,
   WikiTreeDataSource,
@@ -82,6 +83,7 @@ import {
   type PresetLayoutId,
   type WorkspaceLayout,
 } from './lib/layout.js';
+import { buildWikiTreeStudioHref } from './lib/links.js';
 import {
   loadRecentDatasets,
   recordRecentDataset,
@@ -144,7 +146,7 @@ function paneHasConfigurableSettings(rec: PaneRecord | undefined): boolean {
 }
 
 function shouldOfferCorsProxy(spec: SourceSpec, err: unknown): boolean {
-  if ((spec.kind !== 'url' && spec.kind !== 'wikitree') || spec.useCorsProxy) {
+  if (spec.kind !== 'url' || spec.useCorsProxy) {
     return false;
   }
   const code = (err as { code?: string })?.code;
@@ -293,6 +295,7 @@ export function App() {
   const [sourceLoading, setSourceLoading] = useState(false);
   const [sourceError, setSourceError] = useState<string | null>(null);
   const [corsRetrySpec, setCorsRetrySpec] = useState<SourceSpec | null>(null);
+  const [dismissedWikiTreeProxyBanner, setDismissedWikiTreeProxyBanner] = useState(false);
   const [workspaceToastError, setWorkspaceToastError] = useState<string | null>(null);
   const [workspaceToastInfo, setWorkspaceToastInfo] = useState<string | null>(null);
 
@@ -620,7 +623,7 @@ export function App() {
           const wt = new WikiTreeDataSource({
             rootWikiTreeId: spec.wikitreeId,
             appId: 'topola-studio',
-            useCorsProxy: Boolean(spec.useCorsProxy),
+            useCorsProxy: !isOnWikiTreeHost(),
             allowCorsProxyFallback: false,
             corsProxyUrl: CORS_PROXY_URL,
           });
@@ -695,6 +698,7 @@ export function App() {
         queryCacheRef.current = new QueryCache();
         setSourceSpec(spec);
         sourceSpecRef.current = spec;
+        setDismissedWikiTreeProxyBanner(false);
         setRootPersonId(nextRoot);
         rootPersonIdRef.current = nextRoot;
         setSelectedPersonId(nextSelected);
@@ -705,7 +709,7 @@ export function App() {
         if (seq !== sourceSeqRef.current) return null;
         const msg = err instanceof Error ? err.message : String(err);
         setSourceError(msg);
-        if (shouldOfferCorsProxy(spec, err) && (spec.kind === 'url' || spec.kind === 'wikitree')) {
+        if (shouldOfferCorsProxy(spec, err) && spec.kind === 'url') {
           setCorsRetrySpec({ ...spec, useCorsProxy: true });
         }
         if (options?.openModalOnError !== false && dataSourceRef.current && spec.kind !== 'demo') {
@@ -2560,16 +2564,6 @@ export function App() {
     return `${window.location.pathname}${qs ? `?${qs}` : ''}`;
   }, [embed, locale, sourceSpec, layout, panesById, rootPersonId, selectedPersonId]);
 
-  const selectedPluginTitle = useMemo(() => {
-    if (isMultiPane) {
-      const titles = visiblePaneIds.map((id) => paneTitles[id]).filter(Boolean);
-      return titles.length > 0 ? titles.join(' + ') : null;
-    }
-    const match =
-      allPlugins.find((p) => pluginEntryKey(p) === focusedPane.pluginParam) ?? allPlugins[0];
-    return match?.title ?? null;
-  }, [allPlugins, focusedPane.pluginParam, isMultiPane, paneTitles, visiblePaneIds]);
-
   const sourceInfo = dataSource?.getSourceInfo();
   const hasData = Boolean(dataSource);
   const focusedHasSettings = hasData && paneHasConfigurableSettings(focusedPane);
@@ -2669,7 +2663,7 @@ export function App() {
               onClick={handleBackToDataLoader}
               title={t('datasetMenuBackLauncher')}
               aria-label={t('datasetMenuBackLauncher')}
-              className="flex shrink-0 items-center gap-2 rounded-lg font-bold tracking-tight text-slate-900 hover:opacity-85 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none"
+              className="flex shrink-0 cursor-pointer items-center gap-2 rounded-lg font-bold tracking-tight text-slate-900 hover:opacity-85 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none"
             >
               <BrandIcon className="h-8 w-8 shrink-0 rounded-lg shadow-xs" />
               <span className={hasData ? 'hidden lg:inline' : 'inline'}>{t('appTitle')}</span>
@@ -2830,6 +2824,42 @@ export function App() {
         </header>
       )}
 
+      {/* WikiTree CORS Proxy Info Banner (shown when viewing WikiTree via proxy off apps.wikitree.com) */}
+      {!embed &&
+        hasData &&
+        sourceSpec.kind === 'wikitree' &&
+        sourceInfo?.usedCorsProxy &&
+        !dismissedWikiTreeProxyBanner && (
+          <div
+            data-testid="wikitree-proxy-banner"
+            role="status"
+            className="flex items-center justify-between gap-3 border-b border-amber-200 bg-amber-50 px-4 py-1.5 text-xs text-amber-900"
+          >
+            <div className="flex flex-wrap items-center gap-1">
+              <span>{t('wikitreeCorsProxyBannerPrefix')}</span>
+              <a
+                href={buildWikiTreeStudioHref(sourceSpec.wikitreeId)}
+                target="_blank"
+                rel="noopener noreferrer"
+                data-testid="wikitree-proxy-banner-link"
+                className="inline-flex items-center gap-1 font-semibold text-amber-950 underline decoration-amber-600/60 underline-offset-2 hover:text-blue-700"
+              >
+                {t('wikitreeCorsProxyLinkLabel')}
+                <ExternalLink className="h-3 w-3 shrink-0" />
+              </a>
+              <span>.</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setDismissedWikiTreeProxyBanner(true)}
+              aria-label={t('dismiss')}
+              className="shrink-0 rounded p-0.5 text-amber-700 hover:bg-amber-100 hover:text-amber-950 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        )}
+
       {/* Mobile / Narrow Viewport 1-Click Visualization Bar (< md) */}
       {!embed && allPlugins.length > 0 && (
         <MobileVisualizationBar
@@ -2988,7 +3018,6 @@ export function App() {
               <DataLoaderPanel
                 recentDatasets={recentDatasets}
                 storedTrees={storedTrees}
-                selectedPluginTitle={selectedPluginTitle}
                 corsProxyUrl={CORS_PROXY_URL}
                 canRetryWithCorsProxy={Boolean(corsRetrySpec)}
                 onRetryWithCorsProxy={() => {
@@ -3073,10 +3102,6 @@ export function App() {
             </div>
             <h2 className="mt-4 text-lg font-extrabold text-slate-900">{t('globalDropTitle')}</h2>
             <p className="mt-1.5 text-sm text-slate-600">{t('globalDropSub')}</p>
-            <div className="mt-4 inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-700">
-              <Lock className="h-3.5 w-3.5" />
-              {t('privacyPill')}
-            </div>
           </div>
         </div>
       )}

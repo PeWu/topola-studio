@@ -1,0 +1,9 @@
+services:
+  topola-studio:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+    image: topola-studio
+    container_name: topola-studio
+    ports:
+      - '${PORT:-8080}:8080'
