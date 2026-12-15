@@ -145,15 +145,32 @@ function paneHasConfigurableSettings(rec: PaneRecord | undefined): boolean {
   );
 }
 
+function formatSourceError(spec: SourceSpec, err: unknown, lng: StudioLocale): string {
+  const code = (err as { code?: string })?.code;
+  const msg = err instanceof Error ? err.message : String(err);
+  if (spec.kind === 'wikitree') {
+    if (code === 'PRIVATE_PROFILE' || (err instanceof TypeError && /toLowerCase/i.test(msg))) {
+      return i18n.t('errWikiTreePrivateProfile', { lng, id: spec.wikitreeId });
+    }
+    if (code === 'NOT_FOUND' || /was not found or is private/i.test(msg)) {
+      return i18n.t('errWikiTreeNotFound', { lng, id: spec.wikitreeId });
+    }
+    if (code === 'RATE_LIMITED') {
+      return i18n.t('errWikiTreeRateLimited', { lng });
+    }
+  }
+  return msg;
+}
+
 function shouldOfferCorsProxy(spec: SourceSpec, err: unknown): boolean {
   if (spec.kind !== 'url' || spec.useCorsProxy) {
     return false;
   }
   const code = (err as { code?: string })?.code;
-  if (code === 'RATE_LIMITED') return false;
+  if (code === 'RATE_LIMITED' || code === 'PRIVATE_PROFILE' || code === 'NOT_FOUND') return false;
   const msg = err instanceof Error ? err.message : String(err);
   if (
-    /Invalid GEDCOM|Unsupported URL protocol|Invalid WikiTree ID|was not found or is private|HTTP \d{3}|invalid zip data|GEDCOM \(\.ged\) file not found|contains no individuals|nie zawiera żadnych osób/i.test(
+    /Invalid GEDCOM|Unsupported URL protocol|Invalid WikiTree ID|was not found or is private|is private and cannot be opened|was not found|HTTP \d{3}|invalid zip data|GEDCOM \(\.ged\) file not found|contains no individuals|nie zawiera żadnych osób/i.test(
       msg,
     )
   ) {
@@ -707,7 +724,7 @@ export function App() {
         return { ds, nextRoot, nextSelected };
       } catch (err) {
         if (seq !== sourceSeqRef.current) return null;
-        const msg = err instanceof Error ? err.message : String(err);
+        const msg = formatSourceError(spec, err, localeRef.current);
         setSourceError(msg);
         if (shouldOfferCorsProxy(spec, err) && spec.kind === 'url') {
           setCorsRetrySpec({ ...spec, useCorsProxy: true });
