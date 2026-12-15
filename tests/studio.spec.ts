@@ -478,6 +478,66 @@ test('connects Public WikiTree source (mocked API) via center DataLoaderPanel us
   expect(requestedUrls.every((u) => u.startsWith('https://topolaproxy.bieda.it/'))).toBe(true);
 });
 
+test('shows clear localized errors for private and missing WikiTree profiles', async ({ page }) => {
+  await page.route(/api\.wikitree\.com\/api\.php/, async (route) => {
+    const reqUrl = route.request().url();
+    const url = new URL(reqUrl.replace('https://topolaproxy.bieda.it/', ''));
+    const keys = url.searchParams.get('keys') ?? '';
+    if (keys === 'Hartenthaler-1') {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        headers: { 'Access-Control-Allow-Origin': '*' },
+        body: JSON.stringify([
+          {
+            status: '',
+            resultByKey: { 'Hartenthaler-1': { Id: 3072007 } },
+            people: {
+              '-1': {
+                Id: -1,
+                Privacy: 20,
+                Privacy_IsPrivate: true,
+                Privacy_IsPublic: false,
+                Privacy_IsOpen: false,
+                Privacy_IsAtLeastPublic: false,
+              },
+            },
+          },
+        ]),
+      });
+      return;
+    }
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      headers: { 'Access-Control-Allow-Origin': '*' },
+      body: JSON.stringify([
+        {
+          status: '',
+          resultByKey: {
+            [keys]: { status: 'Invalid profile', Id: null },
+          },
+          people: [],
+        },
+      ]),
+    });
+  });
+
+  await page.goto('/');
+
+  await page.getByTestId('launcher-wikitree-input').fill('Hartenthaler-1');
+  await page.getByTestId('launcher-wikitree-submit').click();
+  await expect(page.getByTestId('launcher-error')).toContainText(
+    'WikiTree profile Hartenthaler-1 is private and cannot be opened',
+  );
+
+  await page.getByTestId('launcher-wikitree-input').fill('NonExistent-999999');
+  await page.getByTestId('launcher-wikitree-submit').click();
+  await expect(page.getByTestId('launcher-error')).toContainText(
+    'WikiTree profile NonExistent-999999 was not found',
+  );
+});
+
 test('narrow mobile viewport keeps Dataset Switcher, Export, Gear Menu, 1-click visualization switcher, and Quick-Config Bar inside viewport', async ({
   page,
 }) => {
