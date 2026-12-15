@@ -149,10 +149,10 @@ function formatSourceError(spec: SourceSpec, err: unknown, lng: StudioLocale): s
   const code = (err as { code?: string })?.code;
   const msg = err instanceof Error ? err.message : String(err);
   if (spec.kind === 'wikitree') {
-    if (code === 'PRIVATE_PROFILE' || (err instanceof TypeError && /toLowerCase/i.test(msg))) {
+    if (code === 'PRIVATE_PROFILE') {
       return i18n.t('errWikiTreePrivateProfile', { lng, id: spec.wikitreeId });
     }
-    if (code === 'NOT_FOUND' || /was not found or is private/i.test(msg)) {
+    if (code === 'NOT_FOUND') {
       return i18n.t('errWikiTreeNotFound', { lng, id: spec.wikitreeId });
     }
     if (code === 'RATE_LIMITED') {
