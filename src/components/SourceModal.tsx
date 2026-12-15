@@ -1,9 +1,20 @@
 import { isOnWikiTreeHost, isValidWikiTreeId, type StoredTreeMetadata } from '@oaksjs/datasource';
 import * as Dialog from '@radix-ui/react-dialog';
-import { Database, Globe, HardDrive, Loader2, Sparkles, Trash2, Upload, X } from 'lucide-react';
+import {
+  Database,
+  ExternalLink,
+  Globe,
+  HardDrive,
+  Loader2,
+  Sparkles,
+  Trash2,
+  Upload,
+  X,
+} from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toStudioLocale } from '../i18n.js';
+import { WIKITREE_STUDIO_URL } from '../lib/links.js';
 import type { SourceSpec } from '../lib/url-state.js';
 import { PREDEFINED_DATASETS } from '../predefined-datasets.js';
 
@@ -375,14 +386,14 @@ export function SourceModal({
 
           {/* Public WikiTree */}
           <section className="mt-4 border-t border-slate-100 pt-4">
-            <div className="flex items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-1.5 text-xs font-bold tracking-wide text-slate-500 uppercase">
                 <Database className="h-3.5 w-3.5 text-blue-600" />
                 {t('tabWikiTree')}
               </div>
-              <span className="text-[11px] text-slate-500">
-                {onWtHost ? t('wikitreeHostNative') : t('wikitreeHostExternal')}
-              </span>
+              {onWtHost && (
+                <span className="text-[11px] text-slate-500">{t('wikitreeHostNative')}</span>
+              )}
             </div>
             <form
               onSubmit={handleSubmitWikiTree}
@@ -436,6 +447,24 @@ export function SourceModal({
                 ))}
               </div>
             </form>
+            {!onWtHost && (
+              <p
+                data-testid="source-modal-wikitree-proxy-info"
+                className="mt-2 rounded-lg border border-amber-200/80 bg-amber-50/70 px-2.5 py-1.5 text-[11px] text-amber-900"
+              >
+                {t('wikitreeCorsProxyNoticePrefix')}{' '}
+                <a
+                  href={WIKITREE_STUDIO_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-0.5 font-semibold text-amber-950 underline decoration-amber-600/60 underline-offset-2 hover:text-blue-700"
+                >
+                  {t('wikitreeCorsProxyLinkLabel')}
+                  <ExternalLink className="h-3 w-3 shrink-0" />
+                </a>
+                .
+              </p>
+            )}
           </section>
         </Dialog.Content>
       </Dialog.Portal>

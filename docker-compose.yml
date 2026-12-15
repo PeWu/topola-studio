@@ -1,0 +1,6 @@
+services:
+  topola-studio:
+    image: ghcr.io/pewu/topola-studio:latest
+    container_name: topola-studio
+    ports:
+      - '${PORT:-8080}:8080'

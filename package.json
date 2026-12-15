@@ -13,6 +13,7 @@
     "build": "tsc --noEmit && vite build",
     "build:gh-pages": "VITE_BASE_URL=./ VITE_STRICT_FRAME_SRC=1 pnpm build",
     "build:wikitree": "VITE_BASE_URL=./ VITE_STRICT_FRAME_SRC=1 VITE_TARGET_HOST=apps.wikitree.com pnpm build",
+    "deploy-wikitree": "./deploy-wikitree.sh",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "test:e2e": "playwright test",
