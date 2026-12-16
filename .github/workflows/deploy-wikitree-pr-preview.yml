@@ -1,0 +1,56 @@
+name: Deploy Test Preview to WikiTree Apps
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: wikitree-test-preview
+  cancel-in-progress: false
+
+jobs:
+  deploy-preview:
+    runs-on: ubuntu-24.04
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 12
+
+      - name: Use Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build:wikitree
+
+      - name: Install lftp
+        run: sudo apt-get update && sudo apt-get install -y lftp
+
+      - name: Set up ssh
+        run: |
+          mkdir -p ~/.ssh
+          echo 'apps-sftp.wikitree.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFr/n45SqtcLL2xou61C6UdmSeCYrQ01UlvS7ZzleFOD' >> ~/.ssh/known_hosts
+
+      - name: Upload preview to apps.wikitree.com
+        env:
+          LFTP_PASSWORD: ${{ secrets.WIKITREE_PASSWORD }}
+        run: |
+          REMOTE_DIR="www/topola-studio-test"
+          PREVIEW_URL="https://apps.wikitree.com/apps/wiech13/topola-studio-test/"
+
+          lftp --env-password sftp://wiech13@apps-sftp.wikitree.com << EOF
+            set cmd:fail-exit yes
+            mkdir -p -f ${REMOTE_DIR}
+            mirror -R --delete -p dist/ ${REMOTE_DIR}/
+          EOF
+
+          echo "Deployed preview (${GITHUB_REF_NAME} @ ${GITHUB_SHA:0:7}) to ${PREVIEW_URL}"
+          echo "WikiTree Apps test preview deployed for \`${GITHUB_REF_NAME}\` (\`${GITHUB_SHA:0:7}\`): ${PREVIEW_URL}" >> "$GITHUB_STEP_SUMMARY"
