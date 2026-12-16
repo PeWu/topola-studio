@@ -1,17 +1,25 @@
-import type { DataSource, HybridPersonSearch, SearchCandidate } from '@oaksjs/shell';
+import type { DataSource, SearchCandidate } from '@oaksjs/shell';
 import { Loader2, Search, X } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import type { PersonSearchEngine } from '../lib/person-search.js';
 
 interface Props {
-  searchEngine: HybridPersonSearch;
+  searchEngine: PersonSearchEngine;
   dataSource: DataSource | null;
+  rootPersonId?: string | null;
   onSelectPerson: (personId: string) => void;
   compact?: boolean;
 }
 
 /** Hybrid local/remote person search combobox with keyboard navigation to focus a person in the tree. */
-export function PersonSearch({ searchEngine, dataSource, onSelectPerson, compact = false }: Props) {
+export function PersonSearch({
+  searchEngine,
+  dataSource,
+  rootPersonId = null,
+  onSelectPerson,
+  compact = false,
+}: Props) {
   const { t } = useTranslation();
   const listboxId = useId();
   const [query, setQuery] = useState('');
@@ -101,7 +109,12 @@ export function PersonSearch({ searchEngine, dataSource, onSelectPerson, compact
   };
 
   useEffect(() => {
+    searchEngine.setRootPersonId(rootPersonId);
+  }, [searchEngine, rootPersonId]);
+
+  useEffect(() => {
     if (!dataSource || !open) return;
+    searchEngine.setRootPersonId(rootPersonId);
     const ac = new AbortController();
     const local = searchEngine.searchLocal(query, 20);
     setResults(local);
@@ -132,7 +145,7 @@ export function PersonSearch({ searchEngine, dataSource, onSelectPerson, compact
       setLoadingRemote(false);
     }
     return () => ac.abort();
-  }, [query, dataSource, open, searchEngine]);
+  }, [query, dataSource, rootPersonId, open, searchEngine]);
 
   return (
     <div

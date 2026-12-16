@@ -12,10 +12,10 @@ import type {
   PluginState,
   SettingsSchema,
   SettingsValues,
+  WikiTreePerson,
 } from '@oaksjs/plugin/types';
 import {
   exportResultToBlob,
-  HybridPersonSearch,
   MediaProxy,
   PaneSession,
   PluginBundleLoader,
@@ -84,6 +84,7 @@ import {
   type WorkspaceLayout,
 } from './lib/layout.js';
 import { buildWikiTreeStudioHref } from './lib/links.js';
+import { PersonSearchEngine } from './lib/person-search.js';
 import {
   loadRecentDatasets,
   recordRecentDataset,
@@ -374,7 +375,7 @@ export function App() {
   );
   const queryCacheRef = useRef(new QueryCache());
   const mediaProxyRef = useRef(new MediaProxy());
-  const searchEngineRef = useRef(new HybridPersonSearch());
+  const searchEngineRef = useRef(new PersonSearchEngine());
   const treeStoreRef = useRef(new LocalTreeStore('topola-studio-trees'));
   const shareTimerRef = useRef<number | null>(null);
   const infoToastTimerRef = useRef<number | null>(null);
@@ -608,6 +609,7 @@ export function App() {
       setWorkspaceToastError(null);
       try {
         let ds: DataSource;
+        let wtRootProfile: WikiTreePerson | null = null;
         if (spec.kind === 'invalid') {
           throw new Error(
             `${i18n.t('errUnknownSource', { lng: localeRef.current })} ("${spec.raw}")`,
@@ -644,7 +646,7 @@ export function App() {
             allowCorsProxyFallback: false,
             corsProxyUrl: CORS_PROXY_URL,
           });
-          await wt.validateRoot();
+          wtRootProfile = await wt.validateRoot();
           ds = wt;
         }
 
@@ -690,6 +692,10 @@ export function App() {
           ds.dispose();
           return null;
         }
+        if (wtRootProfile) {
+          searchEngineRef.current.indexWikiTreePeople([wtRootProfile]);
+        }
+        ds = searchEngineRef.current.observeDataSource(ds);
 
         setRecentDatasets(recordRecentDataset(spec, info.label, info.personCount));
 
@@ -2704,6 +2710,7 @@ export function App() {
             <PersonSearch
               searchEngine={searchEngineRef.current}
               dataSource={dataSource}
+              rootPersonId={rootPersonId}
               onSelectPerson={handleSetRootPerson}
             />
           )}
@@ -2920,6 +2927,7 @@ export function App() {
               compact
               searchEngine={searchEngineRef.current}
               dataSource={dataSource}
+              rootPersonId={rootPersonId}
               onSelectPerson={handleSetRootPerson}
             />
             {focusedPane.supportedExports.length > 0 && (
