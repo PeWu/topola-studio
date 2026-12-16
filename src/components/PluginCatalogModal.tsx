@@ -7,6 +7,7 @@ import {
   resolvePluginAssetUrl,
   type RegistryPluginEntry,
 } from '../lib/registry.js';
+import { InlineMarkdown } from './SafeMarkdown.js';
 
 interface Props {
   open: boolean;
@@ -112,7 +113,7 @@ export function PluginCatalogModal({
                     </div>
 
                     <p className="mt-1.5 flex-1 text-xs leading-relaxed text-slate-600">
-                      {plugin.description}
+                      <InlineMarkdown text={plugin.description} />
                     </p>
 
                     {/* Two Factual Badges */}

@@ -80,6 +80,25 @@ test.beforeAll(async () => {
       );
       return;
     }
+    if (urlPath === '/markdown-desc-manifest.json') {
+      res.writeHead(200, { ...cors, 'Content-Type': 'application/json' });
+      res.end(
+        JSON.stringify({
+          id: 'markdown-desc-plugin',
+          title: 'Fan Chart Markdown Fixture',
+          description:
+            'Genealogical fan chart (_éventail généalogique_) ported from [Arbre-o-matic](https://github.com/FlorianCassayre/Arbre-o-matic) (MIT, Copyright © 2019 Florian Cassayre) for offline OAKS v1 hosts.',
+          author: 'Test Author',
+          protocolVersion: '1',
+          bundleUrl: `${fixtureOrigin}/reference-plugin.js`,
+          sha256: fixtureBundles.get('reference-plugin')!.sha256,
+          networkAccess: [],
+          supportedFormats: ['simple'],
+          capabilities: { queries: ['getAncestors', 'getDescendants', 'getAll'] },
+        }),
+      );
+      return;
+    }
     if (urlPath === '/network-manifest.json') {
       res.writeHead(200, { ...cors, 'Content-Type': 'application/json' });
       res.end(
@@ -1333,4 +1352,45 @@ test('PersonSearch prioritizes people closer to the current root person', async 
   await expect(options.nth(0)).toHaveAttribute('data-testid', 'person-search-result-I12');
   await expect(options.nth(1)).toHaveAttribute('data-testid', 'person-search-result-I4');
   await expect(options.nth(2)).toHaveAttribute('data-testid', 'person-search-result-I2');
+});
+
+test('plugin description renders inline Markdown (underscore italics and links) in catalog and info modal, and strips it in rail tooltip', async ({
+  page,
+}) => {
+  const manifestUrl = `${fixtureOrigin}/markdown-desc-manifest.json`;
+  await page.goto(`/?plugin=${encodeURIComponent(manifestUrl)}`);
+  await expect(page.getByTestId('security-gate-modal')).toBeVisible();
+  await page.getByTestId('gate-approve-btn').click();
+  await expect(page.getByTestId('security-gate-modal')).toBeHidden();
+
+  // 1. Rail tooltip strips inline Markdown syntax
+  await expect(page.getByTestId('rail-plugin-markdown-desc-plugin')).toHaveAttribute(
+    'title',
+    'Genealogical fan chart (éventail généalogique) ported from Arbre-o-matic (MIT, Copyright © 2019 Florian Cassayre) for offline OAKS v1 hosts.',
+  );
+
+  // 2. Visualization Info Modal renders _italic_ and [text](url)
+  await page.getByTestId('rail-info-markdown-desc-plugin').click();
+  const about = page.getByTestId('viz-info-about');
+  await expect(about).toBeVisible();
+  await expect(about.locator('em')).toHaveText('éventail généalogique');
+  const aboutLink = about.locator('a', { hasText: 'Arbre-o-matic' });
+  await expect(aboutLink).toHaveAttribute(
+    'href',
+    'https://github.com/FlorianCassayre/Arbre-o-matic',
+  );
+  await page.keyboard.press('Escape');
+
+  // 3. Plugin Catalog Modal renders _italic_ and [text](url)
+  await page.getByTestId('btn-rail-catalog').click();
+  const card = page.getByTestId('plugin-card-markdown-desc-plugin');
+  await expect(card).toBeVisible();
+  await expect(card.locator('em')).toHaveText('éventail généalogique');
+  const cardLink = card.locator('a', { hasText: 'Arbre-o-matic' });
+  await expect(cardLink).toHaveAttribute(
+    'href',
+    'https://github.com/FlorianCassayre/Arbre-o-matic',
+  );
+  await expect(card).not.toContainText('_éventail');
+  await expect(card).not.toContainText('[Arbre-o-matic]');
 });

@@ -6,6 +6,7 @@ import {
   resolvePluginAssetUrl,
   type RegistryPluginEntry,
 } from '../lib/registry.js';
+import { stripInlineMarkdown } from './SafeMarkdown.js';
 
 interface Props {
   plugins: RegistryPluginEntry[];
@@ -136,7 +137,7 @@ export function VisualizationRail({
   const focusedStyle = getPaneBadgeStyle(focusedSlotNumber);
 
   const getCardActionHint = (plugin: RegistryPluginEntry, slots: number[]): string => {
-    if (!hasMultiPaneSlots) return plugin.description;
+    if (!hasMultiPaneSlots) return stripInlineMarkdown(plugin.description);
     if (hasData && slots.length > 0 && !slots.includes(focusedSlotNumber)) {
       return t('railClickFocusHint', { number: slots[0]!, title: plugin.title });
     }
