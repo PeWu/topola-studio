@@ -1270,3 +1270,67 @@ test('multi-pane UX polish: zero-jump settings, iframe focus, Escape maximize, k
   const tabletPane2 = await page.getByTestId('workspace-pane-pane-2').boundingBox();
   expect(tabletPane2!.width).toBeGreaterThanOrEqual(198);
 });
+
+test('PersonSearch finds people by "First_name Last_name_of_spouse"', async ({ page }) => {
+  await page.goto('/?source=demo&plugin=person-info-oaks&root=I1');
+  const infoFrame = page.frameLocator('iframe[data-oaks-plugin="person-info-oaks"]');
+  await expect(infoFrame.locator('h1')).toContainText('Łukasz Kowalski');
+
+  const input = page.getByTestId('person-search-input');
+  const resultsBox = page.getByTestId('person-search-results');
+
+  // Maria Żółć (I5) is married to Jan Kowalski (I4)
+  await input.click();
+  await input.fill('Maria Kowalski');
+  await expect(resultsBox).toContainText('Maria Żółć');
+  await expect(page.getByTestId('person-search-result-I5')).toBeVisible();
+  await expect(page.getByTestId('person-search-result-I4')).toHaveCount(0);
+
+  // Zofia Świerczyńska (I7) is married to Stanisław Nowak (I6)
+  await input.fill('Zofia Nowak');
+  await expect(page.getByTestId('person-search-result-I7')).toBeVisible();
+
+  // Symmetric & diacritic-folded: Łukasz Kowalski (I1) is married to Ewa Zielińska (I9)
+  await input.fill('Lukasz Zielinska');
+  await expect(page.getByTestId('person-search-result-I1')).toBeVisible();
+
+  // Clicking spouse-surname match focuses that person
+  await input.fill('Maria Kowalski');
+  await page.getByTestId('person-search-result-I5').click();
+  await expect(page).toHaveURL(/root=I5/);
+  await expect(infoFrame.locator('h1')).toContainText('Maria Żółć');
+});
+
+test('PersonSearch prioritizes people closer to the current root person', async ({ page }) => {
+  await page.goto('/?source=demo&plugin=person-info-oaks&root=I1');
+  const infoFrame = page.frameLocator('iframe[data-oaks-plugin="person-info-oaks"]');
+  await expect(infoFrame.locator('h1')).toContainText('Łukasz Kowalski');
+
+  const input = page.getByTestId('person-search-input');
+  const options = page.getByTestId('person-search-results').locator('[role="option"]');
+
+  // With root=I1 (Łukasz Kowalski), Łukasz (d=0) is #1 and great-grandfather Tomasz (I12, d=3) ranks after closer relatives
+  await input.click();
+  await input.fill('Kowalski');
+  await expect(options.first()).toHaveAttribute('data-testid', 'person-search-result-I1');
+  const idsFromI1 = await options.evaluateAll((els) =>
+    els.map((el) => el.getAttribute('data-testid')),
+  );
+  expect(idsFromI1.indexOf('person-search-result-I2')).toBeLessThan(
+    idsFromI1.indexOf('person-search-result-I12'),
+  );
+  expect(idsFromI1.indexOf('person-search-result-I4')).toBeLessThan(
+    idsFromI1.indexOf('person-search-result-I12'),
+  );
+
+  // Switch root to I12 (Tomasz Kowalski) -> Tomasz (d=0), Jan (I4, d=1), Piotr (I2, d=2) lead the list
+  await page.getByTestId('person-search-result-I12').click();
+  await expect(page).toHaveURL(/root=I12/);
+  await expect(infoFrame.locator('h1')).toContainText('Tomasz Kowalski');
+
+  await input.click();
+  await input.fill('Kowalski');
+  await expect(options.nth(0)).toHaveAttribute('data-testid', 'person-search-result-I12');
+  await expect(options.nth(1)).toHaveAttribute('data-testid', 'person-search-result-I4');
+  await expect(options.nth(2)).toHaveAttribute('data-testid', 'person-search-result-I2');
+});
