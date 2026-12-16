@@ -12,8 +12,8 @@ importers:
         specifier: ^0.2.3
         version: 0.2.3
       '@oaksjs/plugin':
-        specifier: ^0.1.1
-        version: 0.1.1
+        specifier: ^0.1.2
+        version: 0.1.2
       '@oaksjs/shell':
         specifier: ^0.2.1
         version: 0.2.1
@@ -356,8 +356,8 @@ packages:
     engines: {node: '>=20'}
     hasBin: true
 
-  '@oaksjs/plugin@0.1.1':
-    resolution: {integrity: sha512-bpJ6LgXIqa8zg4QersVr8Hsgbb/kVQgzSe8PkKmRjalARiTn12jSseaPo6UXcTWWhKRmy8b+jcHBJYvowwwvCA==}
+  '@oaksjs/plugin@0.1.2':
+    resolution: {integrity: sha512-K89vkqEJMbzf3woGRGKDrSaacU4P5fw0IlbgCyNpa15CxJIQT/aJFe/IW0gh9fqM14DWzzC5OtBG8QcewAMksg==}
 
   '@oaksjs/shell@0.2.1':
     resolution: {integrity: sha512-FLL6sEDjh8A+Im+VblY8MA/f+aWABNNYtNPW1NDK7eu0GDp1gSwbo5/lFqcuscgHvd0GXT+oWzW5f2wLbmhcVw==}
@@ -1562,22 +1562,22 @@ snapshots:
 
   '@oaksjs/datasource@0.2.3':
     dependencies:
-      '@oaksjs/plugin': 0.1.1
+      '@oaksjs/plugin': 0.1.2
       '@oaksjs/shell': 0.2.1
       fflate: 0.8.4
 
   '@oaksjs/devtools@0.2.1':
     dependencies:
       '@oaksjs/datasource': 0.2.3
-      '@oaksjs/plugin': 0.1.1
+      '@oaksjs/plugin': 0.1.2
       '@oaksjs/shell': 0.2.1
       esbuild: 0.25.12
 
-  '@oaksjs/plugin@0.1.1': {}
+  '@oaksjs/plugin@0.1.2': {}
 
   '@oaksjs/shell@0.2.1':
     dependencies:
-      '@oaksjs/plugin': 0.1.1
+      '@oaksjs/plugin': 0.1.2
 
   '@playwright/test@1.58.2':
     dependencies:
