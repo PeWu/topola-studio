@@ -1,4 +1,4 @@
-import { isOnWikiTreeHost, isValidWikiTreeId, type StoredTreeMetadata } from '@oaksjs/datasource';
+import { isValidWikiTreeId, type StoredTreeMetadata } from '@oaksjs/datasource';
 import * as Dialog from '@radix-ui/react-dialog';
 import {
   Database,
@@ -7,19 +7,23 @@ import {
   HardDrive,
   Loader2,
   LogIn,
-  LogOut,
   Sparkles,
   Trash2,
+  TreePine,
   Upload,
-  User,
+  Users,
   X,
 } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toStudioLocale } from '../i18n.js';
 import { WIKITREE_STUDIO_URL } from '../lib/links.js';
 import type { SourceSpec } from '../lib/url-state.js';
-import type { WikiTreeAuthUser } from '../lib/wikitree-auth.js';
+import {
+  isWikiTreeAuthHost,
+  type WikiTreeUser,
+  type WikiTreeWatchlistItem,
+} from '../lib/wikitree-auth.js';
 import { PREDEFINED_DATASETS } from '../predefined-datasets.js';
 
 interface Props {
@@ -30,14 +34,16 @@ interface Props {
   corsProxyUrl?: string;
   canRetryWithCorsProxy?: boolean;
   onRetryWithCorsProxy?: () => void;
+  canSignInWikiTree?: boolean;
+  wtUser?: WikiTreeUser | null;
+  wtAuthChecking?: boolean;
+  wtWatchlist?: WikiTreeWatchlistItem[];
+  wtWatchlistTotal?: number;
+  wtWatchlistLoading?: boolean;
+  onWikiTreeLogin?: () => void;
   loading?: boolean;
   error?: string | null;
   onClearError?: () => void;
-  wikiTreeUser?: WikiTreeAuthUser | null;
-  wikiTreeAuthChecking?: boolean;
-  privateProfileAuthId?: string | null;
-  onWikiTreeSignIn?: (pendingWikiTreeId?: string) => void;
-  onWikiTreeSignOut?: () => void;
   onSwitchSample: (spec: SourceSpec) => void;
   onUploadFile: (file: File) => void;
   onOpenStoredTree: (treeId: string) => void;
@@ -71,14 +77,16 @@ export function SourceModal({
   corsProxyUrl = 'https://topolaproxy.bieda.it/',
   canRetryWithCorsProxy = false,
   onRetryWithCorsProxy,
+  canSignInWikiTree = false,
+  wtUser = null,
+  wtAuthChecking = false,
+  wtWatchlist = [],
+  wtWatchlistTotal = 0,
+  wtWatchlistLoading = false,
+  onWikiTreeLogin,
   loading = false,
   error = null,
   onClearError,
-  wikiTreeUser = null,
-  wikiTreeAuthChecking = false,
-  privateProfileAuthId = null,
-  onWikiTreeSignIn,
-  onWikiTreeSignOut,
   onSwitchSample,
   onUploadFile,
   onOpenStoredTree,
@@ -92,16 +100,26 @@ export function SourceModal({
   const urlInputRef = useRef<HTMLInputElement>(null);
   const [urlInput, setUrlInput] = useState('');
   const [wtId, setWtId] = useState('');
+  const [watchlistFilter, setWatchlistFilter] = useState('');
   const [pendingAction, setPendingAction] = useState<'file' | 'url' | 'wikitree' | null>(null);
   const [localError, setLocalError] = useState<string | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
-  const onWtHost = isOnWikiTreeHost();
+  const onWtHost = isWikiTreeAuthHost();
+
+  const filteredWatchlist = useMemo(() => {
+    const q = watchlistFilter.trim().toLowerCase();
+    if (!q) return wtWatchlist;
+    return wtWatchlist.filter(
+      (item) => item.displayName.toLowerCase().includes(q) || item.name.toLowerCase().includes(q),
+    );
+  }, [wtWatchlist, watchlistFilter]);
 
   useEffect(() => {
     if (!open) {
       setLocalError(null);
       setPendingAction(null);
       setConfirmDeleteId(null);
+      setWatchlistFilter('');
     }
   }, [open]);
 
@@ -219,28 +237,24 @@ export function SourceModal({
                   </button>
                 </div>
               )}
-              {onWtHost &&
-                !wikiTreeUser &&
-                privateProfileAuthId &&
-                !localError &&
-                onWikiTreeSignIn && (
-                  <div
-                    data-testid="source-modal-private-profile-login-prompt"
-                    className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-red-200/80 pt-2.5 text-xs text-slate-700"
+              {canSignInWikiTree && !localError && onWikiTreeLogin && (
+                <div
+                  data-testid="source-modal-wikitree-signin-offer"
+                  className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-red-200/80 pt-2.5 text-xs text-slate-700"
+                >
+                  <span>{t('wikitreePrivateSignInHint')}</span>
+                  <button
+                    type="button"
+                    data-testid="btn-source-modal-error-signin"
+                    disabled={loading || wtAuthChecking}
+                    onClick={onWikiTreeLogin}
+                    className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white shadow-2xs transition hover:bg-emerald-700 disabled:opacity-50"
                   >
-                    <span>{t('wikitreePrivateProfileSignInPrompt')}</span>
-                    <button
-                      type="button"
-                      data-testid="source-modal-error-wikitree-login"
-                      disabled={loading}
-                      onClick={() => onWikiTreeSignIn(privateProfileAuthId)}
-                      className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-emerald-700 px-3 py-1.5 text-xs font-bold text-white shadow-2xs transition hover:bg-emerald-800 disabled:opacity-50"
-                    >
-                      <LogIn className="h-3.5 w-3.5" />
-                      {t('wikitreeSignInBtn')}
-                    </button>
-                  </div>
-                )}
+                    <LogIn className="h-3.5 w-3.5" />
+                    {t('wikitreeSignInBtn')}
+                  </button>
+                </div>
+              )}
             </div>
           )}
 
@@ -435,12 +449,106 @@ export function SourceModal({
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-1.5 text-xs font-bold tracking-wide text-slate-500 uppercase">
                 <Database className="h-3.5 w-3.5 text-blue-600" />
-                {onWtHost ? t('wikitreeBadge') : t('tabWikiTree')}
+                {t('tabWikiTree')}
               </div>
-              {onWtHost && (
+              {onWtHost && !wtUser && onWikiTreeLogin ? (
+                <button
+                  type="button"
+                  data-testid="source-modal-wikitree-login"
+                  disabled={loading || wtAuthChecking}
+                  onClick={onWikiTreeLogin}
+                  className="inline-flex items-center gap-1 rounded-md border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-800 transition hover:border-emerald-400 hover:bg-emerald-100 disabled:opacity-50"
+                >
+                  {wtAuthChecking ? (
+                    <Loader2 className="h-3 w-3 animate-spin" />
+                  ) : (
+                    <LogIn className="h-3 w-3" />
+                  )}
+                  {t('wikitreeSignInBtn')}
+                </button>
+              ) : onWtHost ? (
                 <span className="text-[11px] text-slate-500">{t('wikitreeHostNative')}</span>
-              )}
+              ) : null}
             </div>
+
+            {onWtHost && wtUser && (
+              <div
+                data-testid="source-modal-wikitree-personal"
+                className="mt-2.5 space-y-2 rounded-xl border border-emerald-200/80 bg-emerald-50/50 p-3"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <button
+                    type="button"
+                    data-testid="source-modal-wikitree-my-tree"
+                    disabled={loading}
+                    onClick={() => {
+                      setWtId(wtUser.userName);
+                      setLocalError(null);
+                      onClearError?.();
+                      setPendingAction('wikitree');
+                      onLoadWikiTree(wtUser.userName);
+                    }}
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white shadow-2xs transition hover:bg-emerald-700 disabled:opacity-50"
+                  >
+                    <TreePine className="h-3.5 w-3.5" />
+                    <span>{t('wikitreeOpenMyTree')}</span>
+                    <span className="rounded bg-emerald-700/80 px-1.5 py-0.5 font-mono text-[10.5px]">
+                      {wtUser.userName}
+                    </span>
+                  </button>
+
+                  {wtWatchlist.length > 5 && (
+                    <input
+                      type="text"
+                      data-testid="source-modal-watchlist-filter"
+                      value={watchlistFilter}
+                      onChange={(e) => setWatchlistFilter(e.target.value)}
+                      placeholder={t('wikitreeWatchlistFilterPlaceholder')}
+                      className="w-44 rounded-lg border border-emerald-200 bg-white px-2.5 py-1 text-xs text-slate-800 placeholder:text-slate-400 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 focus:outline-none"
+                    />
+                  )}
+                </div>
+
+                {wtWatchlistLoading && wtWatchlist.length === 0 ? (
+                  <div className="flex items-center gap-1.5 text-xs text-emerald-800/80">
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    <span>{t('wikitreeWatchlistLoading')}</span>
+                  </div>
+                ) : wtWatchlist.length > 0 ? (
+                  <div data-testid="source-modal-wikitree-watchlist" className="space-y-1.5">
+                    <div className="flex items-center gap-1 text-[11px] font-semibold text-emerald-900/80">
+                      <Users className="h-3 w-3" />
+                      <span>{t('wikitreeWatchlistRecentTitle')}</span>
+                      {wtWatchlistTotal > 0 && (
+                        <span className="text-emerald-700/70">({wtWatchlistTotal})</span>
+                      )}
+                    </div>
+                    <div className="flex max-h-28 flex-wrap gap-1.5 overflow-y-auto">
+                      {filteredWatchlist.map((item) => (
+                        <button
+                          key={item.name}
+                          type="button"
+                          data-testid={`source-modal-watchlist-${item.name}`}
+                          disabled={loading}
+                          title={`${item.displayName} (${item.name})`}
+                          onClick={() => {
+                            setWtId(item.name);
+                            setLocalError(null);
+                            onClearError?.();
+                            setPendingAction('wikitree');
+                            onLoadWikiTree(item.name);
+                          }}
+                          className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-white px-2.5 py-0.5 text-[11px] font-medium text-slate-700 transition hover:border-emerald-400 hover:bg-emerald-50 hover:text-emerald-900 disabled:opacity-50"
+                        >
+                          <span className="max-w-[150px] truncate">{item.displayName}</span>
+                          <span className="font-mono text-[10px] text-slate-400">{item.name}</span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                ) : null}
+              </div>
+            )}
             <form
               onSubmit={handleSubmitWikiTree}
               className="mt-2 flex flex-wrap items-center gap-2"
@@ -493,76 +601,7 @@ export function SourceModal({
                 ))}
               </div>
             </form>
-            {onWtHost ? (
-              <div
-                data-testid="source-modal-wikitree-auth-bar"
-                className="mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50/80 px-3 py-2 text-xs text-slate-700"
-              >
-                {wikiTreeAuthChecking ? (
-                  <span className="inline-flex items-center gap-1.5 text-slate-500">
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                    {t('wikitreeCheckingLogin')}
-                  </span>
-                ) : wikiTreeUser ? (
-                  <>
-                    <span
-                      data-testid="source-modal-wikitree-user"
-                      className="inline-flex min-w-0 items-center gap-1.5 font-medium text-emerald-900"
-                    >
-                      <User className="h-3.5 w-3.5 shrink-0 text-emerald-700" />
-                      <span className="truncate">
-                        {t('wikitreeSignedInAs', { user: wikiTreeUser.userName })}
-                      </span>
-                    </span>
-                    <div className="flex shrink-0 items-center gap-2">
-                      <button
-                        type="button"
-                        data-testid="source-modal-wikitree-open-own"
-                        disabled={loading}
-                        onClick={() => {
-                          setWtId(wikiTreeUser.userName);
-                          setLocalError(null);
-                          onClearError?.();
-                          setPendingAction('wikitree');
-                          onLoadWikiTree(wikiTreeUser.userName);
-                        }}
-                        className="rounded-md bg-emerald-700 px-2.5 py-1 text-xs font-semibold text-white transition hover:bg-emerald-800 disabled:opacity-50"
-                      >
-                        {t('wikitreeOpenOwnProfile')}
-                      </button>
-                      {onWikiTreeSignOut && (
-                        <button
-                          type="button"
-                          data-testid="source-modal-wikitree-logout-btn"
-                          disabled={loading}
-                          onClick={onWikiTreeSignOut}
-                          className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-600 transition hover:border-red-200 hover:bg-red-50 hover:text-red-700 disabled:opacity-50"
-                        >
-                          <LogOut className="h-3 w-3" />
-                          {t('wikitreeSignOutBtn')}
-                        </button>
-                      )}
-                    </div>
-                  </>
-                ) : (
-                  <>
-                    <span className="text-slate-600">{t('wikitreeSignInHint')}</span>
-                    {onWikiTreeSignIn && (
-                      <button
-                        type="button"
-                        data-testid="source-modal-wikitree-login-btn"
-                        disabled={loading}
-                        onClick={() => onWikiTreeSignIn()}
-                        className="inline-flex shrink-0 items-center gap-1.5 rounded-md bg-emerald-700 px-3 py-1 text-xs font-semibold text-white transition hover:bg-emerald-800 disabled:opacity-50"
-                      >
-                        <LogIn className="h-3.5 w-3.5" />
-                        {t('wikitreeSignInBtn')}
-                      </button>
-                    )}
-                  </>
-                )}
-              </div>
-            ) : (
+            {!onWtHost && (
               <p
                 data-testid="source-modal-wikitree-proxy-info"
                 className="mt-2 rounded-lg border border-amber-200/80 bg-amber-50/70 px-2.5 py-1.5 text-[11px] text-amber-900"

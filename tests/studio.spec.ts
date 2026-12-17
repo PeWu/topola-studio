@@ -557,6 +557,213 @@ test('shows clear localized errors for private and missing WikiTree profiles', a
   );
 });
 
+test('authenticates WikiTree user via authcode on apps.wikitree.com, loads Watchlist, and opens own tree & watchlist profiles', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    (window as { __topolaForceWikiTreeHost?: boolean }).__topolaForceWikiTreeHost = true;
+  });
+
+  await page.route(/api\.wikitree\.com\/api\.php/, async (route) => {
+    const req = route.request();
+    const origin = req.headers()['origin'] ?? 'http://localhost:4173';
+    const corsHeaders = {
+      'Access-Control-Allow-Origin': origin,
+      'Access-Control-Allow-Credentials': 'true',
+    };
+    const url = new URL(req.url());
+    const postParams = new URLSearchParams(req.postData() ?? '');
+    const action = postParams.get('action') ?? url.searchParams.get('action');
+
+    if (action === 'clientLogin') {
+      const authcode = postParams.get('authcode') ?? url.searchParams.get('authcode');
+      const checkLogin = postParams.get('checkLogin') ?? url.searchParams.get('checkLogin');
+      if (authcode === 'test-code-123') {
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          headers: corsHeaders,
+          body: JSON.stringify({
+            clientLogin: {
+              result: 'Success',
+              userid: 987654,
+              username: 'Wiech-13',
+            },
+          }),
+        });
+        return;
+      }
+      if (checkLogin === '987654') {
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          headers: corsHeaders,
+          body: JSON.stringify({
+            clientLogin: {
+              checkLogin: 987654,
+              result: 'ok',
+            },
+          }),
+        });
+        return;
+      }
+    }
+
+    if (action === 'getWatchlist') {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        headers: corsHeaders,
+        body: JSON.stringify([
+          {
+            status: 0,
+            watchlistCount: 42,
+            watchlist: [
+              {
+                Id: 2001,
+                Name: 'Kowalski-42',
+                FirstName: 'Jan',
+                LastNameAtBirth: 'Kowalski',
+                LongName: 'Jan Kowalski',
+                BirthDate: '1901-05-10',
+                DeathDate: '1978-11-02',
+                Touched: '20261217120000',
+              },
+              {
+                Id: 2002,
+                Name: 'Nowak-7',
+                FirstName: 'Maria',
+                LastNameAtBirth: 'Nowak',
+                LongNamePrivate: 'Maria Nowak',
+                BirthDate: '1955-03-14',
+                IsLiving: 1,
+                Touched: '20261216100000',
+              },
+            ],
+          },
+        ]),
+      });
+      return;
+    }
+
+    if (action === 'getPeople') {
+      const keys = (postParams.get('keys') ?? url.searchParams.get('keys') ?? '').split(',');
+      const people: Record<string, unknown> = {};
+      if (keys.includes('Wiech-13')) {
+        people['Wiech-13'] = {
+          Id: 987654,
+          Name: 'Wiech-13',
+          FirstName: 'Przemysław',
+          LastNameAtBirth: 'Wiech',
+          LongName: 'Przemysław Wiech',
+          Gender: 'Male',
+          IsLiving: 1,
+        };
+      }
+      if (keys.includes('Kowalski-42')) {
+        people['Kowalski-42'] = {
+          Id: 2001,
+          Name: 'Kowalski-42',
+          FirstName: 'Jan',
+          LastNameAtBirth: 'Kowalski',
+          LongName: 'Jan Kowalski',
+          Gender: 'Male',
+          BirthDate: '1901-05-10',
+        };
+      }
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        headers: corsHeaders,
+        body: JSON.stringify([{ people }]),
+      });
+      return;
+    }
+
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      headers: corsHeaders,
+      body: JSON.stringify([{ matches: [] }]),
+    });
+  });
+
+  await page.goto('/?authcode=test-code-123');
+
+  // authcode is cleaned from the URL and user is signed in
+  await expect(page.getByTestId('btn-wikitree-account')).toContainText('Wiech-13');
+  expect(page.url()).not.toContain('authcode=');
+
+  // Launcher shows personal "Open my tree" and Watchlist quick picks
+  await expect(page.getByTestId('launcher-wikitree-my-tree')).toContainText('Wiech-13');
+  await expect(page.getByTestId('launcher-watchlist-Kowalski-42')).toContainText('Jan Kowalski');
+  await expect(page.getByTestId('launcher-wikitree-proxy-info')).toHaveCount(0);
+
+  // Open own tree with 1 click
+  await page.getByTestId('rail-plugin-person-info-oaks').click();
+  await page.getByTestId('launcher-wikitree-my-tree').click();
+  await expect(page.getByTestId('btn-dataset-switcher')).toContainText('WikiTree (Wiech-13)');
+  await expect(page.getByTestId('wikitree-proxy-banner')).toHaveCount(0);
+
+  // Watchlist profiles are indexed in PersonSearch
+  await page.getByTestId('person-search-input').click();
+  await page.getByTestId('person-search-input').fill('Maria Nowak');
+  await expect(page.getByRole('option', { name: /Maria Nowak/ })).toBeVisible();
+  await page.keyboard.press('Escape');
+
+  // Top-bar account menu opens a Watchlist profile
+  await page.getByTestId('btn-wikitree-account').click();
+  await expect(page.getByTestId('wikitree-account-menu')).toBeVisible();
+  await page.getByTestId('wikitree-watchlist-item-Kowalski-42').click();
+  await expect(page.getByTestId('btn-dataset-switcher')).toContainText('WikiTree (Kowalski-42)');
+});
+
+test('offers WikiTree sign-in on apps.wikitree.com when opening a private profile while signed out', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    (window as { __topolaForceWikiTreeHost?: boolean }).__topolaForceWikiTreeHost = true;
+  });
+
+  await page.route(/api\.wikitree\.com\/api\.php/, async (route) => {
+    const req = route.request();
+    const origin = req.headers()['origin'] ?? 'http://localhost:4173';
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      headers: {
+        'Access-Control-Allow-Origin': origin,
+        'Access-Control-Allow-Credentials': 'true',
+      },
+      body: JSON.stringify([
+        {
+          status: '',
+          resultByKey: { 'Secret-1': { Id: 5555 } },
+          people: {
+            '-1': {
+              Id: -1,
+              Privacy: 20,
+              Privacy_IsPrivate: true,
+              Privacy_IsAtLeastPublic: false,
+            },
+          },
+        },
+      ]),
+    });
+  });
+
+  await page.goto('/');
+  await expect(page.getByTestId('btn-wikitree-login')).toBeVisible();
+  await expect(page.getByTestId('launcher-wikitree-login')).toBeVisible();
+
+  await page.getByTestId('launcher-wikitree-input').fill('Secret-1');
+  await page.getByTestId('launcher-wikitree-submit').click();
+  await expect(page.getByTestId('launcher-error')).toContainText(
+    'WikiTree profile Secret-1 is private and cannot be opened',
+  );
+  await expect(page.getByTestId('btn-wikitree-error-signin')).toBeVisible();
+});
+
 test('narrow mobile viewport keeps Dataset Switcher, Export, Gear Menu, 1-click visualization switcher, and Quick-Config Bar inside viewport', async ({
   page,
 }) => {
@@ -1472,316 +1679,4 @@ test('fixed GEDCOM (single-tree mode) shows error card instead of data loader on
   const infoFrame = page.frameLocator('iframe[data-oaks-plugin="person-info-oaks"]');
   await expect(infoFrame.locator('h1')).toContainText('Maria Curie-Skłodowska');
   await expect(page.getByTestId('static-source-error')).toBeHidden();
-});
-
-const WIKITREE_APP_ORIGIN = 'https://apps.wikitree.com';
-const WIKITREE_APP_PREFIX = '/apps/wiech13/topola-studio';
-const WIKITREE_APP_URL = `${WIKITREE_APP_ORIGIN}${WIKITREE_APP_PREFIX}/`;
-
-async function mountStudioOnWikiTreeHost(page: import('@playwright/test').Page, baseURL: string) {
-  await page.route(`${WIKITREE_APP_ORIGIN}/**`, async (route) => {
-    const reqUrl = new URL(route.request().url());
-    const strippedPath = reqUrl.pathname.startsWith(WIKITREE_APP_PREFIX)
-      ? reqUrl.pathname.slice(WIKITREE_APP_PREFIX.length) || '/'
-      : reqUrl.pathname;
-    const localUrl = new URL(strippedPath + reqUrl.search, baseURL).toString();
-    const resp = await route.fetch({ url: localUrl });
-    await route.fulfill({ response: resp });
-  });
-}
-
-test('hides WikiTree login UI off apps.wikitree.com (CORS proxy mode)', async ({ page }) => {
-  await page.goto('/');
-  await expect(page.getByTestId('launcher-wikitree-proxy-info')).toBeVisible();
-  await expect(page.getByTestId('launcher-wikitree-auth-bar')).toHaveCount(0);
-  await expect(page.getByTestId('launcher-wikitree-login-btn')).toHaveCount(0);
-  await expect(page.getByTestId('topbar-wikitree-login-btn')).toHaveCount(0);
-  await expect(page.getByTestId('topbar-wikitree-user-menu')).toHaveCount(0);
-});
-
-test('supports WikiTree clientLogin, private profile access, and logout on apps.wikitree.com', async ({
-  page,
-  baseURL,
-}) => {
-  await mountStudioOnWikiTreeHost(page, baseURL!);
-
-  let isSignedInOnServer = false;
-  const apiRequests: Array<{ method: string; url: string; body: string | null }> = [];
-
-  await page.route(/https:\/\/api\.wikitree\.com\/api\.php/, async (route) => {
-    const req = route.request();
-    const url = new URL(req.url());
-    const postData = req.postData();
-    apiRequests.push({ method: req.method(), url: req.url(), body: postData });
-
-    const corsHeaders = {
-      'Access-Control-Allow-Origin': WIKITREE_APP_ORIGIN,
-      'Access-Control-Allow-Credentials': 'true',
-    };
-
-    // Browser navigation for clientLogin redirect or doLogout redirect
-    if (req.isNavigationRequest()) {
-      const action = url.searchParams.get('action');
-      const returnURL = url.searchParams.get('returnURL');
-      const doLogout = url.searchParams.get('doLogout');
-      if (action === 'clientLogin' && returnURL) {
-        if (doLogout === '1') {
-          isSignedInOnServer = false;
-          await route.fulfill({
-            status: 200,
-            contentType: 'text/html',
-            body: `<!doctype html><script>window.location.replace(${JSON.stringify(returnURL)});</script>`,
-          });
-          return;
-        }
-        const redirect = new URL(returnURL);
-        redirect.searchParams.set('authcode', 'TEST_AUTHCODE_789');
-        await route.fulfill({
-          status: 200,
-          contentType: 'text/html',
-          body: `<!doctype html><script>window.location.replace(${JSON.stringify(redirect.toString())});</script>`,
-        });
-        return;
-      }
-    }
-
-    // POST clientLogin authcode exchange or checkLogin
-    const params =
-      req.method() === 'POST' && postData ? new URLSearchParams(postData) : url.searchParams;
-    const action = params.get('action');
-
-    if (action === 'clientLogin' && params.get('authcode') === 'TEST_AUTHCODE_789') {
-      isSignedInOnServer = true;
-      await route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        headers: corsHeaders,
-        body: JSON.stringify({
-          clientLogin: {
-            result: 'Success',
-            userid: 987654,
-            username: 'Wiech-13',
-          },
-        }),
-      });
-      return;
-    }
-
-    if (action === 'clientLogin' && params.get('checkLogin')) {
-      await route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        headers: corsHeaders,
-        body: JSON.stringify({
-          clientLogin: {
-            checkLogin: Number(params.get('checkLogin')),
-            result: isSignedInOnServer ? 'ok' : 'error',
-          },
-        }),
-      });
-      return;
-    }
-
-    if (action === 'getPeople') {
-      const keys = params.get('keys') ?? '';
-      if (keys.includes('Private-42') && !isSignedInOnServer) {
-        await route.fulfill({
-          status: 200,
-          contentType: 'application/json',
-          headers: corsHeaders,
-          body: JSON.stringify([
-            {
-              status: '',
-              resultByKey: { 'Private-42': { Id: 42000 } },
-              people: {
-                '-1': {
-                  Id: -1,
-                  Privacy: 20,
-                  Privacy_IsPrivate: true,
-                  Privacy_IsAtLeastPublic: false,
-                },
-              },
-            },
-          ]),
-        });
-        return;
-      }
-
-      if (keys.includes('Private-42') && isSignedInOnServer) {
-        await route.fulfill({
-          status: 200,
-          contentType: 'application/json',
-          headers: corsHeaders,
-          body: JSON.stringify([
-            {
-              people: {
-                'Private-42': {
-                  Id: 42000,
-                  Name: 'Private-42',
-                  FirstName: 'Jan',
-                  LastNameAtBirth: 'Private',
-                  LongName: 'Jan Private',
-                  Gender: 'Male',
-                  BirthDate: '1980-05-10',
-                  Privacy: 20,
-                },
-              },
-            },
-          ]),
-        });
-        return;
-      }
-
-      if (keys.includes('Wiech-13') && isSignedInOnServer) {
-        await route.fulfill({
-          status: 200,
-          contentType: 'application/json',
-          headers: corsHeaders,
-          body: JSON.stringify([
-            {
-              people: {
-                'Wiech-13': {
-                  Id: 987654,
-                  Name: 'Wiech-13',
-                  FirstName: 'Przemek',
-                  LastNameAtBirth: 'Wiech',
-                  LongName: 'Przemek Wiech',
-                  Gender: 'Male',
-                  Privacy: 30,
-                },
-              },
-            },
-          ]),
-        });
-        return;
-      }
-    }
-
-    await route.fulfill({
-      status: 200,
-      contentType: 'application/json',
-      headers: corsHeaders,
-      body: JSON.stringify([{ people: {}, matches: [] }]),
-    });
-  });
-
-  // 1. Load on apps.wikitree.com: login UI is shown, CORS proxy notice is hidden
-  await page.goto(`${WIKITREE_APP_URL}?plugin=person-info-oaks`);
-  await expect(page.getByTestId('launcher-wikitree-proxy-info')).toHaveCount(0);
-  await expect(page.getByTestId('launcher-wikitree-login-btn')).toBeVisible();
-  await expect(page.getByTestId('topbar-wikitree-login-btn')).toBeVisible();
-
-  // 2. Trying to open a private profile prompts to sign in with WikiTree
-  await page.getByTestId('launcher-wikitree-input').fill('Private-42');
-  await page.getByTestId('launcher-wikitree-submit').click();
-  await expect(page.getByTestId('launcher-error')).toContainText(
-    'WikiTree profile Private-42 is private',
-  );
-  await expect(page.getByTestId('btn-error-wikitree-login')).toBeVisible();
-
-  // 3. Clicking Sign in completes clientLogin redirect -> authcode exchange -> opens Private-42 directly
-  await page.getByTestId('btn-error-wikitree-login').click();
-  await expect(page.getByTestId('topbar-wikitree-user-menu')).toContainText('Wiech-13', {
-    timeout: 15_000,
-  });
-  // authcode should be stripped from the address bar
-  expect(page.url()).not.toContain('authcode');
-  // Private-42 should now load directly (no CORS proxy banner)
-  await expect(page.getByTestId('btn-dataset-switcher')).toContainText('WikiTree (Private-42)');
-  await expect(page.getByTestId('wikitree-proxy-banner')).toHaveCount(0);
-  await expect(
-    page.frameLocator('iframe[data-oaks-plugin="person-info-oaks"]').locator('h1'),
-  ).toContainText('Jan Private', { timeout: 15_000 });
-
-  // 4. SourceModal displays logged-in WikiTree user and allows quick-open of own profile
-  await page.getByTestId('btn-dataset-switcher').click();
-  await page.getByTestId('switcher-open-source-modal').click();
-  await expect(page.getByTestId('source-modal-wikitree-user')).toContainText('Wiech-13');
-  await page.getByTestId('source-modal-wikitree-open-own').click();
-  await expect(page.getByTestId('btn-dataset-switcher')).toContainText('WikiTree (Wiech-13)');
-  await expect(
-    page.frameLocator('iframe[data-oaks-plugin="person-info-oaks"]').locator('h1'),
-  ).toContainText('Przemek Wiech', { timeout: 15_000 });
-
-  // 5. Sign out via topbar menu redirects through doLogout=1 and clears authenticated state
-  await page.getByTestId('topbar-wikitree-user-menu').click();
-  await page.getByTestId('topbar-wikitree-logout-btn').click();
-  await expect(page.getByTestId('topbar-wikitree-login-btn')).toBeVisible({ timeout: 15_000 });
-  await expect(page.getByTestId('topbar-wikitree-user-menu')).toHaveCount(0);
-
-  // Verify direct api.wikitree.com calls were used (no CORS proxy)
-  expect(apiRequests.some((r) => r.body?.includes('authcode=TEST_AUTHCODE_789'))).toBe(true);
-  expect(apiRequests.some((r) => r.url.includes('doLogout=1'))).toBe(true);
-});
-
-test('verifies existing WikiTree session via checkLogin on apps.wikitree.com', async ({
-  page,
-  baseURL,
-}) => {
-  await mountStudioOnWikiTreeHost(page, baseURL!);
-
-  let checkLoginResult: 'ok' | 'error' = 'ok';
-  const checkLoginCalls: string[] = [];
-
-  await page.route(/https:\/\/api\.wikitree\.com\/api\.php/, async (route) => {
-    const req = route.request();
-    const postData = req.postData();
-    const params =
-      req.method() === 'POST' && postData
-        ? new URLSearchParams(postData)
-        : new URL(req.url()).searchParams;
-
-    const corsHeaders = {
-      'Access-Control-Allow-Origin': WIKITREE_APP_ORIGIN,
-      'Access-Control-Allow-Credentials': 'true',
-    };
-
-    if (params.get('action') === 'clientLogin' && params.get('checkLogin')) {
-      checkLoginCalls.push(params.get('checkLogin')!);
-      await route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        headers: corsHeaders,
-        body: JSON.stringify({
-          clientLogin: {
-            checkLogin: Number(params.get('checkLogin')),
-            result: checkLoginResult,
-          },
-        }),
-      });
-      return;
-    }
-
-    await route.fulfill({
-      status: 200,
-      contentType: 'application/json',
-      headers: corsHeaders,
-      body: JSON.stringify([{ people: {} }]),
-    });
-  });
-
-  // Pre-seed stored WikiTree user in localStorage on apps.wikitree.com
-  await page.addInitScript(() => {
-    window.localStorage.setItem(
-      'topola-studio:wikitree-auth:v1',
-      JSON.stringify({ userId: '987654', userName: 'Wiech-13' }),
-    );
-  });
-
-  // 1. When checkLogin returns "ok", user remains signed in
-  await page.goto(WIKITREE_APP_URL);
-  await expect(page.getByTestId('launcher-wikitree-user')).toContainText('Wiech-13');
-  await expect(page.getByTestId('topbar-wikitree-user-menu')).toContainText('Wiech-13');
-  expect(checkLoginCalls).toContain('987654');
-
-  // 2. When checkLogin returns "error" (expired/logged out at api.wikitree.com), stored auth is cleared
-  checkLoginResult = 'error';
-  await page.reload();
-  await expect(page.getByTestId('launcher-wikitree-login-btn')).toBeVisible();
-  await expect(page.getByTestId('topbar-wikitree-login-btn')).toBeVisible();
-  await expect(page.getByTestId('topbar-wikitree-user-menu')).toHaveCount(0);
-  const storedAfterExpiry = await page.evaluate(() =>
-    window.localStorage.getItem('topola-studio:wikitree-auth:v1'),
-  );
-  expect(storedAfterExpiry).toBeNull();
 });

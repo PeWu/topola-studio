@@ -1,259 +1,358 @@
 import { isOnWikiTreeHost, WIKITREE_API_URL } from '@oaksjs/datasource';
+import type { SearchCandidate } from '@oaksjs/shell';
 
-export const WIKITREE_AUTH_STORAGE_KEY = 'topola-studio:wikitree-auth:v1';
-export const WIKITREE_STUDIO_APP_ID = 'topola-studio';
+const WIKITREE_APP_ID = 'topola-studio';
+const USER_STORAGE_KEY = 'topola-studio:wikitree-user:v1';
 
-export interface WikiTreeAuthUser {
-  userId: string;
+/** Error thrown when a WikiTree API request returns a non-OK HTTP status. */
+export class WikiTreeApiError extends Error {
+  readonly status: number;
+  readonly statusText: string;
+
+  constructor(status: number, statusText: string) {
+    super(`WikiTree API HTTP ${status} ${statusText}`);
+    this.name = 'WikiTreeApiError';
+    this.status = status;
+    this.statusText = statusText;
+  }
+}
+
+/** Authenticated WikiTree member session metadata cached in localStorage. */
+export interface WikiTreeUser {
+  userId: number;
   userName: string;
+  displayName?: string;
 }
 
-export type WikiTreeCheckLoginStatus = 'ok' | 'logged_out' | 'error';
-
-export interface WikiTreeBootAuthResult {
-  user: WikiTreeAuthUser | null;
-  loginError: boolean;
+/** Person profile entry returned by WikiTree `action=getWatchlist`. */
+export interface WikiTreeWatchlistItem {
+  id: number;
+  name: string;
+  displayName: string;
+  birthYear?: string;
+  deathYear?: string;
+  isLiving?: boolean;
+  touched?: string;
 }
 
-interface RawClientLoginResponse {
-  clientLogin?: {
-    result?: string;
-    userid?: number | string;
-    username?: string;
-    checkLogin?: number | string;
-  };
+export interface WikiTreeWatchlistResult {
+  items: WikiTreeWatchlistItem[];
+  totalCount: number;
 }
 
-/** Reads the locally cached WikiTree user info from `localStorage`. */
-export function loadStoredWikiTreeAuth(): WikiTreeAuthUser | null {
+export type WikiTreeWatchlistOrder =
+  'page_touched' | 'user_last_name_current' | 'user_name' | 'user_birth_date' | 'user_death_date';
+
+/**
+ * Returns `true` when WikiTree clientLogin authentication is available
+ * (i.e. running on `apps.wikitree.com` or another `*.wikitree.com` host).
+ */
+export function isWikiTreeAuthHost(): boolean {
+  if (
+    typeof window !== 'undefined' &&
+    (window as { __topolaForceWikiTreeHost?: boolean }).__topolaForceWikiTreeHost === true
+  ) {
+    return true;
+  }
+  return isOnWikiTreeHost();
+}
+
+/** Loads the cached WikiTree user from `localStorage`, if present and valid. */
+export function loadStoredWikiTreeUser(): WikiTreeUser | null {
   try {
-    const raw = window.localStorage.getItem(WIKITREE_AUTH_STORAGE_KEY);
+    const raw = window.localStorage.getItem(USER_STORAGE_KEY);
     if (!raw) return null;
-    const parsed = JSON.parse(raw) as Partial<WikiTreeAuthUser>;
+    const parsed = JSON.parse(raw) as Partial<WikiTreeUser> | null;
     if (
       parsed &&
-      typeof parsed.userId === 'string' &&
-      parsed.userId.trim() !== '' &&
+      typeof parsed.userId === 'number' &&
+      Number.isFinite(parsed.userId) &&
+      parsed.userId > 0 &&
       typeof parsed.userName === 'string' &&
-      parsed.userName.trim() !== ''
+      parsed.userName.trim().length > 0
     ) {
-      return { userId: parsed.userId.trim(), userName: parsed.userName.trim() };
+      return {
+        userId: parsed.userId,
+        userName: parsed.userName.trim(),
+        ...(typeof parsed.displayName === 'string' && parsed.displayName.trim()
+          ? { displayName: parsed.displayName.trim() }
+          : {}),
+      };
     }
   } catch {
-    // ignore storage errors
+    // ignore storage / parse errors
   }
   return null;
 }
 
-/** Persists the authenticated WikiTree user info to `localStorage`. */
-export function saveStoredWikiTreeAuth(user: WikiTreeAuthUser): void {
+/** Persists the authenticated WikiTree user in `localStorage`. */
+export function saveStoredWikiTreeUser(user: WikiTreeUser): void {
   try {
-    window.localStorage.setItem(WIKITREE_AUTH_STORAGE_KEY, JSON.stringify(user));
+    window.localStorage.setItem(USER_STORAGE_KEY, JSON.stringify(user));
   } catch {
     // ignore storage errors
   }
 }
 
-/** Clears any locally cached WikiTree user info from `localStorage`. */
-export function clearStoredWikiTreeAuth(): void {
+/** Removes the cached WikiTree user from `localStorage`. */
+export function clearStoredWikiTreeUser(): void {
   try {
-    window.localStorage.removeItem(WIKITREE_AUTH_STORAGE_KEY);
+    window.localStorage.removeItem(USER_STORAGE_KEY);
   } catch {
     // ignore storage errors
   }
 }
 
-/**
- * Builds a clean `returnURL` from `currentHref`, stripping any stale `authcode`
- * query parameter and optionally applying query parameter overrides (e.g. `source`).
- */
-export function buildWikiTreeReturnUrl(
-  currentHref: string = typeof window !== 'undefined' ? window.location.href : '',
-  extraParams?: Record<string, string | null>,
-): string {
-  const url = new URL(currentHref);
-  url.searchParams.delete('authcode');
-  if (extraParams) {
-    for (const [k, v] of Object.entries(extraParams)) {
-      if (v === null) {
-        url.searchParams.delete(k);
-      } else {
-        url.searchParams.set(k, v);
-      }
-    }
-  }
-  return url.toString();
-}
-
-/** Builds the WikiTree `action=clientLogin` redirect URL to initiate sign-in. */
-export function buildWikiTreeLoginUrl(returnUrl: string = buildWikiTreeReturnUrl()): string {
-  const url = new URL(WIKITREE_API_URL);
-  url.searchParams.set('action', 'clientLogin');
-  url.searchParams.set('returnURL', returnUrl);
-  return url.toString();
-}
-
-/** Builds the WikiTree `action=clientLogin&doLogout=1` redirect URL to terminate the API session. */
-export function buildWikiTreeLogoutUrl(returnUrl: string = buildWikiTreeReturnUrl()): string {
-  const url = new URL(WIKITREE_API_URL);
-  url.searchParams.set('action', 'clientLogin');
-  url.searchParams.set('doLogout', '1');
-  url.searchParams.set('returnURL', returnUrl);
-  return url.toString();
-}
-
-/**
- * Extracts `authcode` from `window.location.search` and removes it from the address bar
- * via `history.replaceState` so it isn't leaked or re-processed on reload.
- */
-export function extractAndStripAuthCode(): string | null {
-  if (typeof window === 'undefined') return null;
-  const url = new URL(window.location.href);
-  const authcode = url.searchParams.get('authcode')?.trim() || null;
-  if (!authcode) return null;
-  url.searchParams.delete('authcode');
+function stripAuthCodeFromUrl(href: string): string {
   try {
-    window.history.replaceState(window.history.state, '', url.toString());
+    const url = new URL(href);
+    url.searchParams.delete('authcode');
+    return url.toString();
   } catch {
-    // ignore history errors
+    return href;
   }
-  return authcode;
+}
+
+/** Builds the WikiTree `clientLogin` URL that redirects back to `returnUrl` with an `authcode`. */
+export function buildWikiTreeLoginUrl(returnUrl?: string): string {
+  const target = stripAuthCodeFromUrl(
+    returnUrl ?? (typeof window !== 'undefined' ? window.location.href : ''),
+  );
+  const params = new URLSearchParams({
+    action: 'clientLogin',
+    returnURL: target,
+  });
+  return `${WIKITREE_API_URL}?${params.toString()}`;
+}
+
+/** Builds the WikiTree `clientLogin` logout URL that clears the `api.wikitree.com` session cookie. */
+export function buildWikiTreeLogoutUrl(returnUrl?: string): string {
+  const target = stripAuthCodeFromUrl(
+    returnUrl ?? (typeof window !== 'undefined' ? window.location.href : ''),
+  );
+  const params = new URLSearchParams({
+    action: 'clientLogin',
+    doLogout: '1',
+    returnURL: target,
+  });
+  return `${WIKITREE_API_URL}?${params.toString()}`;
 }
 
 /**
- * Exchanges a returned `authcode` via `POST action=clientLogin` with `credentials: 'include'`
- * to confirm the authenticated WikiTree session and retrieve `{ userId, userName }`.
+ * Extracts a 4-digit year from a WikiTree date string (e.g. `"1926-04-21"` -> `"1926"`).
+ * Returns `undefined` for empty or placeholder `"0000-00-00"` dates.
+ */
+function extractYear(raw: unknown): string | undefined {
+  if (typeof raw !== 'string') return undefined;
+  const match = raw.match(/\b([1-9]\d{3})\b/);
+  return match?.[1];
+}
+
+function formatWatchlistDisplayName(raw: Record<string, unknown>, fallbackId: string): string {
+  const candidates = [raw.LongNamePrivate, raw.LongName, raw.RealName];
+  for (const c of candidates) {
+    if (typeof c === 'string' && c.trim()) return c.trim();
+  }
+  const first = typeof raw.FirstName === 'string' ? raw.FirstName.trim() : '';
+  const last =
+    typeof raw.LastNameCurrent === 'string' && raw.LastNameCurrent.trim()
+      ? raw.LastNameCurrent.trim()
+      : typeof raw.LastNameAtBirth === 'string'
+        ? raw.LastNameAtBirth.trim()
+        : '';
+  const combined = [first, last].filter(Boolean).join(' ');
+  return combined || fallbackId;
+}
+
+async function postWikiTreeApi(
+  params: Record<string, string>,
+  signal?: AbortSignal,
+): Promise<unknown> {
+  const body = new URLSearchParams({
+    ...params,
+    appId: WIKITREE_APP_ID,
+    format: 'json',
+  });
+  const resp = await fetch(WIKITREE_API_URL, {
+    method: 'POST',
+    credentials: 'include',
+    headers: {
+      'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8',
+    },
+    body: body.toString(),
+    signal,
+  });
+  if (!resp.ok) {
+    throw new WikiTreeApiError(resp.status, resp.statusText);
+  }
+  return resp.json();
+}
+
+function unwrapClientLoginPayload(json: unknown): Record<string, unknown> | null {
+  const root = Array.isArray(json) ? json[0] : json;
+  if (!root || typeof root !== 'object') return null;
+  const rec = root as Record<string, unknown>;
+  if (rec.clientLogin && typeof rec.clientLogin === 'object') {
+    return rec.clientLogin as Record<string, unknown>;
+  }
+  return rec;
+}
+
+/**
+ * Confirms a `clientLogin` redirect `authcode` with `api.wikitree.com`, establishing the
+ * authenticated session cookie and returning the signed-in user's ID and WikiTree ID.
  */
 export async function confirmWikiTreeAuthCode(
   authcode: string,
-  appId: string = WIKITREE_STUDIO_APP_ID,
-  fetchImpl: typeof fetch = fetch,
-): Promise<WikiTreeAuthUser | null> {
-  const body = new URLSearchParams({
-    action: 'clientLogin',
-    authcode,
-    appId,
-    format: 'json',
-  });
-  const resp = await fetchImpl(WIKITREE_API_URL, {
-    method: 'POST',
-    credentials: 'include',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body,
-  });
-  if (!resp.ok) return null;
-  const json = (await resp.json()) as RawClientLoginResponse | RawClientLoginResponse[];
-  const payload = Array.isArray(json) ? json[0] : json;
-  const cl = payload?.clientLogin;
-  if (!cl || typeof cl.result !== 'string' || cl.result.toLowerCase() !== 'success') {
+  signal?: AbortSignal,
+): Promise<WikiTreeUser | null> {
+  const json = await postWikiTreeApi(
+    {
+      action: 'clientLogin',
+      authcode,
+    },
+    signal,
+  );
+  const payload = unwrapClientLoginPayload(json);
+  if (!payload) return null;
+
+  const result = String(payload.result ?? '').toLowerCase();
+  if (result !== 'success' && result !== 'ok') {
     return null;
   }
-  const userId = cl.userid !== undefined && cl.userid !== null ? String(cl.userid).trim() : '';
-  const userName = typeof cl.username === 'string' ? cl.username.trim() : '';
-  if (!userId || !userName) return null;
+
+  const rawUserName = payload.username ?? payload.user_name ?? payload.userName;
+  const rawUserId = payload.userid ?? payload.user_id ?? payload.userId;
+  const userName = typeof rawUserName === 'string' ? rawUserName.trim() : '';
+  const userId = Number(rawUserId);
+  if (!userName || !Number.isFinite(userId) || userId <= 0) {
+    return null;
+  }
   return { userId, userName };
 }
 
 /**
- * Verifies whether `userId` still has an active session cookie on `api.wikitree.com`
- * via `POST action=clientLogin&checkLogin=<userId>` with `credentials: 'include'`.
+ * Verifies whether the cached `userId` still has an active session on `api.wikitree.com`.
+ * Returns `true` if valid, `false` if the API reports the session is no longer logged in.
  */
-export async function checkWikiTreeLogin(
-  userId: string,
-  appId: string = WIKITREE_STUDIO_APP_ID,
-  fetchImpl: typeof fetch = fetch,
-): Promise<WikiTreeCheckLoginStatus> {
-  try {
-    const body = new URLSearchParams({
+export async function checkWikiTreeLogin(userId: number, signal?: AbortSignal): Promise<boolean> {
+  const json = await postWikiTreeApi(
+    {
       action: 'clientLogin',
-      checkLogin: userId,
-      appId,
-      format: 'json',
-    });
-    const resp = await fetchImpl(WIKITREE_API_URL, {
-      method: 'POST',
-      credentials: 'include',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body,
-    });
-    if (!resp.ok) return 'error';
-    const json = (await resp.json()) as RawClientLoginResponse | RawClientLoginResponse[];
-    const payload = Array.isArray(json) ? json[0] : json;
-    const result = payload?.clientLogin?.result;
-    if (typeof result === 'string' && result.toLowerCase() === 'ok') {
-      return 'ok';
-    }
-    return 'logged_out';
-  } catch {
-    return 'error';
-  }
+      checkLogin: String(userId),
+    },
+    signal,
+  );
+  const payload = unwrapClientLoginPayload(json);
+  if (!payload) return false;
+  const result = String(payload.result ?? '').toLowerCase();
+  return result === 'ok' || result === 'success';
 }
 
 /**
- * Wraps `fetch` to attach `credentials: 'include'` exclusively for direct requests
- * to `api.wikitree.com` (leaving photo/other-origin requests untouched).
+ * Fetches person profiles from the signed-in user's WikiTree Watchlist.
+ * Defaults to sorting by `page_touched` so recently edited profiles appear first.
  */
-export function createWikiTreeCredentialedFetch(baseFetch: typeof fetch = fetch): typeof fetch {
+export async function fetchWikiTreeWatchlist(options?: {
+  limit?: number;
+  offset?: number;
+  order?: WikiTreeWatchlistOrder;
+  signal?: AbortSignal;
+}): Promise<WikiTreeWatchlistResult> {
+  const json = await postWikiTreeApi(
+    {
+      action: 'getWatchlist',
+      getPerson: '1',
+      getSpace: '0',
+      limit: String(options?.limit ?? 25),
+      offset: String(options?.offset ?? 0),
+      order: options?.order ?? 'page_touched',
+      fields:
+        'Id,Name,FirstName,MiddleName,LastNameAtBirth,LastNameCurrent,RealName,LongName,LongNamePrivate,BirthDate,DeathDate,IsLiving,Touched',
+    },
+    options?.signal,
+  );
+
+  const container = (Array.isArray(json) ? json[0] : json) as Record<string, unknown> | null;
+  if (!container || typeof container !== 'object') {
+    return { items: [], totalCount: 0 };
+  }
+
+  const rawList = Array.isArray(container.watchlist)
+    ? container.watchlist
+    : container.watchlist && typeof container.watchlist === 'object'
+      ? Object.values(container.watchlist as Record<string, unknown>)
+      : [];
+
+  const items: WikiTreeWatchlistItem[] = [];
+  const seen = new Set<string>();
+  for (const entry of rawList) {
+    if (!entry || typeof entry !== 'object') continue;
+    const rec = entry as Record<string, unknown>;
+    const rawName = rec.Name ?? rec.name;
+    const name = typeof rawName === 'string' ? rawName.trim() : '';
+    if (!name || seen.has(name.toLowerCase())) continue;
+    seen.add(name.toLowerCase());
+
+    const rawId = rec.Id ?? rec.id;
+    const id = Number(rawId);
+    const birthYear = extractYear(rec.BirthDate ?? rec.birth_date);
+    const deathYear = extractYear(rec.DeathDate ?? rec.death_date);
+    const isLiving =
+      rec.IsLiving === 1 || rec.IsLiving === true || rec.IsLiving === '1' ? true : undefined;
+    const touched =
+      typeof rec.Touched === 'string'
+        ? rec.Touched
+        : typeof rec.page_touched === 'string'
+          ? rec.page_touched
+          : undefined;
+
+    items.push({
+      id: Number.isFinite(id) ? id : 0,
+      name,
+      displayName: formatWatchlistDisplayName(rec, name),
+      ...(birthYear ? { birthYear } : {}),
+      ...(deathYear ? { deathYear } : {}),
+      ...(isLiving !== undefined ? { isLiving } : {}),
+      ...(touched ? { touched } : {}),
+    });
+  }
+
+  const totalCountRaw = Number(container.watchlistCount);
+  const totalCount =
+    Number.isFinite(totalCountRaw) && totalCountRaw >= items.length ? totalCountRaw : items.length;
+
+  return { items, totalCount };
+}
+
+/** Converts Watchlist items into `SearchCandidate` entries for local `PersonSearch` indexing. */
+export function watchlistToSearchCandidates(
+  items: readonly WikiTreeWatchlistItem[],
+): SearchCandidate[] {
+  return items.map((item) => {
+    const birthYearNum = item.birthYear ? Number(item.birthYear) : undefined;
+    const deathYearNum = item.deathYear ? Number(item.deathYear) : undefined;
+    return {
+      id: item.name,
+      name: item.displayName,
+      source: 'local',
+      ...(birthYearNum && Number.isFinite(birthYearNum) ? { birthYear: birthYearNum } : {}),
+      ...(deathYearNum && Number.isFinite(deathYearNum) ? { deathYear: deathYearNum } : {}),
+    };
+  });
+}
+
+/**
+ * Wraps `fetch` so direct requests to `api.wikitree.com` include session cookies
+ * (`credentials: 'include'`), unlocking private/Trusted List profiles on `apps.wikitree.com`.
+ */
+export function createCredentialedWikiTreeFetch(): typeof fetch {
   return (input: RequestInfo | URL, init?: RequestInit) => {
-    const urlStr =
-      typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
-    let isWikiTreeApi = false;
-    try {
-      const parsed = new URL(
-        urlStr,
-        typeof window !== 'undefined' ? window.location.href : undefined,
-      );
-      isWikiTreeApi = parsed.hostname === 'api.wikitree.com';
-    } catch {
-      isWikiTreeApi = false;
+    const url =
+      typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+    if (url.startsWith(WIKITREE_API_URL)) {
+      return fetch(input, { ...init, credentials: 'include' });
     }
-    if (!isWikiTreeApi) {
-      return baseFetch(input, init);
-    }
-    return baseFetch(input, { ...init, credentials: 'include' });
+    return fetch(input, init);
   };
-}
-
-/**
- * Runs on app startup when hosted on `apps.wikitree.com` (`isOnWikiTreeHost()`):
- * 1. If `?authcode=...` is present in the URL, strips it and confirms the login with WikiTree.
- * 2. Otherwise, if a stored user exists in `localStorage`, verifies it with `checkLogin`.
- */
-export async function initWikiTreeAuthOnBoot(
-  fetchImpl: typeof fetch = fetch,
-): Promise<WikiTreeBootAuthResult> {
-  if (!isOnWikiTreeHost()) {
-    return { user: null, loginError: false };
-  }
-
-  const authcode = extractAndStripAuthCode();
-  if (authcode) {
-    try {
-      const user = await confirmWikiTreeAuthCode(authcode, WIKITREE_STUDIO_APP_ID, fetchImpl);
-      if (user) {
-        saveStoredWikiTreeAuth(user);
-        return { user, loginError: false };
-      }
-    } catch {
-      // fall through to loginError
-    }
-    clearStoredWikiTreeAuth();
-    return { user: null, loginError: true };
-  }
-
-  const stored = loadStoredWikiTreeAuth();
-  if (!stored) {
-    return { user: null, loginError: false };
-  }
-
-  const status = await checkWikiTreeLogin(stored.userId, WIKITREE_STUDIO_APP_ID, fetchImpl);
-  if (status === 'ok') {
-    return { user: stored, loginError: false };
-  }
-  if (status === 'logged_out') {
-    clearStoredWikiTreeAuth();
-    return { user: null, loginError: false };
-  }
-  // Transient network error: preserve cached state without clearing it
-  return { user: stored, loginError: false };
 }

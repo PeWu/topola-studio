@@ -1,6 +1,5 @@
 import {
   GedcomDataSource,
-  isOnWikiTreeHost,
   loadGedcomFromUrl,
   LocalTreeStore,
   WikiTreeDataSource,
@@ -35,12 +34,9 @@ import {
   ExternalLink,
   Loader2,
   Lock,
-  LogIn,
-  LogOut,
   Printer,
   Share2,
   Upload,
-  User,
   X,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -60,6 +56,7 @@ import { StudioSettingsMenu } from './components/StudioSettingsMenu.js';
 import { VisualizationInfoModal } from './components/VisualizationInfoModal.js';
 import { VisualizationPane } from './components/VisualizationPane.js';
 import { MobileVisualizationBar, VisualizationRail } from './components/VisualizationRail.js';
+import { WikiTreeAccountMenu } from './components/WikiTreeAccountMenu.js';
 import { createDemoDataSource } from './demo-tree.js';
 import { i18n, type StudioLocale } from './i18n.js';
 import {
@@ -90,6 +87,22 @@ import {
 import { buildWikiTreeStudioHref } from './lib/links.js';
 import { PersonSearchEngine } from './lib/person-search.js';
 import {
+  buildWikiTreeLoginUrl,
+  buildWikiTreeLogoutUrl,
+  checkWikiTreeLogin,
+  clearStoredWikiTreeUser,
+  confirmWikiTreeAuthCode,
+  createCredentialedWikiTreeFetch,
+  fetchWikiTreeWatchlist,
+  isWikiTreeAuthHost,
+  loadStoredWikiTreeUser,
+  saveStoredWikiTreeUser,
+  watchlistToSearchCandidates,
+  WikiTreeApiError,
+  type WikiTreeUser,
+  type WikiTreeWatchlistItem,
+} from './lib/wikitree-auth.js';
+import {
   loadRecentDatasets,
   recordRecentDataset,
   removeRecentDatasetByKey,
@@ -114,16 +127,6 @@ import {
   type SourceSpec,
   type StudioUrlState,
 } from './lib/url-state.js';
-import {
-  buildWikiTreeLoginUrl,
-  buildWikiTreeLogoutUrl,
-  buildWikiTreeReturnUrl,
-  clearStoredWikiTreeAuth,
-  createWikiTreeCredentialedFetch,
-  initWikiTreeAuthOnBoot,
-  loadStoredWikiTreeAuth,
-  type WikiTreeAuthUser,
-} from './lib/wikitree-auth.js';
 import { getPredefinedDataset } from './predefined-datasets.js';
 
 const DEFAULT_STUDIO_CORS_PROXY_URL = 'https://topolaproxy.bieda.it/';
@@ -166,19 +169,16 @@ function formatSourceError(
   spec: SourceSpec,
   err: unknown,
   lng: StudioLocale,
-  opts?: { onWikiTreeHost?: boolean; isSignedIn?: boolean },
+  wtSignedIn = false,
 ): string {
   const code = (err as { code?: string })?.code;
   const msg = err instanceof Error ? err.message : String(err);
   if (spec.kind === 'wikitree') {
     if (code === 'PRIVATE_PROFILE') {
-      if (opts?.onWikiTreeHost) {
-        return i18n.t(
-          opts.isSignedIn ? 'errWikiTreePrivateProfileSignedIn' : 'errWikiTreePrivateProfileSignIn',
-          { lng, id: spec.wikitreeId },
-        );
-      }
-      return i18n.t('errWikiTreePrivateProfile', { lng, id: spec.wikitreeId });
+      return i18n.t(
+        wtSignedIn ? 'errWikiTreePrivateProfileSignedIn' : 'errWikiTreePrivateProfile',
+        { lng, id: spec.wikitreeId },
+      );
     }
     if (code === 'NOT_FOUND') {
       return i18n.t('errWikiTreeNotFound', { lng, id: spec.wikitreeId });
@@ -363,16 +363,27 @@ export function App() {
   const [sourceLoading, setSourceLoading] = useState(false);
   const [sourceError, setSourceError] = useState<string | null>(null);
   const [corsRetrySpec, setCorsRetrySpec] = useState<SourceSpec | null>(null);
+  const [wtAuthPromptForError, setWtAuthPromptForError] = useState(false);
   const [dismissedWikiTreeProxyBanner, setDismissedWikiTreeProxyBanner] = useState(false);
-  const onWikiTreeHost = useMemo(() => isOnWikiTreeHost(), []);
-  const [wikiTreeUser, setWikiTreeUser] = useState<WikiTreeAuthUser | null>(() =>
-    onWikiTreeHost ? loadStoredWikiTreeAuth() : null,
-  );
-  const wikiTreeUserRef = useRef<WikiTreeAuthUser | null>(wikiTreeUser);
-  const [wikiTreeAuthChecking, setWikiTreeAuthChecking] = useState<boolean>(onWikiTreeHost);
-  const [privateProfileAuthId, setPrivateProfileAuthId] = useState<string | null>(null);
   const [workspaceToastError, setWorkspaceToastError] = useState<string | null>(null);
   const [workspaceToastInfo, setWorkspaceToastInfo] = useState<string | null>(null);
+
+  const onWikiTreeAuthHost = isWikiTreeAuthHost();
+  const initialWikiTreeAuthCodeRef = useRef<string | null>(
+    typeof window !== 'undefined'
+      ? new URLSearchParams(window.location.search).get('authcode')
+      : null,
+  );
+  const [wtUser, setWtUser] = useState<WikiTreeUser | null>(() =>
+    onWikiTreeAuthHost ? loadStoredWikiTreeUser() : null,
+  );
+  const [wtAuthChecking, setWtAuthChecking] = useState(false);
+  const [wtWatchlist, setWtWatchlist] = useState<WikiTreeWatchlistItem[]>([]);
+  const [wtWatchlistTotal, setWtWatchlistTotal] = useState(0);
+  const [wtWatchlistLoading, setWtWatchlistLoading] = useState(false);
+  const [wtWatchlistError, setWtWatchlistError] = useState<string | null>(null);
+  const wtUserRef = useRef<WikiTreeUser | null>(wtUser);
+  const wtWatchlistRef = useRef<WikiTreeWatchlistItem[]>(wtWatchlist);
 
   const [exportingByPane, setExportingByPane] = useState<Record<PaneId, ExportFormat | null>>({});
   const [shareCopied, setShareCopied] = useState(false);
@@ -651,22 +662,6 @@ export function App() {
     }
   }, []);
 
-  const handleWikiTreeSignIn = useCallback((pendingWikiTreeId?: string) => {
-    const returnUrl = buildWikiTreeReturnUrl(
-      window.location.href,
-      pendingWikiTreeId ? { source: `wikitree:${pendingWikiTreeId}` } : undefined,
-    );
-    window.location.assign(buildWikiTreeLoginUrl(returnUrl));
-  }, []);
-
-  const handleWikiTreeSignOut = useCallback(() => {
-    clearStoredWikiTreeAuth();
-    setWikiTreeUser(null);
-    wikiTreeUserRef.current = null;
-    const returnUrl = buildWikiTreeReturnUrl(window.location.href);
-    window.location.assign(buildWikiTreeLogoutUrl(returnUrl));
-  }, []);
-
   // Load a DataSource from SourceSpec with monotonic sequence guard
   const activateSourceSpec = useCallback(
     async (
@@ -679,7 +674,7 @@ export function App() {
       setSourceLoading(true);
       setSourceError(null);
       setCorsRetrySpec(null);
-      setPrivateProfileAuthId(null);
+      setWtAuthPromptForError(false);
       setWorkspaceToastError(null);
       try {
         let ds: DataSource;
@@ -711,18 +706,15 @@ export function App() {
           });
           ds = loaded.dataSource;
         } else {
+          const onWt = isWikiTreeAuthHost();
           const wt = new WikiTreeDataSource({
             rootWikiTreeId: spec.wikitreeId,
             appId: 'topola-studio',
-            useCorsProxy: !onWikiTreeHost,
+            useCorsProxy: !onWt,
+            onWikiTreeDomain: onWt,
             allowCorsProxyFallback: false,
             corsProxyUrl: CORS_PROXY_URL,
-            ...(onWikiTreeHost
-              ? {
-                  onWikiTreeDomain: true,
-                  fetchImpl: createWikiTreeCredentialedFetch(),
-                }
-              : {}),
+            ...(onWt ? { fetchImpl: createCredentialedWikiTreeFetch() } : {}),
           });
           wtRootProfile = await wt.validateRoot();
           ds = wt;
@@ -776,6 +768,9 @@ export function App() {
         if (wtRootProfile) {
           searchEngineRef.current.indexWikiTreePeople([wtRootProfile]);
         }
+        if (spec.kind === 'wikitree' && wtWatchlistRef.current.length > 0) {
+          searchEngineRef.current.upsert(watchlistToSearchCandidates(wtWatchlistRef.current));
+        }
         ds = searchEngineRef.current.observeDataSource(ds);
 
         if (!isStaticMode) {
@@ -813,18 +808,15 @@ export function App() {
         return { ds, nextRoot, nextSelected };
       } catch (err) {
         if (seq !== sourceSeqRef.current) return null;
-        const msg = formatSourceError(spec, err, localeRef.current, {
-          onWikiTreeHost,
-          isSignedIn: Boolean(wikiTreeUserRef.current),
-        });
+        const msg = formatSourceError(spec, err, localeRef.current, Boolean(wtUserRef.current));
         setSourceError(msg);
         if (
           spec.kind === 'wikitree' &&
           (err as { code?: string })?.code === 'PRIVATE_PROFILE' &&
-          onWikiTreeHost &&
-          !wikiTreeUserRef.current
+          onWikiTreeAuthHost &&
+          !wtUserRef.current
         ) {
-          setPrivateProfileAuthId(spec.wikitreeId);
+          setWtAuthPromptForError(true);
         }
         if (shouldOfferCorsProxy(spec, err) && spec.kind === 'url') {
           setCorsRetrySpec({ ...spec, useCorsProxy: true });
@@ -844,8 +836,125 @@ export function App() {
         }
       }
     },
-    [isStaticMode, onWikiTreeHost],
+    [isStaticMode, onWikiTreeAuthHost],
   );
+
+  // WikiTree clientLogin authentication & Watchlist (active only on apps.wikitree.com)
+  const loadWikiTreeWatchlist = useCallback(async (signal?: AbortSignal) => {
+    setWtWatchlistLoading(true);
+    setWtWatchlistError(null);
+    try {
+      const { items, totalCount } = await fetchWikiTreeWatchlist({
+        limit: 25,
+        order: 'page_touched',
+        signal,
+      });
+      if (signal?.aborted) return;
+      setWtWatchlist(items);
+      setWtWatchlistTotal(totalCount);
+      wtWatchlistRef.current = items;
+      if (sourceSpecRef.current.kind === 'wikitree' && items.length > 0) {
+        searchEngineRef.current.upsert(watchlistToSearchCandidates(items));
+      }
+    } catch (err) {
+      if (signal?.aborted) return;
+      const msg =
+        err instanceof WikiTreeApiError
+          ? i18n.t('errWikiTreeApiError', { lng: localeRef.current, status: err.status })
+          : err instanceof Error
+            ? err.message
+            : String(err);
+      setWtWatchlistError(msg);
+    } finally {
+      if (!signal?.aborted) {
+        setWtWatchlistLoading(false);
+      }
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!onWikiTreeAuthHost || isStaticMode) return;
+    const ac = new AbortController();
+    const authcode = initialWikiTreeAuthCodeRef.current;
+
+    if (authcode) {
+      initialWikiTreeAuthCodeRef.current = null;
+      try {
+        const cleanUrl = new URL(window.location.href);
+        if (cleanUrl.searchParams.has('authcode')) {
+          cleanUrl.searchParams.delete('authcode');
+          window.history.replaceState(null, '', cleanUrl.toString());
+        }
+      } catch {
+        // ignore URL cleanup errors
+      }
+      setWtAuthChecking(true);
+      void confirmWikiTreeAuthCode(authcode, ac.signal)
+        .then((user) => {
+          if (ac.signal.aborted) return;
+          if (user) {
+            saveStoredWikiTreeUser(user);
+            setWtUser(user);
+            wtUserRef.current = user;
+            setWtAuthPromptForError(false);
+          }
+        })
+        .catch(() => {
+          // ignore authcode confirmation errors
+        })
+        .finally(() => {
+          if (!ac.signal.aborted) {
+            setWtAuthChecking(false);
+          }
+        });
+    } else if (wtUserRef.current) {
+      const cachedUserId = wtUserRef.current.userId;
+      void checkWikiTreeLogin(cachedUserId, ac.signal)
+        .then((valid) => {
+          if (ac.signal.aborted) return;
+          if (!valid) {
+            clearStoredWikiTreeUser();
+            setWtUser(null);
+            wtUserRef.current = null;
+            setWtWatchlist([]);
+            setWtWatchlistTotal(0);
+            wtWatchlistRef.current = [];
+          }
+        })
+        .catch(() => {
+          // keep cached user on transient network failure
+        });
+    }
+
+    return () => ac.abort();
+  }, [onWikiTreeAuthHost, isStaticMode]);
+
+  useEffect(() => {
+    if (!onWikiTreeAuthHost || isStaticMode || !wtUser) {
+      setWtWatchlist([]);
+      setWtWatchlistTotal(0);
+      setWtWatchlistError(null);
+      wtWatchlistRef.current = [];
+      return;
+    }
+    const ac = new AbortController();
+    void loadWikiTreeWatchlist(ac.signal);
+    return () => ac.abort();
+  }, [onWikiTreeAuthHost, isStaticMode, wtUser?.userId, loadWikiTreeWatchlist]);
+
+  const handleWikiTreeLogin = useCallback(() => {
+    window.location.assign(buildWikiTreeLoginUrl());
+  }, []);
+
+  const handleWikiTreeLogout = useCallback(() => {
+    clearStoredWikiTreeUser();
+    setWtUser(null);
+    wtUserRef.current = null;
+    setWtWatchlist([]);
+    setWtWatchlistTotal(0);
+    wtWatchlistRef.current = [];
+    window.location.assign(buildWikiTreeLogoutUrl());
+  }, []);
 
   // Pool management helpers (multi-pane aware)
   const destroyDevPane = useCallback((paneId?: PaneId) => {
@@ -1611,10 +1720,6 @@ export function App() {
 
   const bootstrapApp = useCallback(async () => {
     try {
-      const wtAuthPromise = onWikiTreeHost
-        ? initWikiTreeAuthOnBoot()
-        : Promise.resolve({ user: null, loginError: false });
-
       await refreshStoredTrees();
       let loadedPlugins: RegistryPluginEntry[] = [];
       try {
@@ -1642,15 +1747,6 @@ export function App() {
           paneError: msg,
         }));
         return;
-      }
-
-      // Complete WikiTree authcode exchange / checkLogin before any initial WikiTree source load
-      const wtAuth = await wtAuthPromise;
-      setWikiTreeUser(wtAuth.user);
-      wikiTreeUserRef.current = wtAuth.user;
-      setWikiTreeAuthChecking(false);
-      if (wtAuth.loginError) {
-        setWorkspaceToastError(i18n.t('errWikiTreeLoginFailed', { lng: localeRef.current }));
       }
 
       // Normalize initial slot defaults if the registry doesn't include one of the default plugins
@@ -1717,7 +1813,6 @@ export function App() {
     autoLoadOnBoot,
     initialUrl,
     mountVisiblePanes,
-    onWikiTreeHost,
     refreshStoredTrees,
     registryUrlParam,
     updatePaneRecord,
@@ -2983,74 +3078,23 @@ export function App() {
               </DropdownMenu.Root>
             )}
 
-            {onWikiTreeHost &&
-              (wikiTreeUser ? (
-                <DropdownMenu.Root>
-                  <DropdownMenu.Trigger asChild>
-                    <button
-                      type="button"
-                      data-testid="topbar-wikitree-user-menu"
-                      title={t('wikitreeSignedInAs', { user: wikiTreeUser.userName })}
-                      aria-label={t('wikitreeSignedInAs', { user: wikiTreeUser.userName })}
-                      className="flex max-w-[160px] items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50/70 px-2.5 py-1.5 text-xs font-semibold text-emerald-900 transition hover:bg-emerald-100/70 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none"
-                    >
-                      <User className="h-3.5 w-3.5 shrink-0 text-emerald-700" />
-                      <span className="hidden truncate font-mono sm:inline">
-                        {wikiTreeUser.userName}
-                      </span>
-                    </button>
-                  </DropdownMenu.Trigger>
-                  <DropdownMenu.Portal>
-                    <DropdownMenu.Content
-                      align="end"
-                      sideOffset={6}
-                      className="z-50 min-w-[200px] rounded-xl border border-slate-200 bg-white p-1.5 shadow-xl"
-                    >
-                      <div className="mb-1 border-b border-slate-100 px-2.5 py-1.5">
-                        <div className="text-[10.5px] font-medium text-slate-500">
-                          {t('wikitreeSignedInLabel')}
-                        </div>
-                        <div className="truncate font-mono text-xs font-bold text-slate-900">
-                          {wikiTreeUser.userName}
-                        </div>
-                      </div>
-                      <DropdownMenu.Item
-                        data-testid="topbar-wikitree-open-own"
-                        onSelect={() =>
-                          void handleSwitchSource({
-                            kind: 'wikitree',
-                            wikitreeId: wikiTreeUser.userName,
-                          })
-                        }
-                        className="flex cursor-pointer items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium text-slate-800 outline-none data-[highlighted]:bg-blue-50 data-[highlighted]:text-blue-700"
-                      >
-                        <User className="h-3.5 w-3.5" />
-                        {t('wikitreeOpenOwnProfile')}
-                      </DropdownMenu.Item>
-                      <DropdownMenu.Item
-                        data-testid="topbar-wikitree-logout-btn"
-                        onSelect={handleWikiTreeSignOut}
-                        className="flex cursor-pointer items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium text-red-700 outline-none data-[highlighted]:bg-red-50 data-[highlighted]:text-red-800"
-                      >
-                        <LogOut className="h-3.5 w-3.5" />
-                        {t('wikitreeSignOutBtn')}
-                      </DropdownMenu.Item>
-                    </DropdownMenu.Content>
-                  </DropdownMenu.Portal>
-                </DropdownMenu.Root>
-              ) : !wikiTreeAuthChecking ? (
-                <button
-                  type="button"
-                  data-testid="topbar-wikitree-login-btn"
-                  onClick={() => handleWikiTreeSignIn()}
-                  title={t('wikitreeSignInTooltip')}
-                  aria-label={t('wikitreeSignInBtn')}
-                  className="flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 transition hover:bg-slate-50 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none"
-                >
-                  <LogIn className="h-3.5 w-3.5 text-emerald-700" />
-                  <span className="hidden md:inline">{t('wikitreeSignInBtn')}</span>
-                </button>
-              ) : null)}
+            {onWikiTreeAuthHost && !isStaticMode && (
+              <WikiTreeAccountMenu
+                user={wtUser}
+                authChecking={wtAuthChecking}
+                watchlist={wtWatchlist}
+                watchlistTotal={wtWatchlistTotal}
+                watchlistLoading={wtWatchlistLoading}
+                watchlistError={wtWatchlistError}
+                loadingSource={sourceLoading}
+                onLogin={handleWikiTreeLogin}
+                onLogout={handleWikiTreeLogout}
+                onOpenProfile={(wikitreeId) =>
+                  void handleSwitchSource({ kind: 'wikitree', wikitreeId })
+                }
+                onRefreshWatchlist={() => void loadWikiTreeWatchlist()}
+              />
+            )}
 
             <StudioSettingsMenu
               onLocaleChange={handleLocaleChange}
@@ -3271,18 +3315,20 @@ export function App() {
                     void handleSwitchSource(corsRetrySpec, { openModalOnError: false });
                   }
                 }}
+                canSignInWikiTree={wtAuthPromptForError}
+                wtUser={wtUser}
+                wtAuthChecking={wtAuthChecking}
+                wtWatchlist={wtWatchlist}
+                wtWatchlistTotal={wtWatchlistTotal}
+                wtWatchlistLoading={wtWatchlistLoading}
+                onWikiTreeLogin={handleWikiTreeLogin}
                 loading={sourceLoading}
                 error={sourceError}
                 onClearError={() => {
                   setSourceError(null);
                   setCorsRetrySpec(null);
-                  setPrivateProfileAuthId(null);
+                  setWtAuthPromptForError(false);
                 }}
-                wikiTreeUser={wikiTreeUser}
-                wikiTreeAuthChecking={wikiTreeAuthChecking}
-                privateProfileAuthId={privateProfileAuthId}
-                onWikiTreeSignIn={handleWikiTreeSignIn}
-                onWikiTreeSignOut={handleWikiTreeSignOut}
                 onUploadFile={(f) => handleUploadFile(f)}
                 onSelectSource={(spec) =>
                   void handleSwitchSource(spec, { openModalOnError: false })
@@ -3485,18 +3531,20 @@ export function App() {
               void handleSwitchSource(corsRetrySpec);
             }
           }}
+          canSignInWikiTree={wtAuthPromptForError}
+          wtUser={wtUser}
+          wtAuthChecking={wtAuthChecking}
+          wtWatchlist={wtWatchlist}
+          wtWatchlistTotal={wtWatchlistTotal}
+          wtWatchlistLoading={wtWatchlistLoading}
+          onWikiTreeLogin={handleWikiTreeLogin}
           loading={sourceLoading}
           error={sourceError}
           onClearError={() => {
             setSourceError(null);
             setCorsRetrySpec(null);
-            setPrivateProfileAuthId(null);
+            setWtAuthPromptForError(false);
           }}
-          wikiTreeUser={wikiTreeUser}
-          wikiTreeAuthChecking={wikiTreeAuthChecking}
-          privateProfileAuthId={privateProfileAuthId}
-          onWikiTreeSignIn={handleWikiTreeSignIn}
-          onWikiTreeSignOut={handleWikiTreeSignOut}
           onSwitchSample={(spec) => void handleSwitchSource(spec)}
           onUploadFile={(f) => void handleUploadFile(f)}
           onOpenStoredTree={(id) => void handleSwitchSource({ kind: 'local', treeId: id })}
