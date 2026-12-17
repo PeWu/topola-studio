@@ -151,6 +151,11 @@ export async function loadPluginRegistry(
         githubStars: typeof githubStars === 'number' ? githubStars : undefined,
         manifestBaseUrl: resolvedUrl,
       });
+    } else {
+      console.warn(
+        `Skipping invalid registry plugin "${String(item.id ?? 'unknown')}":`,
+        validation.errors,
+      );
     }
   }
 
