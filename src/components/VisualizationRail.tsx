@@ -1,3 +1,4 @@
+import { resolveLocalizedManifestMetadata } from '@oaksjs/plugin/manifest';
 import { ChevronLeft, ChevronRight, Globe, Info, Layers, Plus, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { getPaneBadgeStyle } from '../lib/layout.js';
@@ -39,10 +40,13 @@ export function MobileVisualizationBar({
   onSelectPlugin,
   onShowPluginInfo,
 }: Omit<Props, 'collapsed' | 'onToggleCollapse' | 'onOpenCatalog' | 'onRemoveCustomPlugin'>) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const activePlugin = !devModeActive
     ? (plugins.find((p) => pluginEntryKey(p) === activePluginKey) ?? plugins[0])
     : undefined;
+  const activePluginTitle = activePlugin
+    ? resolveLocalizedManifestMetadata(activePlugin, i18n.language).title
+    : '';
   const focusedStyle = getPaneBadgeStyle(focusedSlotNumber);
 
   return (
@@ -56,6 +60,7 @@ export function MobileVisualizationBar({
         const isActive = !devModeActive && key === activePluginKey;
         const slots = activePaneSlots?.[key] ?? [];
         const previewUrl = resolvePluginAssetUrl(plugin.previewImage, plugin.manifestBaseUrl);
+        const localized = resolveLocalizedManifestMetadata(plugin, i18n.language);
         return (
           <button
             key={key}
@@ -77,7 +82,7 @@ export function MobileVisualizationBar({
                 className="h-4 w-5 rounded border border-slate-200 object-cover"
               />
             )}
-            <span>{plugin.title}</span>
+            <span>{localized.title}</span>
             {slots.length > 0 && (
               <span className="inline-flex items-center gap-0.5">
                 {slots.map((slot) => {
@@ -105,8 +110,8 @@ export function MobileVisualizationBar({
         <button
           type="button"
           data-testid={`mobile-rail-info-${activePlugin.id}`}
-          title={`${t('railAboutBtn')}: ${activePlugin.title}`}
-          aria-label={`${t('railAboutBtn')}: ${activePlugin.title}`}
+          title={`${t('railAboutBtn')}: ${activePluginTitle}`}
+          aria-label={`${t('railAboutBtn')}: ${activePluginTitle}`}
           onClick={() => onShowPluginInfo(activePlugin)}
           className="ml-auto inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-500 transition hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none"
         >
@@ -132,16 +137,17 @@ export function VisualizationRail({
   onOpenCatalog,
   onRemoveCustomPlugin,
 }: Props) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const hasMultiPaneSlots = Boolean(activePaneSlots && Object.keys(activePaneSlots).length > 0);
   const focusedStyle = getPaneBadgeStyle(focusedSlotNumber);
 
   const getCardActionHint = (plugin: RegistryPluginEntry, slots: number[]): string => {
-    if (!hasMultiPaneSlots) return stripInlineMarkdown(plugin.description);
+    const localized = resolveLocalizedManifestMetadata(plugin, i18n.language);
+    if (!hasMultiPaneSlots) return stripInlineMarkdown(localized.description);
     if (hasData && slots.length > 0 && !slots.includes(focusedSlotNumber)) {
-      return t('railClickFocusHint', { number: slots[0]!, title: plugin.title });
+      return t('railClickFocusHint', { number: slots[0]!, title: localized.title });
     }
-    return t('railClickReplaceHint', { title: plugin.title, number: focusedSlotNumber });
+    return t('railClickReplaceHint', { title: localized.title, number: focusedSlotNumber });
   };
 
   if (collapsed) {
@@ -172,13 +178,14 @@ export function VisualizationRail({
             const isActive = !devModeActive && key === activePluginKey;
             const slots = activePaneSlots?.[key] ?? [];
             const previewUrl = resolvePluginAssetUrl(plugin.previewImage, plugin.manifestBaseUrl);
+            const localized = resolveLocalizedManifestMetadata(plugin, i18n.language);
             return (
               <button
                 key={key}
                 type="button"
                 data-testid={`rail-plugin-${plugin.id}`}
                 title={getCardActionHint(plugin, slots)}
-                aria-label={plugin.title}
+                aria-label={localized.title}
                 aria-pressed={isActive}
                 onClick={() => onSelectPlugin(plugin)}
                 className={`group relative flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-xl border transition focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none ${
@@ -190,7 +197,11 @@ export function VisualizationRail({
                 }`}
               >
                 {previewUrl ? (
-                  <img src={previewUrl} alt={plugin.title} className="h-full w-full object-cover" />
+                  <img
+                    src={previewUrl}
+                    alt={localized.title}
+                    className="h-full w-full object-cover"
+                  />
                 ) : (
                   <Layers className="h-4 w-4 text-slate-500" />
                 )}
@@ -274,6 +285,7 @@ export function VisualizationRail({
           const isOffline = plugin.networkAccess.length === 0;
           const isCustomUrl = Boolean(plugin.customManifestUrl);
           const previewUrl = resolvePluginAssetUrl(plugin.previewImage, plugin.manifestBaseUrl);
+          const localized = resolveLocalizedManifestMetadata(plugin, i18n.language);
           return (
             <div
               key={key}
@@ -297,7 +309,7 @@ export function VisualizationRail({
                   {previewUrl ? (
                     <img
                       src={previewUrl}
-                      alt={plugin.title}
+                      alt={localized.title}
                       className="h-full w-full object-cover transition duration-200 group-hover:scale-[1.03]"
                     />
                   ) : (
@@ -324,10 +336,10 @@ export function VisualizationRail({
                 </div>
                 <div className="flex shrink-0 items-center justify-between gap-1.5 px-2.5 py-2">
                   <span
-                    title={plugin.title}
+                    title={localized.title}
                     className="min-w-0 flex-1 text-xs leading-snug font-bold text-slate-900"
                   >
-                    {plugin.title}
+                    {localized.title}
                   </span>
                   {hasMultiPaneSlots
                     ? slots.length > 0 && (
@@ -355,8 +367,8 @@ export function VisualizationRail({
                   <button
                     type="button"
                     data-testid={`rail-remove-${plugin.id}`}
-                    title={`${t('removeCustomPlugin')}: ${plugin.title}`}
-                    aria-label={`${t('removeCustomPlugin')}: ${plugin.title}`}
+                    title={`${t('removeCustomPlugin')}: ${localized.title}`}
+                    aria-label={`${t('removeCustomPlugin')}: ${localized.title}`}
                     onClick={(e) => {
                       e.stopPropagation();
                       onRemoveCustomPlugin(plugin.customManifestUrl!);
@@ -369,8 +381,8 @@ export function VisualizationRail({
                 <button
                   type="button"
                   data-testid={`rail-info-${plugin.id}`}
-                  title={`${t('railAboutBtn')}: ${plugin.title}`}
-                  aria-label={`${t('railAboutBtn')}: ${plugin.title}`}
+                  title={`${t('railAboutBtn')}: ${localized.title}`}
+                  aria-label={`${t('railAboutBtn')}: ${localized.title}`}
                   onClick={(e) => {
                     e.stopPropagation();
                     onShowPluginInfo(plugin);

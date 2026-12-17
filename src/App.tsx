@@ -6,6 +6,7 @@ import {
   WikiTreeDataSource,
   type StoredTreeMetadata,
 } from '@oaksjs/datasource';
+import { resolveLocalizedManifestMetadata } from '@oaksjs/plugin/manifest';
 import type {
   ExportFormat,
   PluginManifest,
@@ -2630,11 +2631,13 @@ export function App() {
         map[paneId] = t('devModeShort');
       } else {
         const match = allPlugins.find((p) => pluginEntryKey(p) === rec.pluginParam);
-        map[paneId] = match?.title ?? rec.pluginParam;
+        map[paneId] = match
+          ? resolveLocalizedManifestMetadata(match, locale).title
+          : rec.pluginParam;
       }
     }
     return map;
-  }, [allPlugins, panesById, t, visiblePaneIds]);
+  }, [allPlugins, locale, panesById, t, visiblePaneIds]);
 
   const activePaneSlots = useMemo(() => {
     if (!isMultiPane) return undefined;

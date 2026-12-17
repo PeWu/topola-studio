@@ -1,3 +1,4 @@
+import { resolveLocalizedManifestMetadata } from '@oaksjs/plugin/manifest';
 import * as Dialog from '@radix-ui/react-dialog';
 import {
   ChevronLeft,
@@ -79,6 +80,7 @@ export function VisualizationInfoModal({
 
   if (!plugin) return null;
 
+  const localized = resolveLocalizedManifestMetadata(plugin, i18n.language);
   const isOffline = plugin.networkAccess.length === 0;
   const previewUrl = resolvePluginAssetUrl(plugin.previewImage, plugin.manifestBaseUrl);
   const screenshots = (plugin.screenshots ?? []).map((shot) => ({
@@ -124,7 +126,7 @@ export function VisualizationInfoModal({
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2">
                   <Dialog.Title className="text-lg font-extrabold tracking-tight text-slate-900">
-                    {plugin.title}
+                    {localized.title}
                   </Dialog.Title>
                   {plugin.version && (
                     <span
@@ -273,7 +275,7 @@ export function VisualizationInfoModal({
                 <div className="flex items-center justify-between border-b border-white/10 px-4 py-2 text-xs">
                   <span className="font-semibold text-slate-100">
                     {activeShot.caption ||
-                      `${plugin.title} (${lightboxIdx + 1}/${screenshots.length})`}
+                      `${localized.title} (${lightboxIdx + 1}/${screenshots.length})`}
                   </span>
                   <div className="flex items-center gap-1">
                     {screenshots.length > 1 && (
@@ -313,7 +315,7 @@ export function VisualizationInfoModal({
                 <div className="flex max-h-[340px] items-center justify-center bg-slate-50 p-3">
                   <img
                     src={activeShot.url}
-                    alt={activeShot.caption || plugin.title}
+                    alt={activeShot.caption || localized.title}
                     className="max-h-[310px] w-auto rounded-lg object-contain shadow-xs"
                   />
                 </div>
@@ -347,7 +349,7 @@ export function VisualizationInfoModal({
                       <div className="relative aspect-[16/9] w-full overflow-hidden border-b border-slate-100 bg-slate-50">
                         <img
                           src={shot.url}
-                          alt={shot.caption || `${plugin.title} ${idx + 1}`}
+                          alt={shot.caption || `${localized.title} ${idx + 1}`}
                           className="h-full w-full object-cover transition duration-200 group-hover:scale-[1.03]"
                         />
                         <span className="absolute right-1.5 bottom-1.5 inline-flex h-6 w-6 items-center justify-center rounded-full bg-slate-900/65 text-white opacity-0 transition group-hover:opacity-100">
@@ -371,7 +373,7 @@ export function VisualizationInfoModal({
                 <h3 className="mb-2 text-[11px] font-bold tracking-wider text-slate-500 uppercase">
                   {t('vizInfoAboutTitle')}
                 </h3>
-                <SafeMarkdown content={plugin.readme || plugin.description} />
+                <SafeMarkdown content={localized.readme || localized.description} />
               </section>
 
               <div className="space-y-5 md:border-l md:border-slate-200 md:pl-5">

@@ -1,3 +1,4 @@
+import { resolveLocalizedManifestMetadata } from '@oaksjs/plugin/manifest';
 import * as Dialog from '@radix-ui/react-dialog';
 import { Code2, ExternalLink, Globe, ShieldCheck, Star, WifiOff, X } from 'lucide-react';
 import { useState } from 'react';
@@ -37,7 +38,7 @@ export function PluginCatalogModal({
   onConnectDevMode,
   onDisconnectDevMode,
 }: Props) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [customUrl, setCustomUrl] = useState('');
   const [devUrl, setDevUrl] = useState(devModeUrl ?? 'http://localhost:5174');
 
@@ -76,6 +77,7 @@ export function PluginCatalogModal({
               const isActive = !devModeUrl && key === activePluginKey;
               const isOffline = plugin.networkAccess.length === 0;
               const previewUrl = resolvePluginAssetUrl(plugin.previewImage, plugin.manifestBaseUrl);
+              const localized = resolveLocalizedManifestMetadata(plugin, i18n.language);
               return (
                 <div
                   key={key}
@@ -89,7 +91,7 @@ export function PluginCatalogModal({
                   {previewUrl ? (
                     <img
                       src={previewUrl}
-                      alt={plugin.title}
+                      alt={localized.title}
                       className="h-28 w-full border-b border-slate-100 bg-slate-50 object-cover"
                     />
                   ) : (
@@ -100,7 +102,7 @@ export function PluginCatalogModal({
 
                   <div className="flex flex-1 flex-col p-3.5">
                     <div className="flex items-start justify-between gap-2">
-                      <h3 className="text-sm font-semibold text-slate-900">{plugin.title}</h3>
+                      <h3 className="text-sm font-semibold text-slate-900">{localized.title}</h3>
                       {plugin.githubStars !== undefined && (
                         <span
                           title={t('catalogStarsTitle')}
@@ -113,7 +115,7 @@ export function PluginCatalogModal({
                     </div>
 
                     <p className="mt-1.5 flex-1 text-xs leading-relaxed text-slate-600">
-                      <InlineMarkdown text={plugin.description} />
+                      <InlineMarkdown text={localized.description} />
                     </p>
 
                     {/* Two Factual Badges */}
@@ -163,7 +165,7 @@ export function PluginCatalogModal({
                             type="button"
                             data-testid={`catalog-remove-${plugin.id}`}
                             title={t('removeCustomPlugin')}
-                            aria-label={`${t('removeCustomPlugin')}: ${plugin.title}`}
+                            aria-label={`${t('removeCustomPlugin')}: ${localized.title}`}
                             onClick={() => onRemoveCustomPlugin(plugin.customManifestUrl!)}
                             className="rounded-lg p-1 text-slate-400 hover:bg-red-50 hover:text-red-600"
                           >
