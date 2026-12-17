@@ -33,5 +33,9 @@
     }
     header @mutable_assets Cache-Control "public, max-age=0, must-revalidate"
 
+    templates {
+        mime text/html
+    }
+
     try_files {path} /index.html
 }

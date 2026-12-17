@@ -112,7 +112,10 @@ export function isCustomManifestUrl(pluginParam: string): boolean {
 }
 
 /** Parses a URL query string into normalized `StudioUrlState`, falling back to stored/browser locale and defaults. */
-export function parseStudioUrl(search: string): StudioUrlState {
+export function parseStudioUrl(
+  search: string,
+  options?: { staticUrl?: string | null },
+): StudioUrlState {
   const params = new URLSearchParams(search);
   const embed = params.get('embed') === '1' || params.get('embed') === 'true';
   const urlLocale = params.get('locale');
@@ -121,30 +124,40 @@ export function parseStudioUrl(search: string): StudioUrlState {
   const rawLocale = urlLocale || storedLocale || (browserLang.startsWith('pl') ? 'pl' : 'en');
   const locale: StudioLocale = rawLocale.startsWith('pl') ? 'pl' : 'en';
 
+  const staticUrl = options?.staticUrl?.trim() || null;
   const sourceParam = params.get('source');
-  const hasExplicitSource = sourceParam !== null && sourceParam.trim() !== '';
-  const sourceRaw = (sourceParam ?? '').trim() || 'demo';
+  const hasExplicitSource =
+    Boolean(staticUrl) || (sourceParam !== null && sourceParam.trim() !== '');
   let source: SourceSpec = { kind: 'demo' };
-  if (sourceRaw === 'demo') {
-    source = { kind: 'demo' };
-  } else if (sourceRaw.startsWith('preset:')) {
-    source = { kind: 'preset', presetId: sourceRaw.slice('preset:'.length) };
-  } else if (sourceRaw.startsWith('local:')) {
-    source = { kind: 'local', treeId: sourceRaw.slice('local:'.length) };
-  } else if (sourceRaw.startsWith('url:')) {
+  if (staticUrl) {
     source = {
       kind: 'url',
-      url: sourceRaw.slice('url:'.length),
-      useCorsProxy: params.get('corsProxy') === '1',
-    };
-  } else if (sourceRaw.startsWith('wikitree:')) {
-    source = {
-      kind: 'wikitree',
-      wikitreeId: sourceRaw.slice('wikitree:'.length),
+      url: staticUrl,
       useCorsProxy: params.get('corsProxy') === '1',
     };
   } else {
-    source = { kind: 'invalid', raw: sourceRaw };
+    const sourceRaw = (sourceParam ?? '').trim() || 'demo';
+    if (sourceRaw === 'demo') {
+      source = { kind: 'demo' };
+    } else if (sourceRaw.startsWith('preset:')) {
+      source = { kind: 'preset', presetId: sourceRaw.slice('preset:'.length) };
+    } else if (sourceRaw.startsWith('local:')) {
+      source = { kind: 'local', treeId: sourceRaw.slice('local:'.length) };
+    } else if (sourceRaw.startsWith('url:')) {
+      source = {
+        kind: 'url',
+        url: sourceRaw.slice('url:'.length),
+        useCorsProxy: params.get('corsProxy') === '1',
+      };
+    } else if (sourceRaw.startsWith('wikitree:')) {
+      source = {
+        kind: 'wikitree',
+        wikitreeId: sourceRaw.slice('wikitree:'.length),
+        useCorsProxy: params.get('corsProxy') === '1',
+      };
+    } else {
+      source = { kind: 'invalid', raw: sourceRaw };
+    }
   }
 
   const rawLayout = params.get('layout');
@@ -246,13 +259,21 @@ export function parseStudioUrl(search: string): StudioUrlState {
 export function serializeStudioUrl(
   state: StudioUrlState,
   defaultSettingsByPane: Record<PaneId, SettingsValues> = {},
+  options?: { omitSource?: boolean },
 ): string {
   const params = new URLSearchParams();
   if (state.embed) params.set('embed', '1');
   if (state.locale !== 'en') params.set('locale', state.locale);
   if (state.registryUrl) params.set('registry', state.registryUrl);
 
-  if (state.source.kind === 'preset') {
+  if (options?.omitSource) {
+    if (
+      (state.source.kind === 'url' || state.source.kind === 'wikitree') &&
+      state.source.useCorsProxy
+    ) {
+      params.set('corsProxy', '1');
+    }
+  } else if (state.source.kind === 'preset') {
     params.set('source', `preset:${state.source.presetId}`);
   } else if (state.source.kind === 'local') {
     params.set('source', `local:${state.source.treeId}`);
