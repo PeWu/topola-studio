@@ -32,6 +32,10 @@ jobs:
       - run: pnpm format:check
       - run: pnpm typecheck
       - run: pnpm build:gh-pages
+        env:
+          VITE_UMAMI_SCRIPT_URL: ${{ vars.UMAMI_SCRIPT_URL }}
+          VITE_UMAMI_WEBSITE_ID: ${{ vars.UMAMI_WEBSITE_ID }}
+          VITE_UMAMI_DOMAINS: ${{ vars.UMAMI_DOMAINS || 'pewu.github.io' }}
       - name: Install Playwright Chromium
         run: pnpm exec playwright install --with-deps chromium
       - run: pnpm test:e2e

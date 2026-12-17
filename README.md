@@ -142,6 +142,16 @@ For creating completely self-contained Docker images that bundle your genealogy 
 1. **[Simple Standalone Tree](docker/examples/simple/)**: Packages and pre-loads a `.ged` file directly inside a custom image.
 2. **[Standalone Tree with Photos](docker/examples/photos/)**: Packages your `family.ged` and a `photos/` folder into a `.gdz` archive on the fly.
 
+## Optional Cookieless Analytics (Umami)
+
+Analytics is disabled by default in local development, E2E tests, and Docker builds. To enable cookieless [Umami](https://umami.is/) analytics at build time, set:
+
+- `VITE_UMAMI_SCRIPT_URL` — e.g. `https://cloud.umami.is/script.js` (or your self-hosted script URL)
+- `VITE_UMAMI_WEBSITE_ID` — your Umami website ID
+- `VITE_UMAMI_DOMAINS` (optional) — comma-separated hostnames allowed to report events (e.g. `pewu.github.io`)
+
+URL query strings and hashes are always excluded (`data-exclude-search="true"` and `data-exclude-hash="true"`), and custom events only record coarse categories (`source_load`, `plugin_load`, `locale_change`) with no filenames, URLs, or person/profile IDs.
+
 ## License
 
 Apache-2.0
