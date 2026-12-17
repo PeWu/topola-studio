@@ -1,3 +1,4 @@
+import { resolveLocalizedManifestMetadata } from '@oaksjs/plugin/manifest';
 import type { PluginManifest } from '@oaksjs/plugin/types';
 import * as Dialog from '@radix-ui/react-dialog';
 import { AlertTriangle, Globe, ShieldAlert } from 'lucide-react';
@@ -19,10 +20,11 @@ interface Props {
 
 /** Security confirmation dialog displaying manifest metadata, SHA-256 hash, and requested network origins. */
 export function SecurityGateModal({ pending, onApprove, onCancel }: Props) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   if (!pending) return null;
 
   const { manifest, isCustom } = pending;
+  const localizedTitle = resolveLocalizedManifestMetadata(manifest, i18n.language).title;
   const hasNetwork = manifest.networkAccess.length > 0;
 
   return (
@@ -55,7 +57,7 @@ export function SecurityGateModal({ pending, onApprove, onCancel }: Props) {
             <div>
               <span className="font-semibold text-slate-500">{t('gateFieldTitle')}: </span>
               <span className="font-semibold text-slate-900" data-testid="gate-plugin-title">
-                {manifest.title}
+                {localizedTitle}
               </span>{' '}
               <span className="font-mono text-slate-500">({manifest.id})</span>
             </div>

@@ -1,3 +1,4 @@
+import { resolveLocalizedManifestMetadata } from '@oaksjs/plugin/manifest';
 import type { ExportFormat } from '@oaksjs/plugin/types';
 import type { PaneSessionState } from '@oaksjs/shell';
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
@@ -70,7 +71,7 @@ export function VisualizationPane({
   onClose,
   onReload,
 }: Props) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [showBootingOverlay, setShowBootingOverlay] = useState(false);
 
   useEffect(() => {
@@ -93,7 +94,9 @@ export function VisualizationPane({
   const currentPlugin = plugins.find((p) => pluginEntryKey(p) === pluginParam);
   const title = devModeUrl
     ? `${t('devModeShort')} (${devModeUrl})`
-    : (currentPlugin?.title ?? pluginParam);
+    : currentPlugin
+      ? resolveLocalizedManifestMetadata(currentPlugin, i18n.language).title
+      : pluginParam;
 
   return (
     <section
@@ -150,6 +153,7 @@ export function VisualizationPane({
                   {plugins.map((entry) => {
                     const key = pluginEntryKey(entry);
                     const isSelected = !devModeUrl && key === pluginParam;
+                    const entryTitle = resolveLocalizedManifestMetadata(entry, i18n.language).title;
                     return (
                       <DropdownMenu.Item
                         key={key}
@@ -157,7 +161,7 @@ export function VisualizationPane({
                         onSelect={() => onSelectPlugin(paneId, entry)}
                         className="flex cursor-pointer items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-xs font-medium text-slate-800 outline-none data-[highlighted]:bg-blue-50 data-[highlighted]:text-blue-700"
                       >
-                        <span className="truncate">{entry.title}</span>
+                        <span className="truncate">{entryTitle}</span>
                         {isSelected && <Check className="h-3.5 w-3.5 shrink-0 text-blue-600" />}
                       </DropdownMenu.Item>
                     );
