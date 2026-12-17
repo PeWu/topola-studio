@@ -115,7 +115,7 @@ You can serve a standalone, pre-loaded family tree with zero compilation by moun
 ```bash
 docker run -d -p 8080:8080 \
   -e STATIC_URL=my_family.gdz \
-  -v ./my_family.gdz:/app/public/my_family.gdz:ro \
+  -v "$PWD/my_family.gdz:/app/public/my_family.gdz:ro" \
   ghcr.io/pewu/topola-studio:latest
 ```
 
