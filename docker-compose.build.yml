@@ -4,6 +4,7 @@ services:
       context: .
       dockerfile: docker/Dockerfile
     image: topola-studio
+    pull_policy: build
     container_name: topola-studio
     ports:
       - '${PORT:-8080}:8080'
