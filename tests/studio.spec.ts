@@ -194,17 +194,19 @@ test('unified shell starts with Left Visualization Rail + centered DataLoaderPan
     page.frameLocator('iframe[data-oaks-plugin="topola-oaks"]').locator('#topola-chart'),
   ).toBeVisible();
 
-  // 4. Tree selection dropdown shows ONLY recently used (empty for samples) + Home Screen link to load data
+  // 4. Tree selection dropdown shows ONLY recently used (empty for samples) + DataLoaderPanel trigger
   await page.getByTestId('btn-dataset-switcher').click();
   await expect(page.getByTestId('dataset-switcher-menu')).toBeVisible();
   await expect(page.getByTestId('switcher-upload-file')).toHaveCount(0);
   await expect(page.getByTestId('switcher-load-url')).toHaveCount(0);
   await expect(page.getByTestId('switcher-preset-demo')).toHaveCount(0);
   await expect(page.getByTestId('switcher-recent-preset:curie')).toHaveCount(0);
-  await page.getByTestId('switcher-back-launcher').click();
+  await expect(page.getByTestId('switcher-back-launcher')).toHaveCount(0);
+  await page.getByTestId('switcher-open-data-loader').click();
   await expect(page.getByTestId('data-loader-panel')).toBeVisible();
+  await expect(page.getByTestId('btn-loader-cancel')).toBeVisible();
 
-  // Switch to Kowalski–Nowak sample from home screen keeping Topola Tree Chart
+  // Switch to Kowalski–Nowak sample from DataLoaderPanel keeping Topola Tree Chart
   await page.getByTestId('preset-dataset-demo').click();
   await expect(page.getByTestId('btn-dataset-switcher')).toContainText('Kowalski–Nowak');
 
@@ -335,10 +337,11 @@ test('uploads local .ged file directly in center DataLoaderPanel, shows in Recen
     page.frameLocator('iframe[data-oaks-plugin="person-info-oaks"]').locator('h1'),
   ).toContainText('Maria Curie-Skłodowska');
 
-  // Tree dropdown lists the recently used uploaded tree + Home Screen link; return home and delete from browser (2-step confirm)
+  // Tree dropdown lists the recently used uploaded tree; return home via brand logo and delete from browser (2-step confirm)
   await page.getByTestId('btn-dataset-switcher').click();
   await expect(page.locator('[data-testid^="switcher-recent-local:"]')).toHaveCount(1);
-  await page.getByTestId('switcher-back-launcher').click();
+  await page.keyboard.press('Escape');
+  await page.getByTestId('btn-brand-home').click();
   await expect(page.getByTestId('data-loader-panel')).toContainText('curie.ged');
   const deleteBtn = page.locator('[data-testid^="delete-tree-"]').first();
   await deleteBtn.click();
@@ -372,10 +375,10 @@ test('loads GEDCOM from URL with Enter key in center DataLoaderPanel AND via uni
   ).toBeVisible();
   await page.getByTestId('rail-plugin-person-info-oaks').click();
 
-  // 2. From inside workspace: tree dropdown -> Home Screen link returns to DataLoaderPanel to load another URL
+  // 2. From inside workspace: tree dropdown -> DataLoaderPanel loads another URL
   await page.getByTestId('btn-dataset-switcher').click();
   await expect(page.locator('[data-testid^="switcher-recent-url:"]')).toHaveCount(1);
-  await page.getByTestId('switcher-back-launcher').click();
+  await page.getByTestId('switcher-open-data-loader').click();
   const reloadUrlInput = page.getByTestId('launcher-url-input');
   await expect(reloadUrlInput).toBeVisible();
   await reloadUrlInput.fill(`${fixtureOrigin}/sample.ged`);
@@ -809,8 +812,7 @@ test('drag-and-drop onto center dropzone saves file once (no duplicate IndexedDB
   ).toBeVisible();
 
   // Verify Saved in Browser on Home Screen has exactly 1 entry (not 2!)
-  await page.getByTestId('btn-dataset-switcher').click();
-  await page.getByTestId('switcher-back-launcher').click();
+  await page.getByTestId('btn-brand-home').click();
   await expect(page.locator('[data-testid^="stored-tree-"]')).toHaveCount(1);
 });
 
@@ -1254,7 +1256,7 @@ test('mobile SettingsDrawer does not overlap wrapped topbar, number input clamps
   await expect.poll(() => page.evaluate(() => document.documentElement.lang)).toBe('pl');
 });
 
-test('UX improvements: launcher GitHub link, brand pointer cursor, non-destructive SourceModal, "/" search shortcut, lightbox Escape, rail catalog, and Embed Full Studio link', async ({
+test('UX improvements: launcher GitHub link, brand pointer cursor, non-destructive DataLoaderPanel, "/" search shortcut, lightbox Escape, rail catalog, and Embed Full Studio link', async ({
   page,
 }) => {
   await page.goto('/');
@@ -1277,16 +1279,23 @@ test('UX improvements: launcher GitHub link, brand pointer cursor, non-destructi
   await page.keyboard.press('Escape');
   await expect(page.getByTestId('plugin-catalog-modal')).toBeHidden();
 
-  // 4. Open sample tree, then open SourceModal non-destructively from DatasetSwitcherMenu and cancel
+  // 4. Open sample tree, then open DataLoaderPanel non-destructively from DatasetSwitcherMenu and cancel (via Back button and Escape)
   await page.getByTestId('preset-dataset-demo').click();
   const infoFrame = page.frameLocator('iframe[data-oaks-plugin="person-info-oaks"]');
   await expect(infoFrame.locator('h1')).toContainText('Łukasz Kowalski');
 
   await page.getByTestId('btn-dataset-switcher').click();
-  await page.getByTestId('switcher-open-source-modal').click();
-  await expect(page.getByTestId('source-modal')).toBeVisible();
+  await page.getByTestId('switcher-open-data-loader').click();
+  await expect(page.getByTestId('data-loader-panel')).toBeVisible();
+  await page.getByTestId('btn-loader-cancel').click();
+  await expect(page.getByTestId('data-loader-panel')).toBeHidden();
+  await expect(infoFrame.locator('h1')).toContainText('Łukasz Kowalski');
+
+  await page.getByTestId('btn-dataset-switcher').click();
+  await page.getByTestId('switcher-open-data-loader').click();
+  await expect(page.getByTestId('data-loader-panel')).toBeVisible();
   await page.keyboard.press('Escape');
-  await expect(page.getByTestId('source-modal')).toBeHidden();
+  await expect(page.getByTestId('data-loader-panel')).toBeHidden();
   // Active visualization stayed intact
   await expect(infoFrame.locator('h1')).toContainText('Łukasz Kowalski');
 

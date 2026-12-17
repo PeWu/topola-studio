@@ -1,5 +1,5 @@
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
-import { Check, ChevronDown, Clock, Database, FolderOpen, Home, Loader2 } from 'lucide-react';
+import { Check, ChevronDown, Clock, Database, FolderOpen, Loader2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { toStudioLocale } from '../i18n.js';
 import { sourceSpecKey, type RecentDatasetEntry } from '../lib/recent-datasets.js';
@@ -13,11 +13,10 @@ interface Props {
   loading?: boolean;
   recentDatasets: RecentDatasetEntry[];
   onSwitchSource: (spec: SourceSpec) => void;
-  onOpenSourceModal: () => void;
-  onBackToLauncher: () => void;
+  onOpenDataLoader: () => void;
 }
 
-/** Top-bar dropdown menu for switching between recent datasets, opening the source dialog, or returning to the data loader. */
+/** Top-bar dropdown menu for switching between recent datasets or opening the data loader. */
 export function DatasetSwitcherMenu({
   currentSpec,
   currentLabel,
@@ -25,8 +24,7 @@ export function DatasetSwitcherMenu({
   loading = false,
   recentDatasets,
   onSwitchSource,
-  onOpenSourceModal,
-  onBackToLauncher,
+  onOpenDataLoader,
 }: Props) {
   const { t, i18n } = useTranslation();
   const locale = toStudioLocale(i18n.language);
@@ -101,24 +99,14 @@ export function DatasetSwitcherMenu({
               </>
             )}
 
-            {/* Non-destructive source switcher modal */}
+            {/* Non-destructive data loader view */}
             <DropdownMenu.Item
-              data-testid="switcher-open-source-modal"
-              onSelect={onOpenSourceModal}
+              data-testid="switcher-open-data-loader"
+              onSelect={onOpenDataLoader}
               className="flex cursor-pointer items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-semibold text-blue-700 outline-none data-[highlighted]:bg-blue-50"
             >
               <FolderOpen className="h-3.5 w-3.5 shrink-0" />
               {t('datasetMenuLoadNew')}
-            </DropdownMenu.Item>
-
-            {/* Home screen link to load / switch data */}
-            <DropdownMenu.Item
-              data-testid="switcher-back-launcher"
-              onSelect={onBackToLauncher}
-              className="flex cursor-pointer items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs font-medium text-slate-700 outline-none data-[highlighted]:bg-blue-50 data-[highlighted]:text-blue-700"
-            >
-              <Home className="h-3.5 w-3.5 shrink-0" />
-              {t('datasetMenuBackLauncher')}
             </DropdownMenu.Item>
 
             <DropdownMenu.Separator className="my-1.5 h-px bg-slate-100" />
