@@ -101,6 +101,7 @@ import {
   loadPluginRegistry,
   loadSavedCustomPlugins,
   pluginEntryKey,
+  RegistryFetchError,
   saveCustomPlugins,
   type RegistryPluginEntry,
 } from './lib/registry.js';
@@ -189,15 +190,32 @@ function formatSourceError(
   return msg;
 }
 
+class CodedError extends Error {
+  readonly code: string;
+
+  constructor(message: string, code: string) {
+    super(message);
+    this.name = 'CodedError';
+    this.code = code;
+  }
+}
+
 function shouldOfferCorsProxy(spec: SourceSpec, err: unknown): boolean {
   if (spec.kind !== 'url' || spec.useCorsProxy) {
     return false;
   }
   const code = (err as { code?: string })?.code;
-  if (code === 'RATE_LIMITED' || code === 'PRIVATE_PROFILE' || code === 'NOT_FOUND') return false;
+  if (
+    code === 'RATE_LIMITED' ||
+    code === 'PRIVATE_PROFILE' ||
+    code === 'NOT_FOUND' ||
+    code === 'NO_INDIVIDUALS'
+  ) {
+    return false;
+  }
   const msg = err instanceof Error ? err.message : String(err);
   if (
-    /Invalid GEDCOM|Unsupported URL protocol|Invalid WikiTree ID|was not found or is private|is private and cannot be opened|was not found|HTTP \d{3}|invalid zip data|GEDCOM \(\.ged\) file not found|contains no individuals|nie zawiera żadnych osób/i.test(
+    /Invalid GEDCOM|Unsupported URL protocol|Invalid WikiTree ID|was not found or is private|is private and cannot be opened|was not found|HTTP \d{3}|invalid zip data|GEDCOM \(\.ged\) file not found/i.test(
       msg,
     )
   ) {
@@ -667,16 +685,14 @@ export function App() {
         let ds: DataSource;
         let wtRootProfile: WikiTreePerson | null = null;
         if (spec.kind === 'invalid') {
-          throw new Error(
-            `${i18n.t('errUnknownSource', { lng: localeRef.current })} ("${spec.raw}")`,
-          );
+          throw new Error(i18n.t('errUnknownSource', { lng: localeRef.current, source: spec.raw }));
         } else if (spec.kind === 'demo') {
           ds = createDemoDataSource();
         } else if (spec.kind === 'preset') {
           const preset = getPredefinedDataset(spec.presetId);
           if (!preset) {
             throw new Error(
-              `${i18n.t('errUnknownPreset', { lng: localeRef.current })} ("${spec.presetId}")`,
+              i18n.t('errUnknownPreset', { lng: localeRef.current, id: spec.presetId }),
             );
           }
           ds = preset.createDataSource();
@@ -726,7 +742,10 @@ export function App() {
 
         if (info.personCount === 0 || (ds.isEager && defaultRoot === null)) {
           ds.dispose();
-          throw new Error(i18n.t('errNoIndividuals', { lng: localeRef.current }));
+          throw new CodedError(
+            i18n.t('errNoIndividuals', { lng: localeRef.current }),
+            'NO_INDIVIDUALS',
+          );
         }
 
         let validRoot = preferredRoot ?? defaultRoot;
@@ -1525,7 +1544,7 @@ export function App() {
         updatePaneRecord(paneId, (rec) => ({
           ...rec,
           paneState: 'error',
-          paneError: `${i18n.t('errPluginNotFound', { lng: localeRef.current })} ("${pluginParam}")`,
+          paneError: i18n.t('errPluginNotFound', { lng: localeRef.current, id: pluginParam }),
         }));
         return;
       }
@@ -1607,7 +1626,16 @@ export function App() {
         setRegistryPlugins(loadedPlugins);
         registryPluginsRef.current = loadedPlugins;
       } catch (err) {
-        const msg = err instanceof Error ? err.message : String(err);
+        const msg =
+          err instanceof RegistryFetchError
+            ? i18n.t('errRegistryFetchFailed', {
+                lng: localeRef.current,
+                status: err.status,
+                url: err.url,
+              })
+            : err instanceof Error
+              ? err.message
+              : String(err);
         updatePaneRecord(layoutRef.current.focusedPaneId, (rec) => ({
           ...rec,
           paneState: 'error',
@@ -2033,13 +2061,19 @@ export function App() {
     async (file: File) => {
       const buf = await file.arrayBuffer();
       if (buf.byteLength === 0) {
-        throw new Error(i18n.t('errNoIndividuals', { lng: localeRef.current }));
+        throw new CodedError(
+          i18n.t('errNoIndividuals', { lng: localeRef.current }),
+          'NO_INDIVIDUALS',
+        );
       }
       const previewDs = GedcomDataSource.fromBuffer('validate', file.name, buf);
       const count = previewDs.individualCount;
       previewDs.dispose();
       if (count === 0) {
-        throw new Error(i18n.t('errNoIndividuals', { lng: localeRef.current }));
+        throw new CodedError(
+          i18n.t('errNoIndividuals', { lng: localeRef.current }),
+          'NO_INDIVIDUALS',
+        );
       }
       const existing = (await treeStoreRef.current.listStoredTrees()).find(
         (t) => t.filename === file.name,
@@ -2801,8 +2835,8 @@ export function App() {
                 type="button"
                 data-testid="btn-brand-home"
                 onClick={handleBackToDataLoader}
-                title={t('datasetMenuBackLauncher')}
-                aria-label={t('datasetMenuBackLauncher')}
+                title={t('backToStartScreen')}
+                aria-label={t('backToStartScreen')}
                 className="flex shrink-0 cursor-pointer items-center gap-2 rounded-lg font-bold tracking-tight text-slate-900 hover:opacity-85 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none"
               >
                 <BrandIcon className="h-8 w-8 shrink-0 rounded-lg shadow-xs" />
@@ -3046,8 +3080,8 @@ export function App() {
             role="status"
             className="flex items-center justify-between gap-3 border-b border-amber-200 bg-amber-50 px-4 py-1.5 text-xs text-amber-900"
           >
-            <div className="flex flex-wrap items-center gap-1">
-              <span>{t('wikitreeCorsProxyBannerPrefix')}</span>
+            <p className="leading-snug">
+              {t('wikitreeCorsProxyBannerPrefix')}{' '}
               <a
                 href={buildWikiTreeStudioHref(sourceSpec.wikitreeId)}
                 target="_blank"
@@ -3058,8 +3092,8 @@ export function App() {
                 {t('wikitreeCorsProxyLinkLabel')}
                 <ExternalLink className="h-3 w-3 shrink-0" />
               </a>
-              <span>.</span>
-            </div>
+              .
+            </p>
             <button
               type="button"
               onClick={() => setDismissedWikiTreeProxyBanner(true)}

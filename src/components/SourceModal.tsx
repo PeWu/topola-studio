@@ -46,10 +46,20 @@ interface Props {
   onLoadWikiTree: (wikitreeId: string) => void;
 }
 
-function formatBytes(bytes: number): string {
+function formatBytes(bytes: number, locale: string): string {
   if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+  if (bytes < 1024 * 1024) {
+    const val = new Intl.NumberFormat(locale, {
+      minimumFractionDigits: 1,
+      maximumFractionDigits: 1,
+    }).format(bytes / 1024);
+    return `${val} KB`;
+  }
+  const val = new Intl.NumberFormat(locale, {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }).format(bytes / (1024 * 1024));
+  return `${val} MB`;
 }
 
 /** Modal dialog for opening local GEDCOM/GEDZIP files, saved browser trees, remote URLs, WikiTree profiles, or samples. */
@@ -128,7 +138,7 @@ export function SourceModal({
     e.preventDefault();
     const trimmed = wtId.trim();
     if (!isValidWikiTreeId(trimmed)) {
-      setLocalError(`${t('errInvalidWikiTreeId')} ("${trimmed}")`);
+      setLocalError(t('errInvalidWikiTreeId', { id: trimmed }));
       return;
     }
     setLocalError(null);
@@ -342,7 +352,7 @@ export function SourceModal({
                       </div>
                       <div className="text-xs text-slate-500">
                         {t('peopleCount', { count: tree.individualCount })} ·{' '}
-                        {formatBytes(tree.byteSize)} ·{' '}
+                        {formatBytes(tree.byteSize, i18n.language)} ·{' '}
                         {new Date(tree.updatedAt).toLocaleString(locale)}
                       </div>
                     </button>

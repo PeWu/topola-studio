@@ -22,6 +22,19 @@ export interface RegistryPluginEntry extends PluginManifest {
   customManifestUrl?: string;
 }
 
+/** Error thrown when fetching the plugin registry returns a non-OK HTTP response. */
+export class RegistryFetchError extends Error {
+  readonly status: number;
+  readonly url: string;
+
+  constructor(status: number, url: string) {
+    super(`Failed to fetch plugin registry (${status}): ${url}`);
+    this.name = 'RegistryFetchError';
+    this.status = status;
+    this.url = url;
+  }
+}
+
 /** Result of loading and validating a remote plugin registry feed. */
 export interface LoadedRegistry {
   plugins: RegistryPluginEntry[];
@@ -134,7 +147,7 @@ export async function loadPluginRegistry(
   const resolvedUrl = new URL(configured, window.location.href).href;
   const resp = await fetch(resolvedUrl);
   if (!resp.ok) {
-    throw new Error(`Failed to fetch plugin registry (${resp.status}): ${resolvedUrl}`);
+    throw new RegistryFetchError(resp.status, resolvedUrl);
   }
   const raw = (await resp.json()) as { plugins?: Array<Record<string, unknown>> };
   const plugins: RegistryPluginEntry[] = [];

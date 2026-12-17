@@ -1,6 +1,6 @@
 # Topola Studio
 
-Privacy-first genealogy visualization studio and [OAKS](https://github.com/PeWu/oaks) plugin host. Explore local GEDCOM files, remote GEDCOM URLs or WikiTree profiles directly in the browser with zero server uploads.
+Privacy-first genealogy visualization studio and [OAKS](https://github.com/PeWu/oaks) plugin host. Explore local GEDCOM and GEDZIP (`.gdz`) files, remote URLs, or WikiTree profiles directly in the browser with zero server uploads.
 
 **Live App:** https://pewu.github.io/topola-studio/
 
@@ -10,7 +10,7 @@ Privacy-first genealogy visualization studio and [OAKS](https://github.com/PeWu/
 - **Sandboxed OAKS plugins:** Visualizations run in an isolated sandbox with verified code integrity, keeping plugins safely separated from the app and your stored data.
 - **Live plugin catalog & custom manifests:** Loads curated plugins from [`oaks-registry`](https://github.com/PeWu/oaks-registry) (Topola Tree Chart, Fancy Tree, Person Info Page, and more) plus any custom OAKS manifest URL.
 - **Multiple data sources:** Drag-and-drop `.ged` / `.gdz`, load remote URLs, query WikiTree profiles, or explore built-in sample trees (Kowalski–Nowak, Skłodowska–Curie, Bach, Tudor).
-- **Exports & localization:** Export SVG, PNG, PDF, and print HTML; full English and Polish UI.
+- **Exports & localization:** Export SVG, PNG, PDF, and print directly; full English and Polish UI.
 
 ## Development
 
@@ -34,7 +34,7 @@ pnpm install
 pnpm build:gh-pages
 ```
 
-### Build for your own data only (Single-Tree Mode)
+### Build for Your Own Data Only (Single-Tree Mode)
 
 You can deploy Topola Studio in a "single-tree mode" that automatically loads a fixed GEDCOM (`.ged`) or GEDZIP (`.gdz`) file and hides the dataset switcher and upload UI.
 
@@ -135,12 +135,12 @@ To build the base image from source:
 docker build -t topola-studio -f docker/Dockerfile .
 ```
 
-### Ready-To-Use Standalone Templates
+### Ready-to-Use Standalone Templates
 
 For creating completely self-contained Docker images that bundle your genealogy data and serve it instantly, see these pre-configured examples:
 
 1. **[Simple Standalone Tree](docker/examples/simple/)**: Packages and pre-loads a `.ged` file directly inside a custom image.
-2. **[Standalone Tree with Photos](docker/examples/photos/)**: Packages your `family.ged` and a `photos/` folder into a `.gdz` archive on-the-fly.
+2. **[Standalone Tree with Photos](docker/examples/photos/)**: Packages your `family.ged` and a `photos/` folder into a `.gdz` archive on the fly.
 
 ## License
 
