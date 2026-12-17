@@ -13,7 +13,7 @@ USER nonroot:nonroot
 WORKDIR /app
 
 # Copy static Caddy binary from the official Caddy image
-COPY --from=caddy:2.7.6-alpine /usr/bin/caddy /usr/bin/caddy
+COPY --from=caddy:2.11.9-alpine /usr/bin/caddy /usr/bin/caddy
 
 # Copy Caddy server config with nonroot ownership
 COPY --chown=nonroot:nonroot docker/Caddyfile ./

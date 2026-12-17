@@ -1,6 +1,9 @@
 {
-	# Disable administrative API to prevent permission errors in read-only environments
+	# Disable admin API, config autosave, automatic HTTPS, and storage cleanup for clean read-only operation
 	admin off
+	persist_config off
+	auto_https off
+	storage_clean_interval off
 }
 
 :8080 {

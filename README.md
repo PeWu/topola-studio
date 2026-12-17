@@ -78,12 +78,6 @@ To build from local source and start:
 docker compose -f docker-compose.build.yml up
 ```
 
-To force a rebuild from source and start:
-
-```bash
-docker compose -f docker-compose.build.yml up --build
-```
-
 #### Custom Port and Static URL
 
 You can customize the host port (`PORT`, default: `8080`) and pre-load a fixed tree URL (`STATIC_URL`) using environment variables or a `.env` file:
@@ -118,6 +112,8 @@ docker run -d -p 8080:8080 \
   -v "$PWD/my_family.gdz:/app/public/my_family.gdz:ro" \
   ghcr.io/pewu/topola-studio:latest
 ```
+
+Note: The container runs as `nonroot` (UID `65532`), so the mounted file must be readable by other users (for example, `chmod 644 my_family.gdz`).
 
 You can also point `STATIC_URL` at any remote `.ged` or `.gdz` URL without mounting a file:
 
