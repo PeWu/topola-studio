@@ -41,7 +41,7 @@ export const PREDEFINED_DATASETS: readonly PredefinedDataset[] = [
     },
     personCount: 13,
     generations: 4,
-    tag: { en: 'Sample Tree', pl: 'Przykładowe' },
+    tag: { en: 'Sample', pl: 'Przykładowe' },
     createDataSource: createDemoDataSource,
   },
   {
@@ -108,7 +108,7 @@ export const PREDEFINED_DATASETS: readonly PredefinedDataset[] = [
     },
     subtitle: {
       en: '5 generations · Johann Sebastian Bach, ancestors & composer sons',
-      pl: '5 pokoleń · Jan Sebastian Bach, przodkowie i synowie-kompozytorzy',
+      pl: '5 pokoleń · Jan Sebastian Bach, przodkowie i synowie kompozytorzy',
     },
     personCount: 13,
     generations: 5,

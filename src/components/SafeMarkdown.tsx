@@ -1,11 +1,11 @@
 import type { ReactNode } from 'react';
 
 const INLINE_TOKEN_RE =
-  /\[([^\]]+)\]\((https:\/\/[^\s)]+)\)|\*\*([^*]+)\*\*|(?<![\p{L}\p{N}_])__([^_\s](?:[^_]*[^_\s])?)__(?![\p{L}\p{N}_])|`([^`]+)`|\*([^*]+)\*|(?<![\p{L}\p{N}_])_([^_\s](?:[^_]*[^_\s])?)_(?![\p{L}\p{N}_])/gu;
+  /\*\*\[([^\]]+)\]\((https:\/\/[^\s)]+)\)\*\*|\[([^\]]+)\]\((https:\/\/[^\s)]+)\)|\*\*([^*]+)\*\*|(?<![\p{L}\p{N}_])__([^_\s](?:[^_]*[^_\s])?)__(?![\p{L}\p{N}_])|`([^`]+)`|\*([^*]+)\*|(?<![\p{L}\p{N}_])_([^_\s](?:[^_]*[^_\s])?)_(?![\p{L}\p{N}_])/gu;
 
 /**
  * Renders inline Markdown subset (`**bold**`, `__bold__`, `*italic*`, `_italic_`,
- * `` `code` ``, `[text](https://...)`) purely as React elements — zero `dangerouslySetInnerHTML`.
+ * `` `code` ``, `[text](https://...)`, `**[text](https://...)**`) purely as React elements — zero `dangerouslySetInnerHTML`.
  */
 export function renderInlineMarkdown(text: string): ReactNode[] {
   const nodes: ReactNode[] = [];
@@ -25,28 +25,40 @@ export function renderInlineMarkdown(text: string): ReactNode[] {
           href={match[2]}
           target="_blank"
           rel="noopener noreferrer"
-          className="font-medium text-blue-600 underline decoration-blue-300 underline-offset-2 hover:text-blue-700"
+          className="font-semibold text-blue-600 underline decoration-blue-300 underline-offset-2 hover:text-blue-700"
         >
-          {match[1]}
+          <strong>{match[1]}</strong>
         </a>,
       );
-    } else if (match[3] || match[4]) {
+    } else if (match[3] && match[4]) {
+      nodes.push(
+        <a
+          key={key++}
+          href={match[4]}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="font-medium text-blue-600 underline decoration-blue-300 underline-offset-2 hover:text-blue-700"
+        >
+          {match[3]}
+        </a>,
+      );
+    } else if (match[5] || match[6]) {
       nodes.push(
         <strong key={key++} className="font-semibold text-slate-900">
-          {match[3] ?? match[4]}
+          {match[5] ?? match[6]}
         </strong>,
       );
-    } else if (match[5]) {
+    } else if (match[7]) {
       nodes.push(
         <code
           key={key++}
           className="rounded bg-slate-100 px-1 py-0.5 font-mono text-[11.5px] text-slate-800"
         >
-          {match[5]}
+          {match[7]}
         </code>,
       );
-    } else if (match[6] || match[7]) {
-      nodes.push(<em key={key++}>{match[6] ?? match[7]}</em>);
+    } else if (match[8] || match[9]) {
+      nodes.push(<em key={key++}>{match[8] ?? match[9]}</em>);
     }
     lastIndex = tokenRe.lastIndex;
   }
@@ -63,6 +75,8 @@ export function stripInlineMarkdown(text: string): string {
     INLINE_TOKEN_RE,
     (
       _match,
+      boldLinkText?: string,
+      _boldLinkUrl?: string,
       linkText?: string,
       _url?: string,
       boldStar?: string,
@@ -70,7 +84,8 @@ export function stripInlineMarkdown(text: string): string {
       code?: string,
       italicStar?: string,
       italicUnder?: string,
-    ) => linkText ?? boldStar ?? boldUnder ?? code ?? italicStar ?? italicUnder ?? '',
+    ) =>
+      boldLinkText ?? linkText ?? boldStar ?? boldUnder ?? code ?? italicStar ?? italicUnder ?? '',
   );
 }
 

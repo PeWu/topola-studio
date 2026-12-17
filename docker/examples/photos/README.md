@@ -1,6 +1,6 @@
-# Standalone Zipped Family Tree Container with Photos
+# Standalone GEDZIP Container with Photos Example
 
-This example uses a multi-stage Docker build to automatically package your `.ged` file and `photos/` folder into a `.gdz` (GEDZIP) archive on-the-fly, preserving your image directory path structure.
+This example uses a multi-stage Docker build to automatically package your `.ged` file and `photos/` folder into a `.gdz` (GEDZIP) archive on the fly, preserving your image directory path structure.
 
 ## Structure
 

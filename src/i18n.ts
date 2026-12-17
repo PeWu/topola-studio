@@ -6,10 +6,16 @@ import pl from './locales/pl.json';
 /** Supported UI locales for Topola Studio. */
 export type StudioLocale = 'en' | 'pl';
 
-/** Compile-time parity check ensuring non-plural English keys exist in Polish translations. */
-type BaseTranslationKey = Exclude<keyof typeof en, `${string}_one` | `${string}_other`>;
-const _plParityCheck: Record<BaseTranslationKey, string> = pl;
+/** Compile-time parity check ensuring non-plural keys match between English and Polish locales. */
+type EnBaseTranslationKey = Exclude<keyof typeof en, `${string}_one` | `${string}_other`>;
+type PlBaseTranslationKey = Exclude<
+  keyof typeof pl,
+  `${string}_one` | `${string}_few` | `${string}_many` | `${string}_other`
+>;
+const _plParityCheck: Record<EnBaseTranslationKey, string> = pl;
+const _enParityCheck: Record<PlBaseTranslationKey, string> = en;
 void _plParityCheck;
+void _enParityCheck;
 
 /** Normalizes any BCP-47 language tag (e.g. `pl-PL`) to a supported `StudioLocale`. */
 export function toStudioLocale(language: string | undefined): StudioLocale {

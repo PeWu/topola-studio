@@ -914,7 +914,7 @@ test('rejects empty/0-person GEDCOM, deduplicates re-uploaded filenames, and ski
     mimeType: 'text/plain',
     buffer: Buffer.from('', 'utf8'),
   });
-  await expect(page.getByTestId('launcher-error')).toContainText('no individuals');
+  await expect(page.getByTestId('launcher-error')).toContainText('no people');
   await expect(page.locator('[data-testid^="stored-tree-"]')).toHaveCount(0);
 
   // Header-only 0-person file
@@ -923,7 +923,7 @@ test('rejects empty/0-person GEDCOM, deduplicates re-uploaded filenames, and ski
     mimeType: 'text/plain',
     buffer: Buffer.from('0 HEAD\n1 CHAR UTF-8\n0 TRLR\n', 'utf8'),
   });
-  await expect(page.getByTestId('launcher-error')).toContainText('no individuals');
+  await expect(page.getByTestId('launcher-error')).toContainText('no people');
   await expect(page.locator('[data-testid^="stored-tree-"]')).toHaveCount(0);
 
   // HTTP 500 remote URL must NOT offer CORS proxy

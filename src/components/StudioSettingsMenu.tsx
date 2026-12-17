@@ -158,7 +158,7 @@ export function StudioSettingsMenu({
                         </button>
                       </div>
                       <div className="mt-0.5 truncate font-mono text-[10px] text-slate-500">
-                        sha256: {rec.sha256.slice(0, 16)}…
+                        {t('gateFieldSha256')}: {rec.sha256.slice(0, 16)}…
                       </div>
                     </li>
                   ))}
