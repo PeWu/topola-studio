@@ -327,7 +327,7 @@ export function PersonSearch({
                       )}
                       {c.source === 'remote' && (
                         <span className="rounded bg-amber-100 px-1 text-[10px] text-amber-800">
-                          WikiTree
+                          {t('wikitreeBadge')}
                         </span>
                       )}
                     </div>

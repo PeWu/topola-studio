@@ -127,7 +127,7 @@ export function DataLoaderPanel({
     e.preventDefault();
     const trimmed = wtId.trim();
     if (!isValidWikiTreeId(trimmed)) {
-      setLocalError(`${t('errInvalidWikiTreeId')} ("${trimmed}")`);
+      setLocalError(t('errInvalidWikiTreeId', { id: trimmed }));
       return;
     }
     openSource({ kind: 'wikitree', wikitreeId: trimmed }, 'wikitree');

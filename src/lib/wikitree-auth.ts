@@ -4,6 +4,19 @@ import type { SearchCandidate } from '@oaksjs/shell';
 const WIKITREE_APP_ID = 'topola-studio';
 const USER_STORAGE_KEY = 'topola-studio:wikitree-user:v1';
 
+/** Error thrown when a WikiTree API request returns a non-OK HTTP status. */
+export class WikiTreeApiError extends Error {
+  readonly status: number;
+  readonly statusText: string;
+
+  constructor(status: number, statusText: string) {
+    super(`WikiTree API HTTP ${status} ${statusText}`);
+    this.name = 'WikiTreeApiError';
+    this.status = status;
+    this.statusText = statusText;
+  }
+}
+
 /** Authenticated WikiTree member session metadata cached in localStorage. */
 export interface WikiTreeUser {
   userId: number;
@@ -170,7 +183,7 @@ async function postWikiTreeApi(
     signal,
   });
   if (!resp.ok) {
-    throw new Error(`WikiTree API HTTP ${resp.status} ${resp.statusText}`);
+    throw new WikiTreeApiError(resp.status, resp.statusText);
   }
   return resp.json();
 }

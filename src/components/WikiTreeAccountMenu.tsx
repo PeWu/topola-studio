@@ -26,11 +26,16 @@ interface Props {
   onRefreshWatchlist: () => void;
 }
 
-function formatLifespan(item: WikiTreeWatchlistItem): string | null {
+function formatLifespan(
+  item: WikiTreeWatchlistItem,
+  t: (key: 'lifespanBorn' | 'lifespanDied', opts: { year: string }) => string,
+): string | null {
   if (!item.birthYear && !item.deathYear) return null;
   if (item.birthYear && item.deathYear) return `${item.birthYear}–${item.deathYear}`;
-  if (item.birthYear) return item.isLiving ? `b. ${item.birthYear}` : `${item.birthYear}–`;
-  return `d. ${item.deathYear}`;
+  if (item.birthYear) {
+    return item.isLiving ? t('lifespanBorn', { year: item.birthYear }) : `${item.birthYear}–`;
+  }
+  return t('lifespanDied', { year: item.deathYear! });
 }
 
 /**
@@ -157,7 +162,7 @@ export function WikiTreeAccountMenu({
           ) : (
             <div data-testid="wikitree-menu-watchlist" className="max-h-56 overflow-y-auto">
               {watchlist.slice(0, 12).map((item) => {
-                const lifespan = formatLifespan(item);
+                const lifespan = formatLifespan(item, t);
                 return (
                   <DropdownMenu.Item
                     key={item.name}
