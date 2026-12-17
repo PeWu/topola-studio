@@ -208,5 +208,7 @@
   "railClickFocusHint": "Focus Pane {{number}} ({{title}})",
   "vizInfoUseInPaneBtn": "Open in Pane {{number}}",
   "devModeShort": "Dev Mode",
-  "devModeBannerPane": "Pane {{number}}"
+  "devModeBannerPane": "Pane {{number}}",
+  "staticSourceErrorTitle": "Could not load family tree",
+  "retryLoadBtn": "Retry"
 }

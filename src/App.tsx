@@ -104,6 +104,7 @@ import {
   saveCustomPlugins,
   type RegistryPluginEntry,
 } from './lib/registry.js';
+import { getConfiguredStaticUrl, resolveGedcomUrl } from './lib/static-url.js';
 import {
   isCustomManifestUrl,
   parseStudioUrl,
@@ -292,11 +293,17 @@ function buildInitialPanesMap(url: StudioUrlState): Record<PaneId, PaneRecord> {
 
 /** Root Topola Studio application shell coordinating datasets, multi-pane OAKS plugins, settings, and URL state. */
 export function App() {
-  const initialUrl = useMemo(() => parseStudioUrl(window.location.search), []);
+  const staticGedcomUrl = useMemo(() => getConfiguredStaticUrl(), []);
+  const isStaticMode = Boolean(staticGedcomUrl);
+  const initialUrl = useMemo(
+    () => parseStudioUrl(window.location.search, { staticUrl: staticGedcomUrl }),
+    [staticGedcomUrl],
+  );
 
-  // Auto-load data only when explicit ?source=, ?embed=1, or custom ?plugin= URL is present;
+  // Auto-load data when a fixed static GEDCOM URL, explicit ?source=, ?embed=1, or custom ?plugin= URL is present;
   // otherwise start in the unified shell with VisualizationRail on the left and DataLoaderPanel in the center.
   const autoLoadOnBoot =
+    isStaticMode ||
     initialUrl.embed ||
     initialUrl.hasExplicitSource ||
     initialUrl.panes.some((p) => isCustomManifestUrl(p));
@@ -600,7 +607,7 @@ export function App() {
         registryUrl: registryUrlParam,
         ...overrides,
       };
-      const nextUrl = serializeStudioUrl(next, defaultSettingsByPane);
+      const nextUrl = serializeStudioUrl(next, defaultSettingsByPane, { omitSource: isStaticMode });
       if (
         window.location.search === nextUrl ||
         `?${window.location.search.replace(/^\?/, '')}` === nextUrl
@@ -613,7 +620,7 @@ export function App() {
         window.history.replaceState(null, '', nextUrl);
       }
     },
-    [embed, registryUrlParam],
+    [embed, isStaticMode, registryUrlParam],
   );
 
   // Refresh IndexedDB stored tree list
@@ -681,7 +688,7 @@ export function App() {
           ds = loaded.dataSource;
         } else if (spec.kind === 'url') {
           const loaded = await loadGedcomFromUrl({
-            url: spec.url,
+            url: resolveGedcomUrl(spec.url),
             useCorsProxy: Boolean(spec.useCorsProxy),
             allowCorsProxyFallback: false,
             corsProxyUrl: CORS_PROXY_URL,
@@ -752,7 +759,9 @@ export function App() {
         }
         ds = searchEngineRef.current.observeDataSource(ds);
 
-        setRecentDatasets(recordRecentDataset(spec, info.label, info.personCount));
+        if (!isStaticMode) {
+          setRecentDatasets(recordRecentDataset(spec, info.label, info.personCount));
+        }
 
         if (options?.resetPluginState) {
           setPanesById((prev) => {
@@ -801,7 +810,12 @@ export function App() {
         if (shouldOfferCorsProxy(spec, err) && spec.kind === 'url') {
           setCorsRetrySpec({ ...spec, useCorsProxy: true });
         }
-        if (options?.openModalOnError !== false && dataSourceRef.current && spec.kind !== 'demo') {
+        if (
+          !isStaticMode &&
+          options?.openModalOnError !== false &&
+          dataSourceRef.current &&
+          spec.kind !== 'demo'
+        ) {
           setSourceModalOpen(true);
         }
         return null;
@@ -811,7 +825,7 @@ export function App() {
         }
       }
     },
-    [onWikiTreeHost],
+    [isStaticMode, onWikiTreeHost],
   );
 
   // Pool management helpers (multi-pane aware)
@@ -1719,8 +1733,9 @@ export function App() {
   useEffect(() => {
     const onPopState = () => {
       skipHistoryPushRef.current = true;
-      const parsed = parseStudioUrl(window.location.search);
+      const parsed = parseStudioUrl(window.location.search, { staticUrl: staticGedcomUrl });
       const shouldBeEmpty =
+        !isStaticMode &&
         !parsed.embed &&
         !parsed.hasExplicitSource &&
         !parsed.panes.some((p) => isCustomManifestUrl(p));
@@ -1864,8 +1879,10 @@ export function App() {
     evictWarmPanesForPane,
     getActiveSessionForPane,
     getAllActivePaneSessions,
+    isStaticMode,
     mountVisiblePanes,
     resolveAndRequestPluginForPane,
+    staticGedcomUrl,
     updatePaneRecord,
   ]);
 
@@ -1894,6 +1911,7 @@ export function App() {
   };
 
   const handleBackToDataLoader = () => {
+    if (isStaticMode) return;
     for (const paneId of Array.from(mountSeqByPaneRef.current.keys())) {
       mountSeqByPaneRef.current.set(paneId, (mountSeqByPaneRef.current.get(paneId) ?? 0) + 1);
     }
@@ -2071,7 +2089,7 @@ export function App() {
   };
 
   useEffect(() => {
-    if (embed) return;
+    if (embed || isStaticMode) return;
     const onDragEnter = (e: DragEvent) => {
       if (e.dataTransfer?.types.includes('Files')) {
         dragDepthRef.current += 1;
@@ -2106,7 +2124,7 @@ export function App() {
       window.removeEventListener('dragover', onDragOver);
       window.removeEventListener('drop', onDrop);
     };
-  }, [embed]);
+  }, [embed, isStaticMode]);
 
   const handleDeleteStoredTree = async (id: string) => {
     await treeStoreRef.current.deleteTree(id);
@@ -2721,8 +2739,16 @@ export function App() {
   const anyPaneInErrorBeforeData =
     !hasData && visiblePaneIds.some((id) => panesById[id]?.paneState === 'error');
   const showDataLoader =
-    !embed && !hasData && !initialBooting && !pendingGateCtx && !anyPaneInErrorBeforeData;
-  const hideSplitWorkspace = showDataLoader || (!hasData && !anyPaneInErrorBeforeData);
+    !embed &&
+    !isStaticMode &&
+    !hasData &&
+    !initialBooting &&
+    !pendingGateCtx &&
+    !anyPaneInErrorBeforeData;
+  const showStaticSourceError =
+    isStaticMode && !hasData && !initialBooting && !sourceLoading && Boolean(sourceError);
+  const hideSplitWorkspace =
+    showDataLoader || showStaticSourceError || (!hasData && !anyPaneInErrorBeforeData);
 
   return (
     <div className="relative flex h-full w-full flex-col overflow-hidden bg-slate-50 text-slate-900">
@@ -2762,19 +2788,29 @@ export function App() {
           className="flex min-h-14 shrink-0 flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-white px-3 py-2 shadow-2xs sm:h-14 sm:flex-nowrap sm:gap-3 sm:px-4 sm:py-0"
         >
           <div className="flex min-w-0 flex-1 items-center gap-2 sm:flex-initial sm:gap-3">
-            <button
-              type="button"
-              data-testid="btn-brand-home"
-              onClick={handleBackToDataLoader}
-              title={t('datasetMenuBackLauncher')}
-              aria-label={t('datasetMenuBackLauncher')}
-              className="flex shrink-0 cursor-pointer items-center gap-2 rounded-lg font-bold tracking-tight text-slate-900 hover:opacity-85 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none"
-            >
-              <BrandIcon className="h-8 w-8 shrink-0 rounded-lg shadow-xs" />
-              <span className={hasData ? 'hidden lg:inline' : 'inline'}>{t('appTitle')}</span>
-            </button>
+            {isStaticMode ? (
+              <div
+                data-testid="brand-home-static"
+                className="flex shrink-0 items-center gap-2 rounded-lg font-bold tracking-tight text-slate-900"
+              >
+                <BrandIcon className="h-8 w-8 shrink-0 rounded-lg shadow-xs" />
+                <span className={hasData ? 'hidden lg:inline' : 'inline'}>{t('appTitle')}</span>
+              </div>
+            ) : (
+              <button
+                type="button"
+                data-testid="btn-brand-home"
+                onClick={handleBackToDataLoader}
+                title={t('datasetMenuBackLauncher')}
+                aria-label={t('datasetMenuBackLauncher')}
+                className="flex shrink-0 cursor-pointer items-center gap-2 rounded-lg font-bold tracking-tight text-slate-900 hover:opacity-85 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none"
+              >
+                <BrandIcon className="h-8 w-8 shrink-0 rounded-lg shadow-xs" />
+                <span className={hasData ? 'hidden lg:inline' : 'inline'}>{t('appTitle')}</span>
+              </button>
+            )}
 
-            {hasData && (
+            {hasData && !isStaticMode && (
               <DatasetSwitcherMenu
                 currentSpec={sourceSpec}
                 currentLabel={sourceInfo?.label ?? t('sourceBtn')}
@@ -3221,7 +3257,51 @@ export function App() {
               />
             )}
 
-            {sourceLoading && hasData && (
+            {showStaticSourceError && (
+              <div
+                data-testid="static-source-error"
+                className="absolute inset-0 z-10 flex items-center justify-center p-6"
+              >
+                <div className="w-full max-w-md rounded-2xl border border-red-200 bg-white p-6 shadow-sm">
+                  <div className="flex items-start gap-3">
+                    <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-red-600" />
+                    <div className="min-w-0 flex-1">
+                      <h2 className="text-sm font-semibold text-slate-900">
+                        {t('staticSourceErrorTitle')}
+                      </h2>
+                      <p className="mt-1 text-xs break-words text-slate-600">{sourceError}</p>
+                      <div className="mt-4 flex flex-wrap gap-2">
+                        <button
+                          type="button"
+                          data-testid="btn-static-source-retry"
+                          onClick={() =>
+                            void handleSwitchSource(sourceSpec, { openModalOnError: false })
+                          }
+                          className="rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-700"
+                        >
+                          {t('retryLoadBtn')}
+                        </button>
+                        {corsRetrySpec && (
+                          <button
+                            type="button"
+                            data-testid="btn-static-source-cors-retry"
+                            onClick={() =>
+                              void handleSwitchSource(corsRetrySpec, { openModalOnError: false })
+                            }
+                            className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-900 hover:bg-amber-100"
+                          >
+                            {t('corsProxyRetryBtn')}
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {((sourceLoading && (hasData || isStaticMode)) ||
+              (isStaticMode && initialBooting && !hasData)) && (
               <div
                 data-testid="workspace-loading-overlay"
                 className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center bg-slate-50/80"
@@ -3359,36 +3439,38 @@ export function App() {
       )}
 
       {/* Modals */}
-      <SourceModal
-        open={sourceModalOpen}
-        onOpenChange={setSourceModalOpen}
-        storedTrees={storedTrees}
-        corsProxyUrl={CORS_PROXY_URL}
-        canRetryWithCorsProxy={Boolean(corsRetrySpec)}
-        onRetryWithCorsProxy={() => {
-          if (corsRetrySpec) {
-            void handleSwitchSource(corsRetrySpec);
-          }
-        }}
-        loading={sourceLoading}
-        error={sourceError}
-        onClearError={() => {
-          setSourceError(null);
-          setCorsRetrySpec(null);
-          setPrivateProfileAuthId(null);
-        }}
-        wikiTreeUser={wikiTreeUser}
-        wikiTreeAuthChecking={wikiTreeAuthChecking}
-        privateProfileAuthId={privateProfileAuthId}
-        onWikiTreeSignIn={handleWikiTreeSignIn}
-        onWikiTreeSignOut={handleWikiTreeSignOut}
-        onSwitchSample={(spec) => void handleSwitchSource(spec)}
-        onUploadFile={(f) => void handleUploadFile(f)}
-        onOpenStoredTree={(id) => void handleSwitchSource({ kind: 'local', treeId: id })}
-        onDeleteStoredTree={(id) => void handleDeleteStoredTree(id)}
-        onLoadUrl={(url) => void handleSwitchSource({ kind: 'url', url })}
-        onLoadWikiTree={(wikitreeId) => void handleSwitchSource({ kind: 'wikitree', wikitreeId })}
-      />
+      {!isStaticMode && (
+        <SourceModal
+          open={sourceModalOpen}
+          onOpenChange={setSourceModalOpen}
+          storedTrees={storedTrees}
+          corsProxyUrl={CORS_PROXY_URL}
+          canRetryWithCorsProxy={Boolean(corsRetrySpec)}
+          onRetryWithCorsProxy={() => {
+            if (corsRetrySpec) {
+              void handleSwitchSource(corsRetrySpec);
+            }
+          }}
+          loading={sourceLoading}
+          error={sourceError}
+          onClearError={() => {
+            setSourceError(null);
+            setCorsRetrySpec(null);
+            setPrivateProfileAuthId(null);
+          }}
+          wikiTreeUser={wikiTreeUser}
+          wikiTreeAuthChecking={wikiTreeAuthChecking}
+          privateProfileAuthId={privateProfileAuthId}
+          onWikiTreeSignIn={handleWikiTreeSignIn}
+          onWikiTreeSignOut={handleWikiTreeSignOut}
+          onSwitchSample={(spec) => void handleSwitchSource(spec)}
+          onUploadFile={(f) => void handleUploadFile(f)}
+          onOpenStoredTree={(id) => void handleSwitchSource({ kind: 'local', treeId: id })}
+          onDeleteStoredTree={(id) => void handleDeleteStoredTree(id)}
+          onLoadUrl={(url) => void handleSwitchSource({ kind: 'url', url })}
+          onLoadWikiTree={(wikitreeId) => void handleSwitchSource({ kind: 'wikitree', wikitreeId })}
+        />
+      )}
 
       <PluginCatalogModal
         open={catalogModalOpen}

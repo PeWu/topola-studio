@@ -4,3 +4,5 @@ services:
     container_name: topola-studio
     ports:
       - '${PORT:-8080}:8080'
+    environment:
+      - STATIC_URL=${STATIC_URL:-}

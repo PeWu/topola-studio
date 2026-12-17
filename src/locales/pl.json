@@ -210,5 +210,7 @@
   "railClickFocusHint": "Przejdź do panelu {{number}} ({{title}})",
   "vizInfoUseInPaneBtn": "Otwórz w panelu {{number}}",
   "devModeShort": "Tryb Dev",
-  "devModeBannerPane": "Panel {{number}}"
+  "devModeBannerPane": "Panel {{number}}",
+  "staticSourceErrorTitle": "Nie udało się wczytać drzewa rodzinnego",
+  "retryLoadBtn": "Spróbuj ponownie"
 }

@@ -25,6 +25,123 @@ pnpm format:check     # Verify Prettier formatting
 
 By default, Topola Studio loads plugins from https://pewu.github.io/oaks-registry/registry.json. Override the registry feed during local development with `VITE_REGISTRY_URL=<url>` or via the `?registry=<url>` query parameter.
 
+## Self-Hosting
+
+Topola Studio is a 100% client-side static application. You can host the built `dist/` directory on any static web server (GitHub Pages, Netlify, Nginx, Caddy, etc.):
+
+```bash
+pnpm install
+pnpm build:gh-pages
+```
+
+### Build for your own data only (Single-Tree Mode)
+
+You can deploy Topola Studio in a "single-tree mode" that automatically loads a fixed GEDCOM (`.ged`) or GEDZIP (`.gdz`) file and hides the dataset switcher and upload UI.
+
+Set `VITE_STATIC_URL` to a remote URL or a relative path (for example, `family.ged` placed in `public/family.ged`) when running or building:
+
+Run locally with a fixed GEDCOM URL:
+
+```bash
+VITE_STATIC_URL=https://example.org/sample.ged pnpm dev
+```
+
+Build a static bundle with a fixed GEDCOM URL:
+
+```bash
+VITE_STATIC_URL=https://example.org/sample.ged pnpm build:gh-pages
+```
+
+Or bundle a local file placed in `public/family.ged` (or `public/family.gdz`):
+
+```bash
+VITE_STATIC_URL=family.ged pnpm build:gh-pages
+```
+
+Upload the resulting `dist/` directory to your web server.
+
+## Docker Container Deployment
+
+Topola Studio can be run locally or deployed to cloud environments using Docker and Docker Compose.
+
+### Running with Docker Compose
+
+To pull and run the official published image (`ghcr.io/pewu/topola-studio:latest`) using Docker Compose:
+
+```bash
+docker compose up
+```
+
+To build from local source and start:
+
+```bash
+docker compose -f docker-compose.build.yml up
+```
+
+To force a rebuild from source and start:
+
+```bash
+docker compose -f docker-compose.build.yml up --build
+```
+
+#### Custom Port and Static URL
+
+You can customize the host port (`PORT`, default: `8080`) and pre-load a fixed tree URL (`STATIC_URL`) using environment variables or a `.env` file:
+
+```bash
+PORT=3000 STATIC_URL=https://example.org/sample.ged docker compose up
+```
+
+Or when building from source:
+
+```bash
+PORT=3000 STATIC_URL=https://example.org/sample.ged docker compose -f docker-compose.build.yml up
+```
+
+### Running Topola Studio with Docker
+
+To pull and run Topola Studio:
+
+```bash
+docker run -d -p 8080:8080 ghcr.io/pewu/topola-studio:latest
+```
+
+Open your web browser and go to `http://localhost:8080` to explore local GEDCOM files or remote URLs.
+
+### Running with Your Own Data (Zero-Build Run)
+
+You can serve a standalone, pre-loaded family tree with zero compilation by mounting your family tree data (a `.ged` file or a `.gdz` archive containing photos) directly into the running container and setting `STATIC_URL`:
+
+```bash
+docker run -d -p 8080:8080 \
+  -e STATIC_URL=my_family.gdz \
+  -v ./my_family.gdz:/app/public/my_family.gdz:ro \
+  ghcr.io/pewu/topola-studio:latest
+```
+
+You can also point `STATIC_URL` at any remote `.ged` or `.gdz` URL without mounting a file:
+
+```bash
+docker run -d -p 8080:8080 \
+  -e STATIC_URL=https://example.org/sample.ged \
+  ghcr.io/pewu/topola-studio:latest
+```
+
+### Building the Base Image Locally
+
+To build the base image from source:
+
+```bash
+docker build -t topola-studio -f docker/Dockerfile .
+```
+
+### Ready-To-Use Standalone Templates
+
+For creating completely self-contained Docker images that bundle your genealogy data and serve it instantly, see these pre-configured examples:
+
+1. **[Simple Standalone Tree](docker/examples/simple/)**: Packages and pre-loads a `.ged` file directly inside a custom image.
+2. **[Standalone Tree with Photos](docker/examples/photos/)**: Packages your `family.ged` and a `photos/` folder into a `.gdz` archive on-the-fly.
+
 ## License
 
 Apache-2.0

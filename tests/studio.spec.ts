@@ -1395,6 +1395,85 @@ test('plugin description renders inline Markdown (underscore italics and links) 
   await expect(card).not.toContainText('[Arbre-o-matic]');
 });
 
+test('fixed GEDCOM (single-tree mode) auto-loads relative static URL, hides dataset switcher, and omits source from URL', async ({
+  page,
+}) => {
+  await page.route('**/*', async (route) => {
+    const req = route.request();
+    const url = new URL(req.url());
+    if (req.resourceType() === 'document' && url.pathname === '/') {
+      const response = await route.fetch();
+      const body = (await response.text()).replace('{{ env `STATIC_URL` | html }}', 'family.ged');
+      await route.fulfill({ response, body });
+      return;
+    }
+    if (url.pathname === '/family.ged') {
+      await route.fulfill({
+        status: 200,
+        contentType: 'text/plain; charset=utf-8',
+        body: SAMPLE_REMOTE_GED,
+      });
+      return;
+    }
+    await route.continue();
+  });
+
+  // Even when ?source=demo is passed, single-tree mode stays pinned to STATIC_URL.
+  await page.goto('/?plugin=person-info-oaks&source=demo');
+
+  const infoFrame = page.frameLocator('iframe[data-oaks-plugin="person-info-oaks"]');
+  await expect(infoFrame.locator('h1')).toContainText('Maria Curie-Skłodowska');
+
+  await expect(page.getByTestId('brand-home-static')).toBeVisible();
+  await expect(page.getByTestId('btn-brand-home')).toBeHidden();
+  await expect(page.getByTestId('btn-dataset-switcher')).toBeHidden();
+  await expect(page.getByTestId('data-loader-panel')).toBeHidden();
+  await expect(page).not.toHaveURL(/[?&]source=/);
+});
+
+test('fixed GEDCOM (single-tree mode) shows error card instead of data loader on fetch failure and supports retry', async ({
+  page,
+}) => {
+  let attempts = 0;
+  await page.route('**/*', async (route) => {
+    const req = route.request();
+    const url = new URL(req.url());
+    if (req.resourceType() === 'document' && url.pathname === '/') {
+      const response = await route.fetch();
+      const body = (await response.text()).replace(
+        '{{ env `STATIC_URL` | html }}',
+        'flaky-family.ged',
+      );
+      await route.fulfill({ response, body });
+      return;
+    }
+    if (url.pathname === '/flaky-family.ged') {
+      attempts += 1;
+      if (attempts === 1) {
+        await route.fulfill({ status: 404, body: 'Not found' });
+      } else {
+        await route.fulfill({
+          status: 200,
+          contentType: 'text/plain; charset=utf-8',
+          body: SAMPLE_REMOTE_GED,
+        });
+      }
+      return;
+    }
+    await route.continue();
+  });
+
+  await page.goto('/?plugin=person-info-oaks');
+
+  await expect(page.getByTestId('static-source-error')).toBeVisible();
+  await expect(page.getByTestId('data-loader-panel')).toBeHidden();
+
+  await page.getByTestId('btn-static-source-retry').click();
+  const infoFrame = page.frameLocator('iframe[data-oaks-plugin="person-info-oaks"]');
+  await expect(infoFrame.locator('h1')).toContainText('Maria Curie-Skłodowska');
+  await expect(page.getByTestId('static-source-error')).toBeHidden();
+});
+
 const WIKITREE_APP_ORIGIN = 'https://apps.wikitree.com';
 const WIKITREE_APP_PREFIX = '/apps/wiech13/topola-studio';
 const WIKITREE_APP_URL = `${WIKITREE_APP_ORIGIN}${WIKITREE_APP_PREFIX}/`;
