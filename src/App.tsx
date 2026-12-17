@@ -83,6 +83,12 @@ import {
   type PresetLayoutId,
   type WorkspaceLayout,
 } from './lib/layout.js';
+import {
+  trackLocaleChange,
+  trackPluginLoad,
+  trackSourceLoad,
+  type SourceCacheStatus,
+} from './lib/analytics.js';
 import { buildWikiTreeStudioHref } from './lib/links.js';
 import { PersonSearchEngine } from './lib/person-search.js';
 import {
@@ -684,7 +690,12 @@ export function App() {
       spec: SourceSpec,
       preferredRoot?: string | null,
       preferredSelected?: string | null,
-      options?: { openLoaderOnError?: boolean; pushHistory?: boolean; resetPluginState?: boolean },
+      options?: {
+        openLoaderOnError?: boolean;
+        pushHistory?: boolean;
+        resetPluginState?: boolean;
+        fromUpload?: boolean;
+      },
     ) => {
       const seq = ++sourceSeqRef.current;
       setSourceLoading(true);
@@ -821,6 +832,15 @@ export function App() {
         setSelectedPersonId(nextSelected);
         selectedPersonIdRef.current = nextSelected;
         setDataLoaderOpen(false);
+        const sourceCache: SourceCacheStatus =
+          spec.kind === 'url' || spec.kind === 'wikitree'
+            ? 'fetched'
+            : spec.kind === 'local'
+              ? options?.fromUpload
+                ? 'uploaded'
+                : 'cached'
+              : 'bundled';
+        trackSourceLoad(spec.kind, sourceCache);
         return { ds, nextRoot, nextSelected };
       } catch (err) {
         if (seq !== sourceSeqRef.current) return null;
@@ -1224,6 +1244,7 @@ export function App() {
           warm.settings = { ...mountSettings };
           warm.session.setSettings(mountSettings);
         }
+        trackPluginLoad(meta.isCustom ? 'custom' : manifest.id, 'cached');
         return;
       }
 
@@ -1248,6 +1269,13 @@ export function App() {
       }));
 
       let createdEntry: WarmPaneEntry | null = null;
+      let wasBundleCached = false;
+      try {
+        const resolvedBundleUrl = new URL(manifest.bundleUrl, manifestBaseUrl).href;
+        wasBundleCached = bundleLoaderRef.current.hasCached(resolvedBundleUrl, manifest.sha256);
+      } catch {
+        wasBundleCached = false;
+      }
       try {
         const verified = await bundleLoaderRef.current.loadVerifiedBundle(
           manifest,
@@ -1362,6 +1390,11 @@ export function App() {
         await session.mountBundle(verified);
         if (seq !== mountSeqByPaneRef.current.get(paneId)) {
           evictWarmPane(paneKey);
+        } else {
+          trackPluginLoad(
+            meta.isCustom ? 'custom' : manifest.id,
+            wasBundleCached ? 'cached' : 'fetched',
+          );
         }
       } catch (err) {
         if (createdEntry) {
@@ -2093,7 +2126,7 @@ export function App() {
   };
 
   const handleSwitchSource = useCallback(
-    async (spec: SourceSpec, options?: { openLoaderOnError?: boolean }) => {
+    async (spec: SourceSpec, options?: { openLoaderOnError?: boolean; fromUpload?: boolean }) => {
       const res = await activateSourceSpec(spec, null, null, {
         ...options,
         pushHistory: true,
@@ -2224,7 +2257,7 @@ export function App() {
         const saved = await handleUploadFileToStore(file);
         await handleSwitchSource(
           { kind: 'local', treeId: saved.id },
-          { openLoaderOnError: Boolean(dataSourceRef.current) },
+          { openLoaderOnError: Boolean(dataSourceRef.current), fromUpload: true },
         );
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err);
@@ -2614,6 +2647,7 @@ export function App() {
     localeRef.current = nextLocale;
     void i18n.changeLanguage(nextLocale);
     savePreferredLocale(nextLocale);
+    trackLocaleChange(nextLocale);
     for (const active of getAllActivePaneSessions()) {
       active.session.setLocale(nextLocale);
       if (active.entry) active.entry.locale = nextLocale;

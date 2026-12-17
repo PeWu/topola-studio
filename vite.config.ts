@@ -19,13 +19,56 @@ function hostFrameSrcCspPlugin(strictFrameSrc: boolean): Plugin {
   };
 }
 
+/**
+ * Optionally injects the cookieless Umami analytics script when both
+ * `VITE_UMAMI_SCRIPT_URL` and `VITE_UMAMI_WEBSITE_ID` are set at build time.
+ * Always strips URL query strings and hashes so user dataset URLs / WikiTree IDs
+ * never leave the browser.
+ */
+function umamiAnalyticsPlugin(options: {
+  scriptUrl?: string;
+  websiteId?: string;
+  domains?: string;
+}): Plugin {
+  const scriptUrl = options.scriptUrl?.trim();
+  const websiteId = options.websiteId?.trim();
+  const domains = options.domains?.trim();
+
+  return {
+    name: 'topola-umami-analytics',
+    transformIndexHtml() {
+      if (!scriptUrl || !websiteId) return [];
+      const attrs: Record<string, string | boolean> = {
+        defer: true,
+        src: scriptUrl,
+        'data-website-id': websiteId,
+        'data-exclude-search': 'true',
+        'data-exclude-hash': 'true',
+      };
+      if (domains) {
+        attrs['data-domains'] = domains;
+      }
+      return [{ tag: 'script', attrs, injectTo: 'head' }];
+    },
+  };
+}
+
 export default defineConfig(() => {
   const base = process.env.VITE_BASE_URL || './';
   const strictFrameSrc = process.env.VITE_STRICT_FRAME_SRC === '1';
 
   return {
     base,
-    plugins: [react(), tailwindcss(), hostFrameSrcCspPlugin(strictFrameSrc)],
+    plugins: [
+      react(),
+      tailwindcss(),
+      hostFrameSrcCspPlugin(strictFrameSrc),
+      umamiAnalyticsPlugin({
+        scriptUrl: process.env.VITE_UMAMI_SCRIPT_URL,
+        websiteId: process.env.VITE_UMAMI_WEBSITE_ID,
+        domains: process.env.VITE_UMAMI_DOMAINS,
+      }),
+    ],
     server: {
       port: 3000,
       strictPort: false,
