@@ -1,5 +1,6 @@
 import { isValidWikiTreeId, type StoredTreeMetadata } from '@oaksjs/datasource';
 import {
+  ArrowLeft,
   ArrowRight,
   Clock,
   Database,
@@ -46,11 +47,12 @@ interface Props {
   onUploadFile: (file: File) => Promise<void>;
   onSelectSource: (source: SourceSpec) => void;
   onDeleteStoredTree?: (treeId: string) => void;
+  onCancel?: () => void;
 }
 
 /**
  * Centered data-loading view rendered inside the main workspace canvas when no dataset
- * is loaded yet (while the VisualizationRail stays visible on the left).
+ * is loaded yet, or non-destructively over an active workspace when switching sources.
  */
 export function DataLoaderPanel({
   recentDatasets,
@@ -71,6 +73,7 @@ export function DataLoaderPanel({
   onUploadFile,
   onSelectSource,
   onDeleteStoredTree,
+  onCancel,
 }: Props) {
   const { t, i18n } = useTranslation();
   const locale = toStudioLocale(i18n.language);
@@ -139,9 +142,21 @@ export function DataLoaderPanel({
       className="absolute inset-0 z-20 flex items-center justify-center overflow-y-auto bg-slate-50 bg-gradient-to-b from-slate-50 via-slate-50 to-blue-50/40 p-4 sm:p-6"
     >
       <div className="my-auto flex w-full max-w-3xl flex-col gap-5">
-        {/* Concise Heading */}
-        <div className="text-center">
-          <h1 className="text-xl font-extrabold tracking-tight text-slate-900 sm:text-2xl">
+        {/* Concise Heading (+ non-destructive Cancel / Back to tree when a dataset is active) */}
+        <div className="relative flex flex-wrap items-center justify-center gap-3">
+          {onCancel && (
+            <button
+              type="button"
+              data-testid="btn-loader-cancel"
+              disabled={busy}
+              onClick={onCancel}
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-2xs transition hover:border-blue-400 hover:bg-blue-50 hover:text-blue-700 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none disabled:opacity-50 sm:absolute sm:left-0"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" />
+              <span>{t('launcherBackToTree')}</span>
+            </button>
+          )}
+          <h1 className="text-center text-xl font-extrabold tracking-tight text-slate-900 sm:text-2xl">
             {t('launcherHeadline')}
           </h1>
         </div>

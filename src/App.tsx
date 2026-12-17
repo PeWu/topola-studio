@@ -50,7 +50,6 @@ import { PluginCatalogModal } from './components/PluginCatalogModal.js';
 import { extractSchemaDefaults, QuickSettingsBar } from './components/QuickSettingsBar.js';
 import { SecurityGateModal, type PendingGateRequest } from './components/SecurityGateModal.js';
 import { SettingsDrawer } from './components/SettingsDrawer.js';
-import { SourceModal } from './components/SourceModal.js';
 import { SplitLayout } from './components/SplitLayout.js';
 import { StudioSettingsMenu } from './components/StudioSettingsMenu.js';
 import { VisualizationInfoModal } from './components/VisualizationInfoModal.js';
@@ -388,7 +387,7 @@ export function App() {
   const [exportingByPane, setExportingByPane] = useState<Record<PaneId, ExportFormat | null>>({});
   const [shareCopied, setShareCopied] = useState(false);
 
-  const [sourceModalOpen, setSourceModalOpen] = useState(false);
+  const [dataLoaderOpen, setDataLoaderOpen] = useState(false);
   const [catalogModalOpen, setCatalogModalOpen] = useState(false);
   const [infoModalPlugin, setInfoModalPlugin] = useState<RegistryPluginEntry | null>(null);
   const [settingsDrawerOpen, setSettingsDrawerOpen] = useState(false);
@@ -553,14 +552,31 @@ export function App() {
     };
   }, []);
 
-  // Workspace keyboard shortcuts: Escape restores maximized pane; Alt+1/2/3 focuses panes
+  // Workspace keyboard shortcuts: Escape closes non-destructive DataLoaderPanel or restores maximized pane; Alt+1/2/3 focuses panes
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (
         e.key === 'Escape' &&
+        dataLoaderOpen &&
+        dataSourceRef.current &&
+        !settingsDrawerOpen &&
+        !catalogModalOpen &&
+        !infoModalPlugin &&
+        !pendingGateCtx
+      ) {
+        e.preventDefault();
+        setDataLoaderOpen(false);
+        setSourceError(null);
+        setCorsRetrySpec(null);
+        setWtAuthPromptForError(false);
+        return;
+      }
+
+      if (
+        e.key === 'Escape' &&
         layoutRef.current.maximizedPaneId &&
         !settingsDrawerOpen &&
-        !sourceModalOpen &&
+        !dataLoaderOpen &&
         !catalogModalOpen &&
         !infoModalPlugin &&
         !pendingGateCtx
@@ -592,7 +608,7 @@ export function App() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [catalogModalOpen, infoModalPlugin, pendingGateCtx, settingsDrawerOpen, sourceModalOpen]);
+  }, [catalogModalOpen, dataLoaderOpen, infoModalPlugin, pendingGateCtx, settingsDrawerOpen]);
 
   // Sync URL permalinks + browser history (only while a dataset is loaded)
   const syncUrl = useCallback(
@@ -668,7 +684,7 @@ export function App() {
       spec: SourceSpec,
       preferredRoot?: string | null,
       preferredSelected?: string | null,
-      options?: { openModalOnError?: boolean; pushHistory?: boolean; resetPluginState?: boolean },
+      options?: { openLoaderOnError?: boolean; pushHistory?: boolean; resetPluginState?: boolean },
     ) => {
       const seq = ++sourceSeqRef.current;
       setSourceLoading(true);
@@ -804,7 +820,7 @@ export function App() {
         rootPersonIdRef.current = nextRoot;
         setSelectedPersonId(nextSelected);
         selectedPersonIdRef.current = nextSelected;
-        setSourceModalOpen(false);
+        setDataLoaderOpen(false);
         return { ds, nextRoot, nextSelected };
       } catch (err) {
         if (seq !== sourceSeqRef.current) return null;
@@ -823,11 +839,11 @@ export function App() {
         }
         if (
           !isStaticMode &&
-          options?.openModalOnError !== false &&
+          options?.openLoaderOnError !== false &&
           dataSourceRef.current &&
           spec.kind !== 'demo'
         ) {
-          setSourceModalOpen(true);
+          setDataLoaderOpen(true);
         }
         return null;
       } finally {
@@ -1789,7 +1805,7 @@ export function App() {
         initialUrl.source,
         initialUrl.rootPersonId,
         initialUrl.selectedPersonId,
-        { openModalOnError: false },
+        { openLoaderOnError: false },
       );
       if (src) {
         const explicit: Record<
@@ -1918,7 +1934,7 @@ export function App() {
             parsed.source,
             parsed.rootPersonId,
             parsed.selectedPersonId,
-            { openModalOnError: false },
+            { openLoaderOnError: false },
           );
           if (!res) return;
           clearWarmPool();
@@ -2063,6 +2079,7 @@ export function App() {
       return next;
     });
     setSettingsDrawerOpen(false);
+    setDataLoaderOpen(false);
     setSourceError(null);
     setCorsRetrySpec(null);
     setWorkspaceToastError(null);
@@ -2076,7 +2093,7 @@ export function App() {
   };
 
   const handleSwitchSource = useCallback(
-    async (spec: SourceSpec, options?: { openModalOnError?: boolean }) => {
+    async (spec: SourceSpec, options?: { openLoaderOnError?: boolean }) => {
       const res = await activateSourceSpec(spec, null, null, {
         ...options,
         pushHistory: true,
@@ -2112,6 +2129,12 @@ export function App() {
                 pluginState: null,
                 queryCache: queryCacheRef.current,
               });
+              if (
+                dataSourceRef.current !== res.ds ||
+                getActiveSessionForPane(paneId) !== liveSession
+              ) {
+                return;
+              }
               const activeKey = activePaneKeysRef.current.get(paneId);
               if (activeKey) {
                 const entry = panePoolRef.current.get(activeKey);
@@ -2122,6 +2145,12 @@ export function App() {
                 }
               }
             } catch (err) {
+              if (
+                dataSourceRef.current !== res.ds ||
+                getActiveSessionForPane(paneId) !== liveSession
+              ) {
+                return;
+              }
               updatePaneRecord(paneId, (prev) => ({
                 ...prev,
                 paneState: 'error',
@@ -2195,7 +2224,7 @@ export function App() {
         const saved = await handleUploadFileToStore(file);
         await handleSwitchSource(
           { kind: 'local', treeId: saved.id },
-          { openModalOnError: Boolean(dataSourceRef.current) },
+          { openLoaderOnError: Boolean(dataSourceRef.current) },
         );
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err);
@@ -2291,6 +2320,9 @@ export function App() {
   const handleSelectRegistryPlugin = useCallback(
     (entry: RegistryPluginEntry) => {
       setCatalogModalOpen(false);
+      if (dataSourceRef.current) {
+        setDataLoaderOpen(false);
+      }
       const param = pluginEntryKey(entry);
       const visibleIds = getLeafPaneIds(layoutRef.current.root);
       const targetPaneId = layoutRef.current.focusedPaneId;
@@ -2619,7 +2651,7 @@ export function App() {
     let sId = selectedPersonIdRef.current;
     if (!ds) {
       const loaded = await activateSourceSpec({ kind: 'demo' }, null, null, {
-        openModalOnError: false,
+        openLoaderOnError: false,
       });
       if (!loaded) return;
       ds = loaded.ds;
@@ -2870,10 +2902,8 @@ export function App() {
   const showDataLoader =
     !embed &&
     !isStaticMode &&
-    !hasData &&
-    !initialBooting &&
-    !pendingGateCtx &&
-    !anyPaneInErrorBeforeData;
+    ((!hasData && !initialBooting && !pendingGateCtx && !anyPaneInErrorBeforeData) ||
+      (hasData && dataLoaderOpen));
   const showStaticSourceError =
     isStaticMode && !hasData && !initialBooting && !sourceLoading && Boolean(sourceError);
   const hideSplitWorkspace =
@@ -2947,8 +2977,7 @@ export function App() {
                 loading={sourceLoading}
                 recentDatasets={recentDatasets}
                 onSwitchSource={(spec) => void handleSwitchSource(spec)}
-                onOpenSourceModal={() => setSourceModalOpen(true)}
-                onBackToLauncher={handleBackToDataLoader}
+                onOpenDataLoader={() => setDataLoaderOpen(true)}
               />
             )}
           </div>
@@ -3238,7 +3267,7 @@ export function App() {
 
         {/* Center Column: Contextual Quick-Config Bar + SplitLayout / Data Loader */}
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-          {!embed && settingsTargetHasSettings && (
+          {!embed && settingsTargetHasSettings && !showDataLoader && (
             <QuickSettingsBar
               schema={settingsTargetPane.settingsSchema}
               values={settingsTargetPane.settings}
@@ -3312,7 +3341,7 @@ export function App() {
                 canRetryWithCorsProxy={Boolean(corsRetrySpec)}
                 onRetryWithCorsProxy={() => {
                   if (corsRetrySpec) {
-                    void handleSwitchSource(corsRetrySpec, { openModalOnError: false });
+                    void handleSwitchSource(corsRetrySpec, { openLoaderOnError: false });
                   }
                 }}
                 canSignInWikiTree={wtAuthPromptForError}
@@ -3331,9 +3360,19 @@ export function App() {
                 }}
                 onUploadFile={(f) => handleUploadFile(f)}
                 onSelectSource={(spec) =>
-                  void handleSwitchSource(spec, { openModalOnError: false })
+                  void handleSwitchSource(spec, { openLoaderOnError: false })
                 }
                 onDeleteStoredTree={(id) => void handleDeleteStoredTree(id)}
+                onCancel={
+                  hasData
+                    ? () => {
+                        setDataLoaderOpen(false);
+                        setSourceError(null);
+                        setCorsRetrySpec(null);
+                        setWtAuthPromptForError(false);
+                      }
+                    : undefined
+                }
               />
             )}
 
@@ -3355,7 +3394,7 @@ export function App() {
                           type="button"
                           data-testid="btn-static-source-retry"
                           onClick={() =>
-                            void handleSwitchSource(sourceSpec, { openModalOnError: false })
+                            void handleSwitchSource(sourceSpec, { openLoaderOnError: false })
                           }
                           className="rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-700"
                         >
@@ -3366,7 +3405,7 @@ export function App() {
                             type="button"
                             data-testid="btn-static-source-cors-retry"
                             onClick={() =>
-                              void handleSwitchSource(corsRetrySpec, { openModalOnError: false })
+                              void handleSwitchSource(corsRetrySpec, { openLoaderOnError: false })
                             }
                             className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-900 hover:bg-amber-100"
                           >
@@ -3519,41 +3558,6 @@ export function App() {
       )}
 
       {/* Modals */}
-      {!isStaticMode && (
-        <SourceModal
-          open={sourceModalOpen}
-          onOpenChange={setSourceModalOpen}
-          storedTrees={storedTrees}
-          corsProxyUrl={CORS_PROXY_URL}
-          canRetryWithCorsProxy={Boolean(corsRetrySpec)}
-          onRetryWithCorsProxy={() => {
-            if (corsRetrySpec) {
-              void handleSwitchSource(corsRetrySpec);
-            }
-          }}
-          canSignInWikiTree={wtAuthPromptForError}
-          wtUser={wtUser}
-          wtAuthChecking={wtAuthChecking}
-          wtWatchlist={wtWatchlist}
-          wtWatchlistTotal={wtWatchlistTotal}
-          wtWatchlistLoading={wtWatchlistLoading}
-          onWikiTreeLogin={handleWikiTreeLogin}
-          loading={sourceLoading}
-          error={sourceError}
-          onClearError={() => {
-            setSourceError(null);
-            setCorsRetrySpec(null);
-            setWtAuthPromptForError(false);
-          }}
-          onSwitchSample={(spec) => void handleSwitchSource(spec)}
-          onUploadFile={(f) => void handleUploadFile(f)}
-          onOpenStoredTree={(id) => void handleSwitchSource({ kind: 'local', treeId: id })}
-          onDeleteStoredTree={(id) => void handleDeleteStoredTree(id)}
-          onLoadUrl={(url) => void handleSwitchSource({ kind: 'url', url })}
-          onLoadWikiTree={(wikitreeId) => void handleSwitchSource({ kind: 'wikitree', wikitreeId })}
-        />
-      )}
-
       <PluginCatalogModal
         open={catalogModalOpen}
         onOpenChange={setCatalogModalOpen}
@@ -3573,7 +3577,7 @@ export function App() {
             { ds: DataSource; rootId: string | null; selId: string | null } | undefined;
           if (!dataSourceRef.current) {
             const loaded = await activateSourceSpec({ kind: 'demo' }, null, null, {
-              openModalOnError: false,
+              openLoaderOnError: false,
             });
             if (!loaded) return;
             overrideSource = {
