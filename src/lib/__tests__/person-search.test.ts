@@ -29,4 +29,56 @@ describe('PersonSearchEngine', () => {
     expect(results).toHaveLength(10);
     expect(results[0]?.name).toBe('Anna Person1');
   });
+
+  it('unescapes GEDCOM 5.5.1 and 7.0 @ characters when indexing spouse surnames', () => {
+    const engine = new PersonSearchEngine();
+    engine.upsert([
+      { id: 'I1', name: 'Anna Nowak', source: 'local' },
+      { id: 'I2', name: 'Jan @Home', source: 'local' },
+    ]);
+    engine.indexGedcomRecords([
+      {
+        level: 0,
+        pointer: '',
+        tag: 'HEAD',
+        data: '',
+        tree: [
+          {
+            level: 1,
+            pointer: '',
+            tag: 'GEDC',
+            data: '',
+            tree: [{ level: 2, pointer: '', tag: 'VERS', data: '5.5.1', tree: [] }],
+          },
+        ],
+      },
+      {
+        level: 0,
+        pointer: '@I1@',
+        tag: 'INDI',
+        data: '',
+        tree: [{ level: 1, pointer: '', tag: 'NAME', data: 'Anna /Nowak/', tree: [] }],
+      },
+      {
+        level: 0,
+        pointer: '@I2@',
+        tag: 'INDI',
+        data: '',
+        tree: [{ level: 1, pointer: '', tag: 'NAME', data: 'Jan /@@Home/', tree: [] }],
+      },
+      {
+        level: 0,
+        pointer: '@F1@',
+        tag: 'FAM',
+        data: '',
+        tree: [
+          { level: 1, pointer: '', tag: 'HUSB', data: '@I2@', tree: [] },
+          { level: 1, pointer: '', tag: 'WIFE', data: '@I1@', tree: [] },
+        ],
+      },
+    ]);
+
+    const results = engine.searchLocal('Anna @Home');
+    expect(results[0]?.id).toBe('I1');
+  });
 });

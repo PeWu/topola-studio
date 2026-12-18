@@ -9,6 +9,8 @@ import type {
 } from '@oaksjs/plugin/types';
 import {
   foldDiacritics,
+  isGedcom7,
+  unescapeGedcomText,
   type DataSource,
   type HybridSearchResult,
   type SearchCandidate,
@@ -30,21 +32,21 @@ function pointerToId(raw: string | undefined): string {
   return trimmed && trimmed !== 'VOID' ? trimmed : '';
 }
 
-function fullValue(entry: GedcomRecord | undefined): string {
+function fullValue(entry: GedcomRecord | undefined, gedcom7 = false): string {
   if (!entry) return '';
   const tree = entry.tree;
   if (!tree || tree.length === 0) {
-    return (entry.data ?? '').trim();
+    return unescapeGedcomText(entry.data ?? '', gedcom7).trim();
   }
-  let text = entry.data ?? '';
+  let text = unescapeGedcomText(entry.data ?? '', gedcom7);
   for (const child of tree) {
-    if (child.tag === 'CONC') text += child.data ?? '';
-    else if (child.tag === 'CONT') text += `\n${child.data ?? ''}`;
+    if (child.tag === 'CONC') text += unescapeGedcomText(child.data ?? '', gedcom7);
+    else if (child.tag === 'CONT') text += `\n${unescapeGedcomText(child.data ?? '', gedcom7)}`;
   }
   return text.trim();
 }
 
-function extractGedcomSurnames(indi: GedcomRecord): string[] {
+function extractGedcomSurnames(indi: GedcomRecord, gedcom7 = false): string[] {
   const surnames: string[] = [];
   const add = (val: string) => {
     const trimmed = val.trim();
@@ -54,19 +56,19 @@ function extractGedcomSurnames(indi: GedcomRecord): string[] {
   };
   for (const child of indi.tree ?? []) {
     if (child.tag !== 'NAME') continue;
-    const raw = fullValue(child);
+    const raw = fullValue(child, gedcom7);
     let foundExplicit = false;
 
     const subTree = child.tree ?? [];
     let spfx = '';
     for (const sub of subTree) {
       if (sub.tag === 'SPFX') {
-        spfx = fullValue(sub);
+        spfx = fullValue(sub, gedcom7);
       }
     }
     for (const sub of subTree) {
       if (sub.tag === 'SURN') {
-        const surn = fullValue(sub);
+        const surn = fullValue(sub, gedcom7);
         if (surn) {
           add(surn);
           if (spfx) add(`${spfx} ${surn}`);
@@ -274,7 +276,8 @@ export class PersonSearchEngine {
   }
 
   /** Indexes spouse surname relationships and family graph edges from parsed GEDCOM records. */
-  indexGedcomRecords(records: readonly GedcomRecord[]): void {
+  indexGedcomRecords(records: readonly GedcomRecord[], gedcomVersion?: string): void {
+    const gedcom7 = isGedcom7({ records: [...records], gedcomVersion });
     const surnamesById = new Map<string, string[]>();
     const families: Array<{ partners: string[]; children: string[] }> = [];
 
@@ -282,7 +285,7 @@ export class PersonSearchEngine {
       if (rec.tag === 'INDI') {
         const id = pointerToId(rec.pointer);
         if (id) {
-          const surnames = extractGedcomSurnames(rec);
+          const surnames = extractGedcomSurnames(rec, gedcom7);
           if (surnames.length > 0) {
             surnamesById.set(id, surnames);
           }
@@ -370,7 +373,7 @@ export class PersonSearchEngine {
     if (res.format === 'gedcom') {
       const data = res.data as GedcomData;
       if (Array.isArray(data?.records)) {
-        this.indexGedcomRecords(data.records);
+        this.indexGedcomRecords(data.records, data.gedcomVersion);
       }
     } else if (res.format === 'wikitree') {
       const data = res.data as WikiTreeData;
