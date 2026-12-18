@@ -1,8 +1,10 @@
 # Multi-Pane Workspace Design (Option 2: Preset Layouts on a Split-Tree Foundation)
 
+> **Status:** Implemented. This document is kept as an architectural reference reflecting the shipped implementation.
+
 ## 1. Goals & Scope
 
-Topola Studio currently displays one OAKS visualization plugin at a time in a single container managed directly inside `src/App.tsx`. This design introduces a **multi-pane workspace** so users can view multiple synchronized visualizations simultaneously — starting with a `topola-viewer`-style default (large chart on the left, person details on the right).
+Topola Studio supports a **multi-pane workspace** so users can view multiple synchronized OAKS visualization plugins simultaneously — starting with a `topola-viewer`-style default (large chart on the left, person details on the right).
 
 ### Key Requirements
 
@@ -53,9 +55,9 @@ export interface WorkspaceLayout {
 - **`single`**:
   `leaf('pane-1')`
 - **`main-side`**:
-  `split('root', 'horizontal', 0.70, leaf('pane-1'), leaf('pane-2'))`
+  `split('split-root', 'horizontal', 0.70, leaf('pane-1'), leaf('pane-2'))`
 - **`main-two-right`**:
-  `split('root', 'horizontal', 0.65, leaf('pane-1'), split('right', 'vertical', 0.50, leaf('pane-2'), leaf('pane-3')))`
+  `split('split-root', 'horizontal', 0.65, leaf('pane-1'), split('split-right', 'vertical', 0.50, leaf('pane-2'), leaf('pane-3')))`
 
 #### Default Plugin Assignment per Slot
 
@@ -154,7 +156,7 @@ Because records are keyed by `paneId` rather than `pluginId`, two panes can safe
 
 ## 4. Cross-Pane Synchronization & Session Lifecycle
 
-Extract pane orchestration from `src/App.tsx` into a dedicated hook/controller (`src/hooks/usePaneManager.ts`).
+Pane pool and session container lifecycle are managed by `src/hooks/usePanePool.ts`, coordinated with URL state and data sources in `src/App.tsx`.
 
 ### 4.1 Shared Selection & Root Sync
 
@@ -206,7 +208,7 @@ All mounted `PaneSession`s share the same `dataSource`, `queryCache`, and `media
 ### New Files
 
 - `src/lib/layout.ts` — `LayoutNode`, `PresetLayoutId`, `WorkspaceLayout`, preset builders, tree traversal/update helpers (`getLeafPaneIds`, `updateSplitRatio`, `findSplitRatios`), ratio clamping, and `localStorage` persistence.
-- `src/hooks/usePaneManager.ts` — Per-pane state map, warm `PaneSession` pool, mount/evict/switchDataSource logic, approval queue, and cross-pane selection/root fan-out.
+- `src/hooks/usePanePool.ts` — Per-pane `PaneRecord` types, warm `PaneSession` LRU pool, dev session lifecycle, and container registration.
 - `src/components/LayoutPicker.tsx` — Top-bar 3-preset layout switcher (`Single`, `70/30`, `1+2`).
 - `src/components/SplitLayout.tsx` — Recursive split-tree renderer + `<SplitHandle />` with full-screen iframe drag shield and mobile tab-bar fallback.
 - `src/components/VisualizationPane.tsx` — Individual pane wrapper (optional header with slot badge, plugin dropdown, export, maximize/restore, iframe mount container, delayed booting spinner, error boundary).
@@ -217,7 +219,7 @@ All mounted `PaneSession`s share the same `dataSource`, `queryCache`, and `media
 - `src/components/VisualizationRail.tsx` — Render multi-pane slot badges (`1`/`2`/`3`) and focus ring; clicking loads into `focusedPaneId`.
 - `src/components/QuickSettingsBar.tsx` — Optional focused-pane badge/title prefix in multi-pane mode.
 - `src/components/SettingsDrawer.tsx` — Display target pane/plugin title in drawer header.
-- `src/App.tsx` — Wire `usePaneManager`, `<LayoutPicker />`, and `<SplitLayout />`; remove single-pane session boilerplate.
+- `src/App.tsx` — Wire `usePanePool`, `<LayoutPicker />`, and `<SplitLayout />`; coordinate cross-pane sync and URL state.
 - `src/locales/en.json` & `src/locales/pl.json` — Add i18n keys for layout presets, pane actions (maximize/restore, switch visualization), and focused-pane labels.
 - `tests/studio.spec.ts` — Add E2E coverage for multi-pane workflows.
 
@@ -227,13 +229,13 @@ All mounted `PaneSession`s share the same `dataSource`, `queryCache`, and `media
 
 Because Option 2 already uses `LayoutNode`, `paneId`-keyed `PaneRecord`s, and `<VisualizationPane />`, evolving to Option 3 later requires **no architectural rewrite**:
 
-| Layer                                  | Reused from Option 2 as-is                               | Added for Option 3                                                                                                                            |
-| -------------------------------------- | -------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Layout state (`layout.ts`)**         | `LayoutNode` tree, `updateSplitRatio`, `<SplitLayout />` | Tree mutations: `splitLeaf(tree, targetPaneId, newPaneId, side)`, `removeLeaf(tree, paneId)`, `moveLeaf(tree, srcPaneId, targetPaneId, side)` |
-| **Pane runtime (`usePaneManager.ts`)** | `Map<PaneId, PaneRecord>`, warm pool, cross-pane sync    | Dynamic `paneId` allocation (`pane-${nextId++}`) and cleanup on pane close                                                                    |
-| **Pane UI (`VisualizationPane.tsx`)**  | Header, focus ring, export, maximize, error boundary     | Drag handle on header, `Close` button, and directional drop-zone overlay (`top` / `right` / `bottom` / `left` / `center`)                     |
-| **Rail (`VisualizationRail.tsx`)**     | Active badges, 1-click into focused pane                 | `draggable` cards + hover `+ Split` button                                                                                                    |
-| **URL state (`url-state.ts`)**         | Preset URLs remain supported                             | Custom tree serialization (`?layout=custom&tree=<base64url>`)                                                                                 |
+| Layer                                 | Reused from Option 2 as-is                               | Added for Option 3                                                                                                                            |
+| ------------------------------------- | -------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Layout state (`layout.ts`)**        | `LayoutNode` tree, `updateSplitRatio`, `<SplitLayout />` | Tree mutations: `splitLeaf(tree, targetPaneId, newPaneId, side)`, `removeLeaf(tree, paneId)`, `moveLeaf(tree, srcPaneId, targetPaneId, side)` |
+| **Pane runtime (`usePanePool.ts`)**   | `PaneRecord`, warm pool, cross-pane sync                 | Dynamic `paneId` allocation (`pane-${nextId++}`)                                                                                              |
+| **Pane UI (`VisualizationPane.tsx`)** | Header, focus ring, export, maximize, close, error UI    | Drag handle on header and directional drop-zone overlay (`top` / `right` / `bottom` / `left` / `center`)                                      |
+| **Rail (`VisualizationRail.tsx`)**    | Active badges, 1-click into focused pane                 | `draggable` cards + hover `+ Split` button                                                                                                    |
+| **URL state (`url-state.ts`)**        | Preset URLs remain supported                             | Custom tree serialization (`?layout=custom&tree=<base64url>`)                                                                                 |
 
 ---
 

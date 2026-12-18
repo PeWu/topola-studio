@@ -36,7 +36,7 @@ export const PRESET_PANE_IDS: Record<PresetLayoutId, readonly PaneId[]> = {
   'main-two-right': ['pane-1', 'pane-2', 'pane-3'],
 };
 
-export const PRESET_DEFAULT_RATIOS: Record<PresetLayoutId, readonly number[]> = {
+const PRESET_DEFAULT_RATIOS: Record<PresetLayoutId, readonly number[]> = {
   single: [],
   'main-side': [0.7],
   'main-two-right': [0.65, 0.5],
@@ -48,7 +48,7 @@ export const DEFAULT_SLOT_PLUGINS: readonly string[] = [
   'fancy-tree-oaks',
 ];
 
-export interface PaneBadgeStyle {
+interface PaneBadgeStyle {
   badgeBg: string;
   badgeText: string;
   dotBg: string;
@@ -118,7 +118,8 @@ const BADGE_PALETTE: readonly PaneBadgeStyle[] = [
 ];
 
 export function getPaneBadgeStyle(slotNumber: number): PaneBadgeStyle {
-  return BADGE_PALETTE[(Math.max(1, slotNumber) - 1) % BADGE_PALETTE.length]!;
+  const safeSlot = Number.isFinite(slotNumber) ? Math.max(1, Math.floor(slotNumber)) : 1;
+  return BADGE_PALETTE[(safeSlot - 1) % BADGE_PALETTE.length]!;
 }
 
 export function presetForPaneCount(count: number): PresetLayoutId {
@@ -139,10 +140,7 @@ export function clampRatio(ratio: number, min = 0.18, max = 0.82): number {
 }
 
 /** Builds a `LayoutNode` split tree for the given preset, applying optional custom split ratios. */
-export function buildPresetTree(
-  preset: PresetLayoutId,
-  customRatios?: readonly number[],
-): LayoutNode {
+function buildPresetTree(preset: PresetLayoutId, customRatios?: readonly number[]): LayoutNode {
   const defaults = PRESET_DEFAULT_RATIOS[preset];
   const r0 = clampRatio(customRatios?.[0] ?? defaults[0] ?? 0.5);
   const r1 = clampRatio(customRatios?.[1] ?? defaults[1] ?? 0.5);
@@ -219,12 +217,21 @@ export function hasCustomRatios(preset: PresetLayoutId, ratios: readonly number[
   return defaults.some((def, i) => Math.abs((ratios[i] ?? def) - def) > 0.005);
 }
 
-export function loadSavedPresetRatios(preset: PresetLayoutId): number[] | undefined {
+function parseSavedRatiosMap(raw: string | null): Record<string, number[]> {
+  if (!raw) return {};
+  try {
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
+    return parsed as Record<string, number[]>;
+  } catch {
+    return {};
+  }
+}
+
+function loadSavedPresetRatios(preset: PresetLayoutId): number[] | undefined {
   if (typeof window === 'undefined') return undefined;
   try {
-    const raw = window.localStorage.getItem(RATIOS_STORAGE_KEY);
-    if (!raw) return undefined;
-    const parsed = JSON.parse(raw) as Record<string, unknown>;
+    const parsed = parseSavedRatiosMap(window.localStorage.getItem(RATIOS_STORAGE_KEY));
     const arr = parsed[preset];
     if (!Array.isArray(arr)) return undefined;
     const nums = arr.filter((v): v is number => typeof v === 'number' && Number.isFinite(v));
@@ -237,10 +244,7 @@ export function loadSavedPresetRatios(preset: PresetLayoutId): number[] | undefi
 export function savePresetRatios(preset: PresetLayoutId, ratios: readonly number[]): void {
   if (typeof window === 'undefined') return;
   try {
-    const raw = window.localStorage.getItem(RATIOS_STORAGE_KEY);
-    const parsed: Record<string, number[]> = raw
-      ? (JSON.parse(raw) as Record<string, number[]>)
-      : {};
+    const parsed = parseSavedRatiosMap(window.localStorage.getItem(RATIOS_STORAGE_KEY));
     parsed[preset] = ratios.map((r) => clampRatio(r));
     window.localStorage.setItem(RATIOS_STORAGE_KEY, JSON.stringify(parsed));
   } catch {

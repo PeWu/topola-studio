@@ -35,13 +35,20 @@ export interface WikiTreeWatchlistItem {
   touched?: string;
 }
 
-export interface WikiTreeWatchlistResult {
+interface WikiTreeWatchlistResult {
   items: WikiTreeWatchlistItem[];
   totalCount: number;
 }
 
-export type WikiTreeWatchlistOrder =
+type WikiTreeWatchlistOrder =
   'page_touched' | 'user_last_name_current' | 'user_name' | 'user_birth_date' | 'user_death_date';
+
+function isLocalTestEnvironment(): boolean {
+  if (import.meta.env.DEV || import.meta.env.MODE === 'test') return true;
+  if (typeof window === 'undefined') return false;
+  const h = window.location.hostname;
+  return h === 'localhost' || h === '127.0.0.1';
+}
 
 /**
  * Returns `true` when WikiTree clientLogin authentication is available
@@ -50,6 +57,7 @@ export type WikiTreeWatchlistOrder =
 export function isWikiTreeAuthHost(): boolean {
   if (
     typeof window !== 'undefined' &&
+    isLocalTestEnvironment() &&
     (window as { __topolaForceWikiTreeHost?: boolean }).__topolaForceWikiTreeHost === true
   ) {
     return true;
@@ -106,10 +114,13 @@ export function clearStoredWikiTreeUser(): void {
 function stripAuthCodeFromUrl(href: string): string {
   try {
     const url = new URL(href);
+    if (url.protocol !== 'http:' && url.protocol !== 'https:') {
+      return '';
+    }
     url.searchParams.delete('authcode');
     return url.toString();
   } catch {
-    return href;
+    return '';
   }
 }
 
@@ -139,13 +150,18 @@ export function buildWikiTreeLogoutUrl(returnUrl?: string): string {
 }
 
 /**
- * Extracts a 4-digit year from a WikiTree date string (e.g. `"1926-04-21"` -> `"1926"`).
+ * Extracts a year from a WikiTree date string (e.g. `"1926-04-21"` -> `"1926"`, `"0987-00-00"` -> `"987"`).
  * Returns `undefined` for empty or placeholder `"0000-00-00"` dates.
  */
 function extractYear(raw: unknown): string | undefined {
   if (typeof raw !== 'string') return undefined;
-  const match = raw.match(/\b([1-9]\d{3})\b/);
-  return match?.[1];
+  const isoMatch = raw.trim().match(/^(\d{4})(?:-|$)/);
+  if (isoMatch) {
+    const yearNum = Number(isoMatch[1]);
+    return yearNum > 0 ? String(yearNum) : undefined;
+  }
+  const fallbackMatch = raw.match(/\b([1-9]\d{2,3})\b/);
+  return fallbackMatch?.[1];
 }
 
 function formatWatchlistDisplayName(raw: Record<string, unknown>, fallbackId: string): string {
@@ -318,9 +334,11 @@ export async function fetchWikiTreeWatchlist(options?: {
     });
   }
 
+  const offset = options?.offset ?? 0;
   const totalCountRaw = Number(container.watchlistCount);
+  const minTotal = offset + items.length;
   const totalCount =
-    Number.isFinite(totalCountRaw) && totalCountRaw >= items.length ? totalCountRaw : items.length;
+    Number.isFinite(totalCountRaw) && totalCountRaw >= minTotal ? totalCountRaw : minTotal;
 
   return { items, totalCount };
 }
@@ -342,16 +360,26 @@ export function watchlistToSearchCandidates(
   });
 }
 
+const WIKITREE_API_PARSED = new URL(WIKITREE_API_URL);
+
 /**
  * Wraps `fetch` so direct requests to `api.wikitree.com` include session cookies
  * (`credentials: 'include'`), unlocking private/Trusted List profiles on `apps.wikitree.com`.
  */
 export function createCredentialedWikiTreeFetch(): typeof fetch {
   return (input: RequestInfo | URL, init?: RequestInit) => {
-    const url =
+    const rawUrl =
       typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
-    if (url.startsWith(WIKITREE_API_URL)) {
-      return fetch(input, { ...init, credentials: 'include' });
+    try {
+      const parsed = new URL(rawUrl, WIKITREE_API_PARSED.origin);
+      if (
+        parsed.origin === WIKITREE_API_PARSED.origin &&
+        parsed.pathname === WIKITREE_API_PARSED.pathname
+      ) {
+        return fetch(input, { ...init, credentials: 'include' });
+      }
+    } catch {
+      // fall through to uncredentialed fetch
     }
     return fetch(input, init);
   };

@@ -124,7 +124,7 @@ export function WikiTreeAccountMenu({
           <DropdownMenu.Separator className="my-1.5 h-px bg-slate-100" />
 
           <div className="flex items-center justify-between gap-2 px-2.5 py-1">
-            <div className="flex items-center gap-1.5 text-[10.5px] font-bold tracking-wide text-slate-500 uppercase">
+            <DropdownMenu.Label className="flex items-center gap-1.5 text-[10.5px] font-bold tracking-wide text-slate-500 uppercase">
               <Users className="h-3 w-3" />
               <span>{t('wikitreeWatchlistRecentTitle')}</span>
               {watchlistTotal > 0 && (
@@ -132,22 +132,20 @@ export function WikiTreeAccountMenu({
                   {watchlistTotal}
                 </span>
               )}
-            </div>
-            <button
-              type="button"
+            </DropdownMenu.Label>
+            <DropdownMenu.Item
               data-testid="btn-wikitree-refresh-watchlist"
               disabled={watchlistLoading}
-              onClick={(e) => {
+              onSelect={(e) => {
                 e.preventDefault();
-                e.stopPropagation();
                 onRefreshWatchlist();
               }}
               title={t('wikitreeWatchlistRefresh')}
               aria-label={t('wikitreeWatchlistRefresh')}
-              className="rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700 disabled:opacity-50"
+              className="cursor-pointer rounded p-1 text-slate-400 outline-none hover:bg-slate-100 hover:text-slate-700 data-[disabled]:pointer-events-none data-[disabled]:opacity-50 data-[highlighted]:bg-slate-100 data-[highlighted]:text-slate-700"
             >
               <RefreshCw className={`h-3 w-3 ${watchlistLoading ? 'animate-spin' : ''}`} />
-            </button>
+            </DropdownMenu.Item>
           </div>
 
           {watchlistLoading && watchlist.length === 0 ? (

@@ -114,6 +114,9 @@ function normalizeCollection<T>(col: Record<string, T> | T[] | undefined): T[] {
   return Array.isArray(col) ? col : Object.values(col);
 }
 
+const TOKEN_SPLIT_RE = /[^\p{L}\p{N}]+/u;
+const NAME_COLLATOR = new Intl.Collator(undefined, { sensitivity: 'base' });
+
 function buildSpouseFields(rawSurnames: Set<string> | undefined): {
   spouseFoldedSurnames: string[];
   spouseSurnameTokens: string[];
@@ -127,7 +130,7 @@ function buildSpouseFields(rawSurnames: Set<string> | undefined): {
     const folded = foldDiacritics(raw.trim());
     if (!folded) continue;
     foldedSet.add(folded);
-    for (const token of folded.split(/[^a-z0-9]+/)) {
+    for (const token of folded.split(TOKEN_SPLIT_RE)) {
       if (token) tokenSet.add(token);
     }
   }
@@ -224,7 +227,7 @@ export class PersonSearchEngine {
     for (const candidate of candidates) {
       const foldedName = foldDiacritics(candidate.name);
       const foldedId = foldDiacritics(candidate.id);
-      const tokens = foldedName.split(/[^a-z0-9]+/).filter(Boolean);
+      const tokens = foldedName.split(TOKEN_SPLIT_RE).filter(Boolean);
       const years: string[] = [];
       if (candidate.birthYear !== undefined) years.push(String(candidate.birthYear));
       if (candidate.deathYear !== undefined) years.push(String(candidate.deathYear));
@@ -445,15 +448,24 @@ export class PersonSearchEngine {
       if (distances.size === 0) {
         return this.entries.slice(0, limit).map((e) => e.candidate);
       }
-      return this.entries
-        .map((entry, idx) => ({
-          entry,
-          idx,
-          distance: distances.get(entry.candidate.id) ?? Infinity,
-        }))
-        .sort((a, b) => a.distance - b.distance || a.idx - b.idx)
-        .slice(0, limit)
-        .map((item) => item.entry.candidate);
+      // `distances` is populated in BFS order (non-decreasing distance from root).
+      const results: SearchCandidate[] = [];
+      const seen = new Set<string>();
+      for (const id of distances.keys()) {
+        const entry = this.byId.get(id);
+        if (entry) {
+          results.push(entry.candidate);
+          seen.add(id);
+          if (results.length >= limit) return results;
+        }
+      }
+      for (const entry of this.entries) {
+        if (!seen.has(entry.candidate.id)) {
+          results.push(entry.candidate);
+          if (results.length >= limit) break;
+        }
+      }
+      return results;
     }
     const queryTokens = q.split(/\s+/).filter(Boolean);
     const scored: Array<{ score: number; distance: number; candidate: SearchCandidate }> = [];
@@ -516,13 +528,37 @@ export class PersonSearchEngine {
       }
     }
 
-    scored.sort(
-      (a, b) =>
-        b.score - a.score ||
-        a.distance - b.distance ||
-        a.candidate.name.localeCompare(b.candidate.name),
-    );
-    return scored.slice(0, limit).map((s) => s.candidate);
+    const compareScored = (
+      a: { score: number; distance: number; candidate: SearchCandidate },
+      b: { score: number; distance: number; candidate: SearchCandidate },
+    ) =>
+      b.score - a.score ||
+      a.distance - b.distance ||
+      NAME_COLLATOR.compare(a.candidate.name, b.candidate.name);
+
+    if (scored.length <= limit) {
+      scored.sort(compareScored);
+      return scored.map((s) => s.candidate);
+    }
+
+    // Bounded top-K selection avoids O(N log N) full sort on short queries over 50k+ trees
+    const topK: Array<{ score: number; distance: number; candidate: SearchCandidate }> = [];
+    for (const item of scored) {
+      if (topK.length < limit) {
+        topK.push(item);
+        if (topK.length === limit) {
+          topK.sort(compareScored);
+        }
+      } else if (compareScored(item, topK[limit - 1]!) < 0) {
+        let pos = limit - 1;
+        while (pos > 0 && compareScored(item, topK[pos - 1]!) < 0) {
+          topK[pos] = topK[pos - 1]!;
+          pos--;
+        }
+        topK[pos] = item;
+      }
+    }
+    return topK.map((s) => s.candidate);
   }
 
   /**

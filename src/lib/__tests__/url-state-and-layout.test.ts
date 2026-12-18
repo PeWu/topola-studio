@@ -1,0 +1,96 @@
+import { describe, expect, it } from 'vitest';
+import {
+  clampRatio,
+  createWorkspaceLayout,
+  getLeafPaneIds,
+  getPaneBadgeStyle,
+  getSplitRatios,
+  hasCustomRatios,
+  resetSplitRatio,
+  switchWorkspacePreset,
+  updateSplitRatio,
+} from '../layout.js';
+import { parseStudioUrl, serializeStudioUrl } from '../url-state.js';
+
+describe('url-state', () => {
+  it('round-trips multi-pane URLs including commas in custom plugin manifest URLs', () => {
+    const customUrl = 'https://example.org/plugins/a,b/manifest.json';
+    const initial = parseStudioUrl(
+      `?source=preset:curie&layout=main-side&panes=${encodeURIComponent('topola-oaks')},${encodeURIComponent(customUrl.replace(/,/g, '%2C'))}&ratios=0.62`,
+    );
+    expect(initial.layout).toBe('main-side');
+    expect(initial.panes).toEqual(['topola-oaks', customUrl]);
+    expect(initial.ratios).toEqual([0.62]);
+
+    const qs = serializeStudioUrl(initial);
+    const reparsed = parseStudioUrl(qs);
+    expect(reparsed.panes).toEqual(['topola-oaks', customUrl]);
+    expect(reparsed.ratios).toEqual([0.62]);
+  });
+
+  it('strips prototype-polluting keys from base64url settings and pluginState', () => {
+    const malicious = Buffer.from(
+      '{"__proto__":{"polluted":true},"constructor":{"bad":1},"safe":42}',
+      'utf8',
+    )
+      .toString('base64')
+      .replace(/\+/g, '-')
+      .replace(/\//g, '_')
+      .replace(/=+$/g, '');
+
+    const parsed = parseStudioUrl(`?source=demo&plugin=topola-oaks&settings=${malicious}`);
+    expect(parsed.settings).toEqual({ safe: 42 });
+    expect(Object.prototype.hasOwnProperty.call(parsed.settings, '__proto__')).toBe(false);
+    expect(Object.prototype.hasOwnProperty.call(parsed.settings, 'constructor')).toBe(false);
+  });
+
+  it('handles case-insensitive locale and rejects empty source suffixes', () => {
+    expect(parseStudioUrl('?locale=PL').locale).toBe('pl');
+    expect(parseStudioUrl('?source=url:').source).toEqual({ kind: 'invalid', raw: 'url:' });
+    expect(parseStudioUrl('?source=wikitree:').source).toEqual({
+      kind: 'invalid',
+      raw: 'wikitree:',
+    });
+    expect(parseStudioUrl('?source=preset:').source).toEqual({ kind: 'invalid', raw: 'preset:' });
+    expect(parseStudioUrl('?source=local:').source).toEqual({ kind: 'invalid', raw: 'local:' });
+  });
+
+  it('enforces UTF-8 byte cap on pluginState serialization', () => {
+    const hugeState = { note: 'ż'.repeat(3000) }; // > 6000 UTF-8 bytes
+    const state = parseStudioUrl('?source=demo&plugin=topola-oaks');
+    state.paneStates['pane-1'] = hugeState;
+    state.pluginState = hugeState;
+    const qs = serializeStudioUrl(state);
+    expect(qs).not.toContain('pluginState=');
+  });
+});
+
+describe('layout', () => {
+  it('clamps non-finite ratios and guards getPaneBadgeStyle against NaN/fractional slots', () => {
+    expect(clampRatio(Number.NaN)).toBe(0.5);
+    expect(clampRatio(Number.POSITIVE_INFINITY)).toBe(0.5);
+    expect(clampRatio(0.01)).toBe(0.18);
+    expect(clampRatio(0.99)).toBe(0.82);
+
+    expect(getPaneBadgeStyle(Number.NaN).badgeBg).toBe('bg-blue-600');
+    expect(getPaneBadgeStyle(2.7).badgeBg).toBe('bg-teal-600');
+  });
+
+  it('updates, resets, and switches workspace presets cleanly', () => {
+    const layout = createWorkspaceLayout('main-side');
+    expect(getLeafPaneIds(layout.root)).toEqual(['pane-1', 'pane-2']);
+    expect(hasCustomRatios('main-side', getSplitRatios(layout.root))).toBe(false);
+
+    const resized = updateSplitRatio(layout.root, 'split-root', 0.55);
+    expect(getSplitRatios(resized)).toEqual([0.55]);
+    expect(hasCustomRatios('main-side', getSplitRatios(resized))).toBe(true);
+
+    const reset = resetSplitRatio(resized, 'main-side', 'split-root');
+    expect(getSplitRatios(reset)).toEqual([0.7]);
+
+    const expanded = switchWorkspacePreset(layout, 'main-two-right');
+    expect(getLeafPaneIds(expanded.root)).toEqual(['pane-1', 'pane-2', 'pane-3']);
+    const shrunk = switchWorkspacePreset({ ...expanded, focusedPaneId: 'pane-3' }, 'single');
+    expect(shrunk.focusedPaneId).toBe('pane-1');
+  });
+});

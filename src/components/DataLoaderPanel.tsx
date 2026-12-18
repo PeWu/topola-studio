@@ -93,7 +93,30 @@ export function DataLoaderPanel({
     return () => window.clearTimeout(timer);
   }, [confirmDeleteId]);
 
+  useEffect(() => {
+    if (!loading) {
+      setPendingAction(null);
+    }
+  }, [loading]);
+
   const busy = loading || uploadingFile;
+
+  useEffect(() => {
+    if (!onCancel) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (
+        e.key === 'Escape' &&
+        !e.defaultPrevented &&
+        !busy &&
+        !document.querySelector('[role="dialog"]:not([data-testid="data-loader-panel"])')
+      ) {
+        e.preventDefault();
+        onCancel();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [onCancel, busy]);
 
   const openSource = (source: SourceSpec, kind: 'sample' | 'url' | 'wikitree' = 'sample') => {
     setLocalError(null);
@@ -139,6 +162,9 @@ export function DataLoaderPanel({
   return (
     <div
       data-testid="data-loader-panel"
+      role={onCancel ? 'dialog' : undefined}
+      aria-modal={onCancel ? true : undefined}
+      aria-label={onCancel ? t('launcherHeadline') : undefined}
       className="absolute inset-0 z-20 flex items-center justify-center overflow-y-auto bg-slate-50 bg-gradient-to-b from-slate-50 via-slate-50 to-blue-50/40 p-4 sm:p-6"
     >
       <div className="my-auto flex w-full max-w-3xl flex-col gap-5">
@@ -182,8 +208,11 @@ export function DataLoaderPanel({
                   type="button"
                   data-testid="btn-retry-cors-proxy"
                   disabled={busy}
-                  onClick={onRetryWithCorsProxy}
-                  className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-amber-600 px-3 py-1.5 text-xs font-bold text-white shadow-2xs transition hover:bg-amber-700 disabled:opacity-50"
+                  onClick={() => {
+                    setPendingAction(null);
+                    onRetryWithCorsProxy();
+                  }}
+                  className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-amber-600 px-3 py-1.5 text-xs font-bold text-white shadow-2xs transition hover:bg-amber-700 focus-visible:ring-2 focus-visible:ring-amber-500 focus-visible:outline-none disabled:opacity-50"
                 >
                   {loading && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
                   {t('corsProxyRetryBtn')}

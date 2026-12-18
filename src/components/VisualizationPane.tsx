@@ -103,8 +103,12 @@ export function VisualizationPane({
       aria-label={t('paneAriaLabel', { number: slotNumber, title })}
       data-testid={`workspace-pane-${paneId}`}
       data-focused={isFocused ? 'true' : 'false'}
-      onPointerDownCapture={() => onFocus(paneId)}
-      onFocusCapture={() => onFocus(paneId)}
+      onPointerDownCapture={() => {
+        if (!isFocused) onFocus(paneId);
+      }}
+      onFocusCapture={() => {
+        if (!isFocused) onFocus(paneId);
+      }}
       className={`relative flex h-full min-h-0 w-full min-w-0 flex-col overflow-hidden bg-white ${
         showHeader && isFocused
           ? `border-t-2 ${badge.focusBorderTop}`
@@ -278,7 +282,9 @@ export function VisualizationPane({
 
         {paneState === 'error' && paneError && (
           <div
+            role="alert"
             data-testid="pane-error-boundary"
+            data-pane-id={paneId}
             className="absolute inset-0 z-20 flex items-center justify-center bg-slate-50/95 p-4"
           >
             <div className="max-w-md rounded-2xl border border-red-200 bg-white p-5 text-center shadow-lg">
@@ -288,7 +294,7 @@ export function VisualizationPane({
               <button
                 type="button"
                 onClick={() => onReload(paneId)}
-                className="mt-4 inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-blue-700"
+                className="mt-4 inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-blue-700 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none"
               >
                 <RefreshCw className="h-3.5 w-3.5" />
                 {t('reloadPane')}

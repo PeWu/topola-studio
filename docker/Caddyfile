@@ -16,6 +16,7 @@
 
 	# Robust Security Headers
 	header {
+		Content-Security-Policy "object-src 'none'; base-uri 'self'; frame-src 'none'; frame-ancestors 'self'"
 		X-Frame-Options "SAMEORIGIN"
 		X-Content-Type-Options "nosniff"
 		Referrer-Policy "strict-origin-when-cross-origin"
@@ -36,7 +37,11 @@
 	}
 	header @mutable_assets Cache-Control "public, max-age=0, must-revalidate"
 
-	templates {
+	# Evaluate Go templates ONLY on the SPA entrypoint so user-mounted HTML files cannot trigger SSTI
+	@index_html {
+		path / /index.html
+	}
+	templates @index_html {
 		mime text/html
 	}
 

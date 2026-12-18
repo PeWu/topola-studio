@@ -152,6 +152,11 @@ export function QuickSettingsBar({
     if (field.type === 'number') {
       const numVal = Number(current);
       const step = field.step ?? 1;
+      const roundToStep = (val: number) => {
+        const s = String(step);
+        const dot = s.indexOf('.');
+        return dot === -1 ? val : Number(val.toFixed(s.length - dot - 1));
+      };
       const canDec = field.min === undefined || numVal > field.min;
       const canInc = field.max === undefined || numVal < field.max;
       return (
@@ -170,8 +175,8 @@ export function QuickSettingsBar({
               aria-label={`${field.label} −`}
               data-testid={`quick-dec-${field.key}`}
               onClick={() => {
-                const next =
-                  field.min !== undefined ? Math.max(field.min, numVal - step) : numVal - step;
+                const stepped = roundToStep(numVal - step);
+                const next = field.min !== undefined ? Math.max(field.min, stepped) : stepped;
                 updateField(field.key, next);
               }}
               className="flex h-7 w-7 items-center justify-center text-slate-600 hover:bg-slate-100 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none disabled:opacity-35 sm:h-6 sm:w-6"
@@ -190,8 +195,8 @@ export function QuickSettingsBar({
               aria-label={`${field.label} +`}
               data-testid={`quick-inc-${field.key}`}
               onClick={() => {
-                const next =
-                  field.max !== undefined ? Math.min(field.max, numVal + step) : numVal + step;
+                const stepped = roundToStep(numVal + step);
+                const next = field.max !== undefined ? Math.min(field.max, stepped) : stepped;
                 updateField(field.key, next);
               }}
               className="flex h-7 w-7 items-center justify-center text-slate-600 hover:bg-slate-100 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none disabled:opacity-35 sm:h-6 sm:w-6"
@@ -213,7 +218,7 @@ export function QuickSettingsBar({
           aria-checked={checked}
           data-testid={`quick-toggle-${field.key}`}
           onClick={() => updateField(field.key, !checked)}
-          className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-semibold whitespace-nowrap transition ${
+          className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-semibold whitespace-nowrap transition focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none ${
             checked
               ? 'border-blue-300 bg-blue-50 text-blue-800'
               : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:text-slate-800'
