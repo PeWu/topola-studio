@@ -9,7 +9,7 @@ import type { PluginManifest } from '@oaksjs/plugin/types';
 const PREFERRED_PLUGIN_ORDER: readonly string[] = [
   'topola-oaks',
   'person-info-oaks',
-  'fancy-tree-oaks',
+  'arbre-o-matic-oaks',
 ];
 
 /** Plugin manifest enriched with catalog metadata and URL resolution context. */
