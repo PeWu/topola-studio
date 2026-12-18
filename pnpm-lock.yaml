@@ -186,14 +186,14 @@ importers:
   .:
     dependencies:
       '@oaksjs/datasource':
-        specifier: ^0.2.3
-        version: 0.2.3
+        specifier: ^0.2.4
+        version: 0.2.4
       '@oaksjs/plugin':
-        specifier: ^0.1.2
-        version: 0.1.2
+        specifier: ^0.1.3
+        version: 0.1.3
       '@oaksjs/shell':
-        specifier: ^0.2.1
-        version: 0.2.1
+        specifier: ^0.2.2
+        version: 0.2.2
       '@radix-ui/react-dialog':
         specifier: ^1.1.11
         version: 1.3.4(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -528,19 +528,19 @@ packages:
   '@jridgewell/trace-mapping@0.3.31':
     resolution: {integrity: sha512-zzNR+SdQSDJzc8joaeP8QQoCQr8NuYx2dIIytl1QeBEZHJ9uW6hebsrYgbz8hJwUQao3TWCMtmfV8Nu1twOLAw==}
 
-  '@oaksjs/datasource@0.2.3':
-    resolution: {integrity: sha512-6JcLAIo5bXeUahW8MymN9U+6PPHyowTm9FBJZvLouC2jOvN3UkaJFLDs1dlT0rbYMbz7WJFx5NJ7VcZOKnXaHw==}
+  '@oaksjs/datasource@0.2.4':
+    resolution: {integrity: sha512-z1pPGKsuOjdFOr7+JEMUdQkIGeJPbzyaNuEgxmJv9KB7uzmn68PbXsOqjvchAcfP6rhtc6MBXBANSAqY2x28kg==}
 
   '@oaksjs/devtools@0.2.1':
     resolution: {integrity: sha512-W0zhStFH5rgO6WvX8q/7ymXVEfzHIlUlKEulSFj6a9jSH6LGd6e9ejxwl1A2vlWMkSB20YWym6dmeBmS5Dcg9g==}
     engines: {node: '>=20'}
     hasBin: true
 
-  '@oaksjs/plugin@0.1.2':
-    resolution: {integrity: sha512-K89vkqEJMbzf3woGRGKDrSaacU4P5fw0IlbgCyNpa15CxJIQT/aJFe/IW0gh9fqM14DWzzC5OtBG8QcewAMksg==}
+  '@oaksjs/plugin@0.1.3':
+    resolution: {integrity: sha512-eqEDenlTSJAqCVEsSsBZ30KtB5AXLE43kg0Uvv/7LxdfpCD0o9vPAJA8z+Be5KqiInialnBMXMA51fCsrXYTGA==}
 
-  '@oaksjs/shell@0.2.1':
-    resolution: {integrity: sha512-FLL6sEDjh8A+Im+VblY8MA/f+aWABNNYtNPW1NDK7eu0GDp1gSwbo5/lFqcuscgHvd0GXT+oWzW5f2wLbmhcVw==}
+  '@oaksjs/shell@0.2.2':
+    resolution: {integrity: sha512-O0RIhdfWVcAxHQ9exDeEY1AmPEkxol7Avn1Fqonn2cpfTGJ7CT0o4DDdlUDGnzLm5ip9ogfuomRIxpbU1ZMGXw==}
 
   '@playwright/test@1.58.2':
     resolution: {integrity: sha512-akea+6bHYBBfA9uQqSYmlJXn61cTa+jbO87xVLCWbTqbWadRVmhxlXATaOjOgcBaWU4ePo0wB41KMFv3o35IXA==}
@@ -1889,24 +1889,24 @@ snapshots:
       '@jridgewell/resolve-uri': 3.1.3
       '@jridgewell/sourcemap-codec': 1.6.0
 
-  '@oaksjs/datasource@0.2.3':
+  '@oaksjs/datasource@0.2.4':
     dependencies:
-      '@oaksjs/plugin': 0.1.2
-      '@oaksjs/shell': 0.2.1
+      '@oaksjs/plugin': 0.1.3
+      '@oaksjs/shell': 0.2.2
       fflate: 0.8.4
 
   '@oaksjs/devtools@0.2.1':
     dependencies:
-      '@oaksjs/datasource': 0.2.3
-      '@oaksjs/plugin': 0.1.2
-      '@oaksjs/shell': 0.2.1
+      '@oaksjs/datasource': 0.2.4
+      '@oaksjs/plugin': 0.1.3
+      '@oaksjs/shell': 0.2.2
       esbuild: 0.25.12
 
-  '@oaksjs/plugin@0.1.2': {}
+  '@oaksjs/plugin@0.1.3': {}
 
-  '@oaksjs/shell@0.2.1':
+  '@oaksjs/shell@0.2.2':
     dependencies:
-      '@oaksjs/plugin': 0.1.2
+      '@oaksjs/plugin': 0.1.3
 
   '@playwright/test@1.58.2':
     dependencies:

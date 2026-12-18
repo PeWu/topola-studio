@@ -9,6 +9,8 @@ import type {
 } from '@oaksjs/plugin/types';
 import {
   foldDiacritics,
+  isGedcom7,
+  unescapeGedcomText,
   type DataSource,
   type HybridSearchResult,
   type SearchCandidate,
@@ -28,28 +30,6 @@ function pointerToId(raw: string | undefined): string {
   if (!raw) return '';
   const trimmed = raw.trim().replace(/^@|@$/g, '').trim();
   return trimmed && trimmed !== 'VOID' ? trimmed : '';
-}
-
-function isGedcom7(records: readonly GedcomRecord[], gedcomVersion?: string): boolean {
-  let raw = gedcomVersion;
-  if (raw === undefined) {
-    const head = records.find((r) => r.tag === 'HEAD');
-    const gedc = head?.tree?.find((r) => r.tag === 'GEDC');
-    const vers = gedc?.tree?.find((r) => r.tag === 'VERS');
-    raw = vers?.data;
-  }
-  if (!raw) return false;
-  const major = parseInt(raw.trim(), 10);
-  return !Number.isNaN(major) && major >= 7;
-}
-
-function unescapeGedcomText(text: string, gedcom7 = false): string {
-  if (gedcom7) {
-    return text.length >= 2 && text.charCodeAt(0) === 64 && text.charCodeAt(1) === 64
-      ? text.slice(1)
-      : text;
-  }
-  return text.indexOf('@@') === -1 ? text : text.replace(/@@/g, '@');
 }
 
 function fullValue(entry: GedcomRecord | undefined, gedcom7 = false): string {
@@ -297,7 +277,7 @@ export class PersonSearchEngine {
 
   /** Indexes spouse surname relationships and family graph edges from parsed GEDCOM records. */
   indexGedcomRecords(records: readonly GedcomRecord[], gedcomVersion?: string): void {
-    const gedcom7 = isGedcom7(records, gedcomVersion);
+    const gedcom7 = isGedcom7({ records: [...records], gedcomVersion });
     const surnamesById = new Map<string, string[]>();
     const families: Array<{ partners: string[]; children: string[] }> = [];
 
@@ -391,7 +371,7 @@ export class PersonSearchEngine {
 
   private indexSubgraph<F extends DataFormat>(res: SubgraphResponse<FormatPayload<F>>): void {
     if (res.format === 'gedcom') {
-      const data = res.data as GedcomData & { gedcomVersion?: string };
+      const data = res.data as GedcomData;
       if (Array.isArray(data?.records)) {
         this.indexGedcomRecords(data.records, data.gedcomVersion);
       }
