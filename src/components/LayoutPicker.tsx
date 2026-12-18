@@ -63,7 +63,7 @@ export function LayoutPicker({ value, maximized = false, onChange }: Props) {
       role="group"
       aria-label={t('layoutPickerLabel')}
       data-testid="layout-picker"
-      className="hidden items-center gap-0.5 rounded-lg border border-slate-200 bg-slate-100/90 p-0.5 md:inline-flex"
+      className="hidden items-center gap-0.5 rounded-lg border border-slate-200 bg-slate-100/90 p-0.5 md:inline-flex dark:border-slate-700 dark:bg-slate-800/90"
     >
       {PRESETS.map((preset) => {
         const active = value === preset.id && !maximized;
@@ -79,8 +79,8 @@ export function LayoutPicker({ value, maximized = false, onChange }: Props) {
             onClick={() => onChange(preset.id)}
             className={`inline-flex h-7 w-7 items-center justify-center rounded-md transition focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none ${
               active
-                ? 'bg-white text-blue-700 shadow-2xs ring-1 ring-blue-200/80'
-                : 'text-slate-500 hover:text-slate-900'
+                ? 'bg-white text-blue-700 shadow-2xs ring-1 ring-blue-200/80 dark:bg-slate-700 dark:text-blue-300 dark:ring-blue-500/40'
+                : 'text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100'
             }`}
           >
             <PresetIcon id={preset.id} />

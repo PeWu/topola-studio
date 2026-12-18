@@ -1,5 +1,6 @@
 import type { SettingsField, SettingsSchema, SettingsValues } from '@oaksjs/plugin/types';
 import { Minus, Plus, RotateCcw, SlidersHorizontal } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getPaneBadgeStyle } from '../lib/layout.js';
 
@@ -58,6 +59,24 @@ export function QuickSettingsBar({
   onToggleDrawer,
 }: Props) {
   const { t } = useTranslation();
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const [canScrollRight, setCanScrollRight] = useState(false);
+
+  const updateScrollCue = useCallback(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    setCanScrollRight(el.scrollWidth - el.clientWidth - el.scrollLeft > 4);
+  }, []);
+
+  useEffect(() => {
+    updateScrollCue();
+    const el = scrollRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(updateScrollCue);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [updateScrollCue, schema, paneBadge]);
+
   if (!schema) return null;
 
   const allFields = schema.sections.flatMap((sec) => sec.fields);
@@ -262,27 +281,42 @@ export function QuickSettingsBar({
   return (
     <div
       data-testid="quick-settings-bar"
-      className="flex shrink-0 items-center justify-between gap-2 border-b border-slate-200 bg-white/95 px-3 py-1.5"
+      className="flex shrink-0 items-center justify-between gap-2 border-b border-slate-200 bg-white/95 px-3 py-1.5 dark:border-slate-800 dark:bg-slate-900/95"
     >
-      <div className="rail-scroll flex min-w-0 flex-1 flex-nowrap items-center gap-2.5 overflow-x-auto">
-        {paneBadge && (
-          <div
-            data-testid="quick-settings-pane-badge"
-            title={t('exportPaneHeader', { number: paneBadge.slotNumber, title: paneBadge.title })}
-            className="inline-flex shrink-0 items-center gap-1.5 border-r border-slate-200 pr-2"
-          >
-            <span
-              className={`inline-flex h-4.5 min-w-4.5 items-center justify-center rounded px-1 text-[10px] font-bold ${getPaneBadgeStyle(paneBadge.slotNumber).badgeBg} ${getPaneBadgeStyle(paneBadge.slotNumber).badgeText}`}
+      <div className="relative min-w-0 flex-1">
+        <div
+          ref={scrollRef}
+          onScroll={updateScrollCue}
+          className="rail-scroll flex min-w-0 flex-nowrap items-center gap-2.5 overflow-x-auto"
+        >
+          {paneBadge && (
+            <div
+              data-testid="quick-settings-pane-badge"
+              title={t('exportPaneHeader', {
+                number: paneBadge.slotNumber,
+                title: paneBadge.title,
+              })}
+              className="inline-flex shrink-0 items-center gap-1.5 border-r border-slate-200 pr-2 dark:border-slate-700"
             >
-              {paneBadge.slotNumber}
-            </span>
-          </div>
+              <span
+                className={`inline-flex h-4.5 min-w-4.5 items-center justify-center rounded px-1 text-[10px] font-bold ${getPaneBadgeStyle(paneBadge.slotNumber).badgeBg} ${getPaneBadgeStyle(paneBadge.slotNumber).badgeText}`}
+              >
+                {paneBadge.slotNumber}
+              </span>
+            </div>
+          )}
+          {quickFields.map((field, idx) => (
+            <div key={field.key} className="shrink-0">
+              {renderQuickControl(field, idx)}
+            </div>
+          ))}
+        </div>
+        {canScrollRight && (
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute top-0 right-0 bottom-0 w-7 bg-gradient-to-l from-white to-transparent dark:from-slate-900"
+          />
         )}
-        {quickFields.map((field, idx) => (
-          <div key={field.key} className="shrink-0">
-            {renderQuickControl(field, idx)}
-          </div>
-        ))}
       </div>
 
       {(modifiedCount > 0 || showDrawerBtn) && (
@@ -293,7 +327,7 @@ export function QuickSettingsBar({
               data-testid="btn-quick-reset"
               onClick={onResetDefaults}
               title={t('resetDefaultsBtn')}
-              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs font-medium text-slate-600 transition hover:border-slate-300 hover:bg-slate-50 hover:text-slate-900 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none"
+              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs font-medium text-slate-600 transition hover:border-slate-300 hover:bg-slate-50 hover:text-slate-900 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:border-slate-600 dark:hover:bg-slate-700 dark:hover:text-slate-100"
             >
               <RotateCcw className="h-3 w-3" />
               <span className="hidden sm:inline">{t('resetDefaultsBtn')}</span>
@@ -308,8 +342,8 @@ export function QuickSettingsBar({
               onClick={onToggleDrawer}
               className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-semibold whitespace-nowrap transition focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none ${
                 drawerOpen
-                  ? 'border-blue-400 bg-blue-50 text-blue-700'
-                  : 'border-slate-200 bg-slate-50 text-slate-700 hover:border-blue-300 hover:bg-blue-50/50 hover:text-blue-700'
+                  ? 'border-blue-400 bg-blue-50 text-blue-700 dark:border-blue-600 dark:bg-blue-950/60 dark:text-blue-300'
+                  : 'border-slate-200 bg-slate-50 text-slate-700 hover:border-blue-300 hover:bg-blue-50/50 hover:text-blue-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:border-blue-500 dark:hover:text-blue-300'
               }`}
             >
               <SlidersHorizontal className="h-3.5 w-3.5" />

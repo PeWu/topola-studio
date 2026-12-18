@@ -1,12 +1,30 @@
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
-import { Code2, ExternalLink, Languages, Settings, Shield, Trash2 } from 'lucide-react';
+import {
+  Code2,
+  ExternalLink,
+  Languages,
+  LayoutGrid,
+  Monitor,
+  Moon,
+  Settings,
+  Shield,
+  Sun,
+  Trash2,
+} from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { toStudioLocale, type StudioLocale } from '../i18n.js';
 import type { PluginApprovalRecord } from '../lib/approvals.js';
+import type { PresetLayoutId } from '../lib/layout.js';
 import { GITHUB_REPO_URL } from '../lib/links.js';
+import type { StudioTheme } from '../lib/theme.js';
 
 interface Props {
   onLocaleChange: (locale: StudioLocale) => void;
+  theme?: StudioTheme;
+  onThemeChange?: (theme: StudioTheme) => void;
+  hasData?: boolean;
+  layoutPreset?: PresetLayoutId;
+  onSelectPreset?: (preset: PresetLayoutId) => void;
   onOpenCatalog: () => void;
   approvals: PluginApprovalRecord[];
   onRevokeApproval: (key: string) => void;
@@ -14,11 +32,16 @@ interface Props {
 }
 
 /**
- * Compact gear-icon menu housing secondary studio settings (language, custom plugins / dev mode,
- * and saved plugin approvals) so the main chrome stays calm and uncluttered.
+ * Compact gear-icon menu housing secondary studio settings (language, theme, mobile layout switcher,
+ * custom plugins / dev mode, and saved plugin approvals) so the main chrome stays calm and uncluttered.
  */
 export function StudioSettingsMenu({
   onLocaleChange,
+  theme = 'system',
+  onThemeChange,
+  hasData = false,
+  layoutPreset = 'main-side',
+  onSelectPreset,
   onOpenCatalog,
   approvals,
   onRevokeApproval,
@@ -35,13 +58,13 @@ export function StudioSettingsMenu({
           data-testid="btn-studio-menu"
           title={t('studioMenuTooltip')}
           aria-label={t('studioMenuTooltip')}
-          className="relative flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 transition hover:border-slate-300 hover:bg-slate-50 hover:text-slate-900 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none"
+          className="relative flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 transition hover:border-slate-300 hover:bg-slate-50 hover:text-slate-900 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:border-slate-600 dark:hover:bg-slate-700 dark:hover:text-slate-100"
         >
           <Settings className="h-4 w-4" />
           {approvals.length > 0 && (
             <span
               aria-hidden="true"
-              className="absolute -top-0.5 -right-0.5 h-2 w-2 rounded-full bg-amber-500 ring-2 ring-white"
+              className="absolute -top-0.5 -right-0.5 h-2 w-2 rounded-full bg-amber-500 ring-2 ring-white dark:ring-slate-800"
             />
           )}
         </button>
@@ -52,18 +75,18 @@ export function StudioSettingsMenu({
           align="end"
           sideOffset={6}
           data-testid="studio-settings-menu"
-          className="z-50 w-68 rounded-xl border border-slate-200 bg-white p-2 shadow-xl"
+          className="z-50 w-68 rounded-xl border border-slate-200 bg-white p-2 shadow-xl dark:border-slate-700 dark:bg-slate-900"
         >
           {/* Language Switcher */}
           <div className="px-2 py-1.5">
-            <DropdownMenu.Label className="mb-1.5 flex items-center gap-1.5 text-[10.5px] font-bold tracking-wide text-slate-500 uppercase">
+            <DropdownMenu.Label className="mb-1.5 flex items-center gap-1.5 text-[10.5px] font-bold tracking-wide text-slate-500 uppercase dark:text-slate-400">
               <Languages className="h-3.5 w-3.5" />
               {t('languageLabel')}
             </DropdownMenu.Label>
             <DropdownMenu.RadioGroup
               value={locale}
               onValueChange={(val) => onLocaleChange(val as StudioLocale)}
-              className="grid grid-cols-2 gap-1 rounded-lg border border-slate-200 bg-slate-100 p-0.5 text-xs font-semibold"
+              className="grid grid-cols-2 gap-1 rounded-lg border border-slate-200 bg-slate-100 p-0.5 text-xs font-semibold dark:border-slate-700 dark:bg-slate-800"
             >
               {(
                 [
@@ -78,8 +101,8 @@ export function StudioSettingsMenu({
                   onSelect={(e) => e.preventDefault()}
                   className={`cursor-pointer rounded-md px-2 py-1 text-center outline-none transition data-[highlighted]:ring-2 data-[highlighted]:ring-blue-500 ${
                     locale === item.code
-                      ? 'bg-white text-blue-700 shadow-2xs'
-                      : 'text-slate-600 hover:text-slate-900'
+                      ? 'bg-white text-blue-700 shadow-2xs dark:bg-slate-700 dark:text-blue-300'
+                      : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100'
                   }`}
                 >
                   {item.label}
@@ -88,13 +111,87 @@ export function StudioSettingsMenu({
             </DropdownMenu.RadioGroup>
           </div>
 
-          <DropdownMenu.Separator className="my-1.5 h-px bg-slate-100" />
+          {/* Theme Switcher */}
+          {onThemeChange && (
+            <div className="px-2 py-1.5">
+              <DropdownMenu.Label className="mb-1.5 flex items-center gap-1.5 text-[10.5px] font-bold tracking-wide text-slate-500 uppercase dark:text-slate-400">
+                <Sun className="h-3.5 w-3.5" />
+                {t('themeLabel')}
+              </DropdownMenu.Label>
+              <DropdownMenu.RadioGroup
+                value={theme}
+                onValueChange={(val) => onThemeChange(val as StudioTheme)}
+                className="grid grid-cols-3 gap-1 rounded-lg border border-slate-200 bg-slate-100 p-0.5 text-xs font-semibold dark:border-slate-700 dark:bg-slate-800"
+              >
+                {(
+                  [
+                    { id: 'system', label: t('themeSystem'), Icon: Monitor },
+                    { id: 'light', label: t('themeLight'), Icon: Sun },
+                    { id: 'dark', label: t('themeDark'), Icon: Moon },
+                  ] as const
+                ).map(({ id, label, Icon }) => (
+                  <DropdownMenu.RadioItem
+                    key={id}
+                    value={id}
+                    data-testid={`btn-theme-${id}`}
+                    onSelect={(e) => e.preventDefault()}
+                    className={`flex cursor-pointer items-center justify-center gap-1 rounded-md px-1.5 py-1 text-center outline-none transition data-[highlighted]:ring-2 data-[highlighted]:ring-blue-500 ${
+                      theme === id
+                        ? 'bg-white text-blue-700 shadow-2xs dark:bg-slate-700 dark:text-blue-300'
+                        : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100'
+                    }`}
+                  >
+                    <Icon className="h-3 w-3 shrink-0" />
+                    <span className="truncate">{label}</span>
+                  </DropdownMenu.RadioItem>
+                ))}
+              </DropdownMenu.RadioGroup>
+            </div>
+          )}
+
+          {/* Mobile Workspace Layout Switcher (since topbar LayoutPicker is hidden below md) */}
+          {hasData && onSelectPreset && (
+            <div className="px-2 py-1.5 md:hidden">
+              <DropdownMenu.Label className="mb-1.5 flex items-center gap-1.5 text-[10.5px] font-bold tracking-wide text-slate-500 uppercase dark:text-slate-400">
+                <LayoutGrid className="h-3.5 w-3.5" />
+                {t('layoutPickerLabel')}
+              </DropdownMenu.Label>
+              <DropdownMenu.RadioGroup
+                value={layoutPreset}
+                onValueChange={(val) => onSelectPreset(val as PresetLayoutId)}
+                className="grid grid-cols-3 gap-1 rounded-lg border border-slate-200 bg-slate-100 p-0.5 text-xs font-semibold dark:border-slate-700 dark:bg-slate-800"
+              >
+                {(
+                  [
+                    { id: 'single', label: '1' },
+                    { id: 'main-side', label: '2' },
+                    { id: 'main-two-right', label: '3' },
+                  ] as const
+                ).map((item) => (
+                  <DropdownMenu.RadioItem
+                    key={item.id}
+                    value={item.id}
+                    data-testid={`mobile-menu-layout-${item.id}`}
+                    className={`cursor-pointer rounded-md px-2 py-1 text-center outline-none transition data-[highlighted]:ring-2 data-[highlighted]:ring-blue-500 ${
+                      layoutPreset === item.id
+                        ? 'bg-white text-blue-700 shadow-2xs dark:bg-slate-700 dark:text-blue-300'
+                        : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100'
+                    }`}
+                  >
+                    {t('mobileLayoutPanesCount', { count: Number(item.label) })}
+                  </DropdownMenu.RadioItem>
+                ))}
+              </DropdownMenu.RadioGroup>
+            </div>
+          )}
+
+          <DropdownMenu.Separator className="my-1.5 h-px bg-slate-100 dark:bg-slate-800" />
 
           {/* Custom Plugin / Developer Mode */}
           <DropdownMenu.Item
             data-testid="menu-open-catalog"
             onSelect={onOpenCatalog}
-            className="flex cursor-pointer items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium text-slate-700 outline-none data-[highlighted]:bg-blue-50 data-[highlighted]:text-blue-700"
+            className="flex cursor-pointer items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium text-slate-700 outline-none data-[highlighted]:bg-blue-50 data-[highlighted]:text-blue-700 dark:text-slate-200 dark:data-[highlighted]:bg-blue-950/60 dark:data-[highlighted]:text-blue-300"
           >
             <Code2 className="h-3.5 w-3.5" />
             {t('studioMenuCustomPlugins')}
@@ -107,7 +204,7 @@ export function StudioSettingsMenu({
               target="_blank"
               rel="noopener noreferrer"
               data-testid="menu-github-link"
-              className="flex cursor-pointer items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-xs font-medium text-slate-700 outline-none data-[highlighted]:bg-blue-50 data-[highlighted]:text-blue-700"
+              className="flex cursor-pointer items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-xs font-medium text-slate-700 outline-none data-[highlighted]:bg-blue-50 data-[highlighted]:text-blue-700 dark:text-slate-200 dark:data-[highlighted]:bg-blue-950/60 dark:data-[highlighted]:text-blue-300"
             >
               <span className="flex items-center gap-2">
                 <svg
@@ -127,10 +224,10 @@ export function StudioSettingsMenu({
           {/* Saved Plugin Approvals (shown only when non-empty) */}
           {approvals.length > 0 && (
             <>
-              <DropdownMenu.Separator className="my-1.5 h-px bg-slate-100" />
+              <DropdownMenu.Separator className="my-1.5 h-px bg-slate-100 dark:bg-slate-800" />
               <div className="px-2 py-1.5">
                 <div className="flex items-center justify-between gap-2">
-                  <DropdownMenu.Label className="flex items-center gap-1.5 text-[10.5px] font-bold tracking-wide text-slate-500 uppercase">
+                  <DropdownMenu.Label className="flex items-center gap-1.5 text-[10.5px] font-bold tracking-wide text-slate-500 uppercase dark:text-slate-400">
                     <Shield className="h-3.5 w-3.5" />
                     {t('approvalsTitle')}
                   </DropdownMenu.Label>
@@ -140,7 +237,7 @@ export function StudioSettingsMenu({
                       e.preventDefault();
                       onClearApprovals();
                     }}
-                    className="cursor-pointer rounded px-1 py-0.5 text-[11px] font-medium text-red-600 outline-none hover:underline data-[highlighted]:bg-red-50"
+                    className="cursor-pointer rounded px-1 py-0.5 text-[11px] font-medium text-red-600 outline-none hover:underline data-[highlighted]:bg-red-50 dark:text-red-400 dark:data-[highlighted]:bg-red-950/60"
                   >
                     {t('clearApprovals')}
                   </DropdownMenu.Item>
@@ -149,22 +246,24 @@ export function StudioSettingsMenu({
                   {approvals.map((rec) => (
                     <div
                       key={rec.approvalKey}
-                      className="rounded-lg border border-slate-200 bg-slate-50 p-2 text-xs"
+                      className="rounded-lg border border-slate-200 bg-slate-50 p-2 text-xs dark:border-slate-700 dark:bg-slate-800"
                     >
                       <div className="flex items-center justify-between gap-2">
-                        <span className="truncate font-semibold text-slate-800">{rec.title}</span>
+                        <span className="truncate font-semibold text-slate-800 dark:text-slate-200">
+                          {rec.title}
+                        </span>
                         <DropdownMenu.Item
                           onSelect={(e) => {
                             e.preventDefault();
                             onRevokeApproval(rec.approvalKey);
                           }}
-                          className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded px-1 py-0.5 text-[11px] text-red-600 outline-none hover:underline data-[highlighted]:bg-red-50"
+                          className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded px-1 py-0.5 text-[11px] text-red-600 outline-none hover:underline data-[highlighted]:bg-red-50 dark:text-red-400 dark:data-[highlighted]:bg-red-950/60"
                         >
                           <Trash2 className="h-3 w-3" />
                           {t('revokeApproval')}
                         </DropdownMenu.Item>
                       </div>
-                      <div className="mt-0.5 truncate font-mono text-[10px] text-slate-500">
+                      <div className="mt-0.5 truncate font-mono text-[10px] text-slate-500 dark:text-slate-400">
                         {t('gateFieldSha256')}: {rec.sha256.slice(0, 16)}…
                       </div>
                     </div>

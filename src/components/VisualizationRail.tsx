@@ -1,5 +1,5 @@
 import { resolveLocalizedManifestMetadata } from '@oaksjs/plugin/manifest';
-import { ChevronLeft, ChevronRight, Globe, Info, Layers, Plus, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Columns2, Globe, Info, Layers, Plus, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { getPaneBadgeStyle } from '../lib/layout.js';
 import {
@@ -16,12 +16,15 @@ interface Props {
   activePaneSlots?: Record<string, number[]>;
   /** 1-based slot number of the currently focused pane when >1 pane is open. */
   focusedSlotNumber?: number;
-  /** Whether a dataset is currently loaded (affects rail click hints). */
+  /** Whether a dataset is currently loaded (affects rail click hints and slot badges). */
   hasData?: boolean;
+  /** Whether the workspace can open another split pane from the rail. */
+  canOpenInSplit?: boolean;
   devModeActive: boolean;
   collapsed: boolean;
   onToggleCollapse: () => void;
   onSelectPlugin: (entry: RegistryPluginEntry) => void;
+  onOpenInSplit?: (entry: RegistryPluginEntry) => void;
   onShowPluginInfo: (entry: RegistryPluginEntry) => void;
   onOpenCatalog?: () => void;
   onRemoveCustomPlugin?: (manifestUrl: string) => void;
@@ -36,10 +39,15 @@ export function MobileVisualizationBar({
   activePluginKey,
   activePaneSlots,
   focusedSlotNumber = 1,
+  hasData = false,
   devModeActive,
   onSelectPlugin,
   onShowPluginInfo,
-}: Omit<Props, 'collapsed' | 'onToggleCollapse' | 'onOpenCatalog' | 'onRemoveCustomPlugin'>) {
+  onOpenCatalog,
+}: Omit<
+  Props,
+  'collapsed' | 'onToggleCollapse' | 'onRemoveCustomPlugin' | 'onOpenInSplit' | 'canOpenInSplit'
+>) {
   const { t, i18n } = useTranslation();
   const activePlugin = !devModeActive
     ? (plugins.find((p) => pluginEntryKey(p) === activePluginKey) ?? plugins[0])
@@ -53,12 +61,12 @@ export function MobileVisualizationBar({
     <nav
       aria-label={t('railTitle')}
       data-testid="mobile-visualization-bar"
-      className="flex shrink-0 items-center gap-1.5 overflow-x-auto border-b border-slate-200 bg-white px-2.5 py-1 md:hidden"
+      className="flex shrink-0 items-center gap-1.5 overflow-x-auto border-b border-slate-200 bg-white px-2.5 py-1 md:hidden dark:border-slate-800 dark:bg-slate-900"
     >
       {plugins.map((plugin) => {
         const key = pluginEntryKey(plugin);
         const isActive = !devModeActive && key === activePluginKey;
-        const slots = activePaneSlots?.[key] ?? [];
+        const slots = hasData ? (activePaneSlots?.[key] ?? []) : [];
         const previewUrl = resolvePluginAssetUrl(plugin.previewImage, plugin.manifestBaseUrl);
         const localized = resolveLocalizedManifestMetadata(plugin, i18n.language);
         return (
@@ -70,8 +78,8 @@ export function MobileVisualizationBar({
             onClick={() => onSelectPlugin(plugin)}
             className={`inline-flex shrink-0 items-center gap-1.5 rounded-lg border px-2 py-1 text-xs font-semibold whitespace-nowrap transition ${
               isActive
-                ? `${focusedStyle.focusCardBorder} ${focusedStyle.focusCardBg} ${focusedStyle.focusTabText} shadow-2xs`
-                : 'border-slate-200 bg-white text-slate-700 hover:border-blue-300'
+                ? `${focusedStyle.focusCardBorder} ${focusedStyle.focusCardBg} ${focusedStyle.focusTabText} shadow-2xs dark:bg-blue-950/50 dark:text-blue-200`
+                : 'border-slate-200 bg-white text-slate-700 hover:border-blue-300 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:border-blue-500'
             }`}
           >
             {previewUrl && (
@@ -79,7 +87,7 @@ export function MobileVisualizationBar({
                 src={previewUrl}
                 alt=""
                 aria-hidden="true"
-                className="h-4 w-5 rounded border border-slate-200 object-cover"
+                className="h-4 w-5 rounded border border-slate-200 object-cover dark:border-slate-700"
               />
             )}
             <span>{localized.title}</span>
@@ -99,25 +107,39 @@ export function MobileVisualizationBar({
               </span>
             )}
             {plugin.customManifestUrl && (
-              <span className="rounded bg-purple-100 px-1 py-0.5 text-[9px] font-semibold text-purple-800">
+              <span className="rounded bg-purple-100 px-1 py-0.5 text-[9px] font-semibold text-purple-800 dark:bg-purple-900/60 dark:text-purple-200">
                 {t('badgeCustomShort')}
               </span>
             )}
           </button>
         );
       })}
-      {activePlugin && (
-        <button
-          type="button"
-          data-testid={`mobile-rail-info-${activePlugin.id}`}
-          title={`${t('railAboutBtn')}: ${activePluginTitle}`}
-          aria-label={`${t('railAboutBtn')}: ${activePluginTitle}`}
-          onClick={() => onShowPluginInfo(activePlugin)}
-          className="ml-auto inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-500 transition hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none"
-        >
-          <Info className="h-3.5 w-3.5" />
-        </button>
-      )}
+      <div className="ml-auto flex shrink-0 items-center gap-1">
+        {activePlugin && (
+          <button
+            type="button"
+            data-testid={`mobile-rail-info-${activePlugin.id}`}
+            title={`${t('railAboutBtn')}: ${activePluginTitle}`}
+            aria-label={`${t('railAboutBtn')}: ${activePluginTitle}`}
+            onClick={() => onShowPluginInfo(activePlugin)}
+            className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-500 transition hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400 dark:hover:border-blue-500 dark:hover:text-blue-300"
+          >
+            <Info className="h-3.5 w-3.5" />
+          </button>
+        )}
+        {onOpenCatalog && (
+          <button
+            type="button"
+            data-testid="mobile-rail-catalog"
+            title={t('railBrowseCatalog')}
+            aria-label={t('railBrowseCatalog')}
+            onClick={onOpenCatalog}
+            className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-dashed border-slate-300 bg-white text-slate-500 transition hover:border-blue-400 hover:bg-blue-50 hover:text-blue-700 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400 dark:hover:border-blue-500 dark:hover:text-blue-300"
+          >
+            <Plus className="h-3.5 w-3.5" />
+          </button>
+        )}
+      </div>
     </nav>
   );
 }
@@ -129,16 +151,20 @@ export function VisualizationRail({
   activePaneSlots,
   focusedSlotNumber = 1,
   hasData = false,
+  canOpenInSplit = false,
   devModeActive,
   collapsed,
   onToggleCollapse,
   onSelectPlugin,
+  onOpenInSplit,
   onShowPluginInfo,
   onOpenCatalog,
   onRemoveCustomPlugin,
 }: Props) {
   const { t, i18n } = useTranslation();
-  const hasMultiPaneSlots = Boolean(activePaneSlots && Object.keys(activePaneSlots).length > 0);
+  const hasMultiPaneSlots = Boolean(
+    hasData && activePaneSlots && Object.keys(activePaneSlots).length > 0,
+  );
   const focusedStyle = getPaneBadgeStyle(focusedSlotNumber);
 
   const getCardActionHint = (plugin: RegistryPluginEntry, slots: number[]): string => {
@@ -156,7 +182,7 @@ export function VisualizationRail({
         aria-label={t('railTitle')}
         data-testid="visualization-rail"
         data-collapsed="true"
-        className="hidden h-full w-14 shrink-0 flex-col items-center gap-2 border-r border-slate-200 bg-white py-3 md:flex"
+        className="hidden h-full w-14 shrink-0 flex-col items-center gap-2 border-r border-slate-200 bg-white py-3 md:flex dark:border-slate-800 dark:bg-slate-900"
       >
         <button
           type="button"
@@ -165,18 +191,18 @@ export function VisualizationRail({
           title={t('railExpand')}
           aria-label={t('railExpand')}
           aria-expanded={false}
-          className="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-100 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none"
+          className="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-100 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
         >
           <ChevronRight className="h-4 w-4" />
         </button>
 
-        <div className="my-1 h-px w-8 shrink-0 bg-slate-200" />
+        <div className="my-1 h-px w-8 shrink-0 bg-slate-200 dark:bg-slate-800" />
 
         <div className="flex min-h-0 w-full flex-1 flex-col items-center gap-2 overflow-y-auto py-0.5">
           {plugins.map((plugin) => {
             const key = pluginEntryKey(plugin);
             const isActive = !devModeActive && key === activePluginKey;
-            const slots = activePaneSlots?.[key] ?? [];
+            const slots = hasMultiPaneSlots ? (activePaneSlots?.[key] ?? []) : [];
             const previewUrl = resolvePluginAssetUrl(plugin.previewImage, plugin.manifestBaseUrl);
             const localized = resolveLocalizedManifestMetadata(plugin, i18n.language);
             return (
@@ -192,8 +218,8 @@ export function VisualizationRail({
                   isActive
                     ? `${focusedStyle.focusCardBorder} ring-2 ${focusedStyle.ringColor}`
                     : slots.length > 0
-                      ? 'border-slate-300 ring-1 ring-slate-300/60'
-                      : 'border-slate-200 hover:border-blue-300'
+                      ? 'border-slate-300 ring-1 ring-slate-300/60 dark:border-slate-600 dark:ring-slate-600/60'
+                      : 'border-slate-200 hover:border-blue-300 dark:border-slate-700 dark:hover:border-blue-500'
                 }`}
               >
                 {previewUrl ? (
@@ -204,7 +230,7 @@ export function VisualizationRail({
                     className="h-full w-full object-cover"
                   />
                 ) : (
-                  <Layers className="h-4 w-4 text-slate-500" />
+                  <Layers className="h-4 w-4 text-slate-500 dark:text-slate-400" />
                 )}
                 {slots.length > 0 && (
                   <span
@@ -220,14 +246,14 @@ export function VisualizationRail({
 
         {onOpenCatalog && (
           <>
-            <div className="my-0.5 h-px w-8 shrink-0 bg-slate-200" />
+            <div className="my-0.5 h-px w-8 shrink-0 bg-slate-200 dark:bg-slate-800" />
             <button
               type="button"
               data-testid="btn-rail-catalog"
               onClick={onOpenCatalog}
               title={t('railBrowseCatalog')}
               aria-label={t('railBrowseCatalog')}
-              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-dashed border-slate-300 text-slate-500 transition hover:border-blue-400 hover:bg-blue-50 hover:text-blue-700 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none"
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-dashed border-slate-300 text-slate-500 transition hover:border-blue-400 hover:bg-blue-50 hover:text-blue-700 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none dark:border-slate-700 dark:text-slate-400 dark:hover:border-blue-500 dark:hover:bg-blue-950/50 dark:hover:text-blue-300"
             >
               <Plus className="h-4 w-4" />
             </button>
@@ -242,10 +268,10 @@ export function VisualizationRail({
       aria-label={t('railTitle')}
       data-testid="visualization-rail"
       data-collapsed="false"
-      className="hidden h-full w-56 shrink-0 flex-col border-r border-slate-200 bg-white p-3 md:flex"
+      className="hidden h-full w-56 shrink-0 flex-col border-r border-slate-200 bg-white p-3 md:flex dark:border-slate-800 dark:bg-slate-900"
     >
       <div className="mb-2 flex shrink-0 items-center justify-between px-1">
-        <span className="text-[11px] font-bold tracking-wider text-slate-500 uppercase">
+        <span className="text-[11px] font-bold tracking-wider text-slate-500 uppercase dark:text-slate-400">
           {t('railTitle')}
         </span>
         <button
@@ -255,7 +281,7 @@ export function VisualizationRail({
           title={t('railCollapse')}
           aria-label={t('railCollapse')}
           aria-expanded={true}
-          className="rounded-md p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none"
+          className="rounded-md p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none dark:hover:bg-slate-800 dark:hover:text-slate-200"
         >
           <ChevronLeft className="h-4 w-4" />
         </button>
@@ -264,7 +290,7 @@ export function VisualizationRail({
       {hasMultiPaneSlots && (
         <div
           data-testid="rail-target-pane-hint"
-          className="mb-2 flex shrink-0 items-center gap-1.5 rounded-lg bg-slate-50 px-2 py-1 text-[10.5px] font-semibold text-slate-600"
+          className="mb-2 flex shrink-0 items-center gap-1.5 rounded-lg bg-slate-50 px-2 py-1 text-[10.5px] font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-300"
         >
           <span
             className={`inline-flex h-4 min-w-4 items-center justify-center rounded px-1 text-[9.5px] font-bold ${focusedStyle.badgeBg} ${focusedStyle.badgeText}`}
@@ -282,7 +308,7 @@ export function VisualizationRail({
         {plugins.map((plugin) => {
           const key = pluginEntryKey(plugin);
           const isActive = !devModeActive && key === activePluginKey;
-          const slots = activePaneSlots?.[key] ?? [];
+          const slots = hasMultiPaneSlots ? (activePaneSlots?.[key] ?? []) : [];
           const isOffline = plugin.networkAccess.length === 0;
           const isCustomUrl = Boolean(plugin.customManifestUrl);
           const previewUrl = resolvePluginAssetUrl(plugin.previewImage, plugin.manifestBaseUrl);
@@ -292,10 +318,10 @@ export function VisualizationRail({
               key={key}
               className={`group relative shrink-0 overflow-hidden rounded-xl border transition ${
                 isActive
-                  ? `${focusedStyle.focusCardBorder} ${focusedStyle.focusCardBg} shadow-xs ring-2 ${focusedStyle.ringColor}`
+                  ? `${focusedStyle.focusCardBorder} ${focusedStyle.focusCardBg} shadow-xs ring-2 ${focusedStyle.ringColor} dark:bg-blue-950/35`
                   : slots.length > 0
-                    ? 'border-slate-300 bg-slate-50/60'
-                    : 'border-slate-200 bg-white hover:border-blue-300 hover:bg-slate-50/70'
+                    ? 'border-slate-300 bg-slate-50/60 dark:border-slate-600 dark:bg-slate-800/70'
+                    : 'border-slate-200 bg-white hover:border-blue-300 hover:bg-slate-50/70 dark:border-slate-800 dark:bg-slate-900 dark:hover:border-blue-500 dark:hover:bg-slate-800/70'
               }`}
             >
               <button
@@ -306,7 +332,7 @@ export function VisualizationRail({
                 onClick={() => onSelectPlugin(plugin)}
                 className="flex w-full flex-col text-left focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none focus-visible:ring-inset"
               >
-                <div className="relative aspect-[2/1] w-full shrink-0 overflow-hidden border-b border-slate-100 bg-slate-50">
+                <div className="relative aspect-[2/1] w-full shrink-0 overflow-hidden border-b border-slate-100 bg-slate-50 dark:border-slate-800 dark:bg-slate-800/60">
                   {previewUrl ? (
                     <img
                       src={previewUrl}
@@ -339,7 +365,7 @@ export function VisualizationRail({
                 <div className="flex shrink-0 items-center justify-between gap-1.5 px-2.5 py-2">
                   <span
                     title={localized.title}
-                    className="min-w-0 flex-1 text-xs leading-snug font-bold text-slate-900"
+                    className="min-w-0 flex-1 text-xs leading-snug font-bold text-slate-900 dark:text-slate-100"
                   >
                     {localized.title}
                   </span>
@@ -365,6 +391,21 @@ export function VisualizationRail({
               </button>
 
               <div className="absolute top-1.5 right-1.5 flex items-center gap-1">
+                {hasData && canOpenInSplit && onOpenInSplit && (
+                  <button
+                    type="button"
+                    data-testid={`rail-split-${plugin.id}`}
+                    title={`${t('railOpenInSplitBtn')}: ${localized.title}`}
+                    aria-label={`${t('railOpenInSplitBtn')}: ${localized.title}`}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onOpenInSplit(plugin);
+                    }}
+                    className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-slate-200/90 bg-white/92 text-slate-500 opacity-0 shadow-2xs backdrop-blur-[1px] transition group-focus-within:opacity-100 group-hover:opacity-100 hover:border-blue-600 hover:bg-blue-600 hover:text-white focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none dark:border-slate-700/90 dark:bg-slate-900/90 dark:text-slate-300"
+                  >
+                    <Columns2 className="h-3.5 w-3.5" />
+                  </button>
+                )}
                 {isCustomUrl && onRemoveCustomPlugin && (
                   <button
                     type="button"
@@ -375,7 +416,7 @@ export function VisualizationRail({
                       e.stopPropagation();
                       onRemoveCustomPlugin(plugin.customManifestUrl!);
                     }}
-                    className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-slate-200/90 bg-white/92 text-slate-500 shadow-2xs backdrop-blur-[1px] transition hover:border-red-500 hover:bg-red-500 hover:text-white focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none"
+                    className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-slate-200/90 bg-white/92 text-slate-500 shadow-2xs backdrop-blur-[1px] transition hover:border-red-500 hover:bg-red-500 hover:text-white focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none dark:border-slate-700/90 dark:bg-slate-900/90 dark:text-slate-300"
                   >
                     <X className="h-3.5 w-3.5" />
                   </button>
@@ -389,7 +430,7 @@ export function VisualizationRail({
                     e.stopPropagation();
                     onShowPluginInfo(plugin);
                   }}
-                  className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-slate-200/90 bg-white/92 text-slate-500 shadow-2xs backdrop-blur-[1px] transition hover:border-blue-600 hover:bg-blue-600 hover:text-white focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none"
+                  className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-slate-200/90 bg-white/92 text-slate-500 shadow-2xs backdrop-blur-[1px] transition hover:border-blue-600 hover:bg-blue-600 hover:text-white focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none dark:border-slate-700/90 dark:bg-slate-900/90 dark:text-slate-300"
                 >
                   <Info className="h-3.5 w-3.5" />
                 </button>
@@ -400,12 +441,12 @@ export function VisualizationRail({
       </div>
 
       {onOpenCatalog && (
-        <div className="mt-2.5 shrink-0 border-t border-slate-100 pt-2.5">
+        <div className="mt-2.5 shrink-0 border-t border-slate-100 pt-2.5 dark:border-slate-800">
           <button
             type="button"
             data-testid="btn-rail-catalog"
             onClick={onOpenCatalog}
-            className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-dashed border-slate-300 bg-slate-50/70 px-2.5 py-2 text-xs font-semibold text-slate-600 transition hover:border-blue-400 hover:bg-blue-50 hover:text-blue-700 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none"
+            className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-dashed border-slate-300 bg-slate-50/70 px-2.5 py-2 text-xs font-semibold text-slate-600 transition hover:border-blue-400 hover:bg-blue-50 hover:text-blue-700 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-300 dark:hover:border-blue-500 dark:hover:bg-blue-950/50 dark:hover:text-blue-300"
           >
             <Plus className="h-3.5 w-3.5" />
             <span>{t('railBrowseCatalog')}</span>

@@ -1,4 +1,4 @@
-import { X } from 'lucide-react';
+import { Plus, X } from 'lucide-react';
 import {
   useCallback,
   useEffect,
@@ -200,6 +200,7 @@ interface Props {
   renderPane: (paneId: PaneId, slotNumber: number, meta: { isCompactTabs: boolean }) => ReactNode;
   onFocusPane: (paneId: PaneId) => void;
   onClosePane?: (paneId: PaneId) => void;
+  onAddPane?: () => void;
   onResizeSplit: (splitId: string, ratio: number) => void;
   onResetSplit: (splitId: string) => void;
 }
@@ -231,6 +232,7 @@ export function SplitLayout({
   renderPane,
   onFocusPane,
   onClosePane,
+  onAddPane,
   onResizeSplit,
   onResetSplit,
 }: Props) {
@@ -386,7 +388,7 @@ export function SplitLayout({
       {isCompactTabs && (
         <div
           data-testid="mobile-pane-tabs"
-          className="flex shrink-0 items-center gap-1.5 overflow-x-auto border-b border-slate-200 bg-slate-50 px-2.5 py-1"
+          className="flex shrink-0 items-center gap-1.5 overflow-x-auto border-b border-slate-200 bg-slate-50 px-2.5 py-1 dark:border-slate-800 dark:bg-slate-900"
         >
           <div role="tablist" aria-label={t('paneTabsLabel')} className="flex items-center gap-1.5">
             {leafIds.map((paneId, tabIdx) => {
@@ -399,8 +401,8 @@ export function SplitLayout({
                   role="presentation"
                   className={`inline-flex shrink-0 items-center overflow-hidden rounded-lg border transition ${
                     active
-                      ? `${badge.focusTabBorder} bg-white ${badge.focusTabText} shadow-2xs`
-                      : 'border-slate-200 bg-slate-100/70 text-slate-600 hover:bg-white'
+                      ? `${badge.focusTabBorder} bg-white ${badge.focusTabText} shadow-2xs dark:bg-slate-800 dark:text-blue-200`
+                      : 'border-slate-200 bg-slate-100/70 text-slate-600 hover:bg-white dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-300 dark:hover:bg-slate-800'
                   }`}
                 >
                   <button
@@ -442,7 +444,7 @@ export function SplitLayout({
                       title={t('paneCloseBtn')}
                       aria-label={`${t('paneCloseBtn')}: ${paneTitles[paneId] ?? paneId}`}
                       onClick={() => onClosePane(paneId)}
-                      className="inline-flex h-full items-center justify-center px-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none"
+                      className="inline-flex h-full items-center justify-center px-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none dark:hover:bg-slate-700 dark:hover:text-slate-200"
                     >
                       <X className="h-3 w-3" />
                     </button>
@@ -451,6 +453,18 @@ export function SplitLayout({
               );
             })}
           </div>
+          {onAddPane && leafIds.length < 3 && (
+            <button
+              type="button"
+              data-testid="mobile-pane-add"
+              title={t('paneAddBtn')}
+              aria-label={t('paneAddBtn')}
+              onClick={onAddPane}
+              className="ml-auto inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-dashed border-slate-300 bg-white text-slate-500 transition hover:border-blue-400 hover:bg-blue-50 hover:text-blue-700 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400 dark:hover:border-blue-500 dark:hover:text-blue-300"
+            >
+              <Plus className="h-3.5 w-3.5" />
+            </button>
+          )}
         </div>
       )}
 

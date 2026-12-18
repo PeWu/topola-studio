@@ -1,7 +1,17 @@
 import { resolveLocalizedManifestMetadata } from '@oaksjs/plugin/manifest';
 import * as Dialog from '@radix-ui/react-dialog';
-import { Code2, ExternalLink, Globe, ShieldCheck, Star, WifiOff, X } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import {
+  Code2,
+  ExternalLink,
+  Globe,
+  Info,
+  Search,
+  ShieldCheck,
+  Star,
+  WifiOff,
+  X,
+} from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   pluginEntryKey,
@@ -18,6 +28,7 @@ interface Props {
   targetSlotNumber?: number | null;
   devModeUrl: string | null;
   onSelectRegistryPlugin: (entry: RegistryPluginEntry) => void;
+  onShowPluginInfo?: (entry: RegistryPluginEntry) => void;
   onRemoveCustomPlugin?: (manifestUrl: string) => void;
   onLoadCustomManifest: (manifestUrl: string) => void;
   onConnectDevMode: (localhostUrl: string) => void;
@@ -33,6 +44,7 @@ export function PluginCatalogModal({
   targetSlotNumber = null,
   devModeUrl,
   onSelectRegistryPlugin,
+  onShowPluginInfo,
   onRemoveCustomPlugin,
   onLoadCustomManifest,
   onConnectDevMode,
@@ -41,6 +53,7 @@ export function PluginCatalogModal({
   const { t, i18n } = useTranslation();
   const [customUrl, setCustomUrl] = useState('');
   const [devUrl, setDevUrl] = useState(devModeUrl ?? 'http://localhost:5174');
+  const [filter, setFilter] = useState('');
 
   useEffect(() => {
     if (devModeUrl) {
@@ -48,20 +61,38 @@ export function PluginCatalogModal({
     }
   }, [devModeUrl]);
 
+  useEffect(() => {
+    if (!open) setFilter('');
+  }, [open]);
+
+  const filteredPlugins = useMemo(() => {
+    const q = filter.trim().toLowerCase();
+    if (!q) return plugins;
+    return plugins.filter((plugin) => {
+      const localized = resolveLocalizedManifestMetadata(plugin, i18n.language);
+      return (
+        localized.title.toLowerCase().includes(q) ||
+        localized.description.toLowerCase().includes(q) ||
+        plugin.id.toLowerCase().includes(q) ||
+        plugin.author.toLowerCase().includes(q)
+      );
+    });
+  }, [plugins, filter, i18n.language]);
+
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-[1px]" />
         <Dialog.Content
           data-testid="plugin-catalog-modal"
-          className="fixed top-1/2 left-1/2 z-50 max-h-[88vh] w-[min(860px,95vw)] -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl"
+          className="fixed top-1/2 left-1/2 z-50 max-h-[88vh] w-[min(860px,95vw)] -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl dark:border-slate-700 dark:bg-slate-900"
         >
           <div className="flex items-start justify-between gap-4">
             <div>
-              <Dialog.Title className="text-lg font-semibold text-slate-900">
+              <Dialog.Title className="text-lg font-semibold text-slate-900 dark:text-slate-100">
                 {t('catalogTitle')}
               </Dialog.Title>
-              <Dialog.Description className="mt-1 text-sm text-slate-600">
+              <Dialog.Description className="mt-1 text-sm text-slate-600 dark:text-slate-400">
                 {t('catalogDesc')}
               </Dialog.Description>
             </div>
@@ -69,16 +100,31 @@ export function PluginCatalogModal({
               <button
                 type="button"
                 aria-label={t('closeLabel')}
-                className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+                className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600 dark:hover:bg-slate-800 dark:hover:text-slate-200"
               >
                 <X className="h-5 w-5" />
               </button>
             </Dialog.Close>
           </div>
 
+          {plugins.length > 3 && (
+            <div className="relative mt-4 flex items-center">
+              <Search className="pointer-events-none absolute left-3 h-4 w-4 text-slate-400" />
+              <input
+                type="text"
+                data-testid="catalog-filter-input"
+                value={filter}
+                onChange={(e) => setFilter(e.target.value)}
+                placeholder={t('catalogFilterPlaceholder')}
+                aria-label={t('catalogFilterPlaceholder')}
+                className="w-full rounded-lg border border-slate-300 bg-white py-1.5 pr-3 pl-9 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+              />
+            </div>
+          )}
+
           {/* Curated & Custom Catalog Cards */}
           <div className="mt-5 grid grid-cols-1 gap-4 md:grid-cols-3">
-            {plugins.map((plugin) => {
+            {filteredPlugins.map((plugin) => {
               const key = pluginEntryKey(plugin);
               const isActive = !devModeUrl && key === activePluginKey;
               const isOffline = plugin.networkAccess.length === 0;
@@ -167,6 +213,21 @@ export function PluginCatalogModal({
                         )}
                       </div>
                       <div className="flex items-center gap-1.5">
+                        {onShowPluginInfo && (
+                          <button
+                            type="button"
+                            data-testid={`catalog-info-${plugin.id}`}
+                            title={`${t('railAboutBtn')}: ${localized.title}`}
+                            aria-label={`${t('railAboutBtn')}: ${localized.title}`}
+                            onClick={() => {
+                              onOpenChange(false);
+                              onShowPluginInfo(plugin);
+                            }}
+                            className="rounded-lg p-1 text-slate-400 hover:bg-blue-50 hover:text-blue-600 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none dark:hover:bg-blue-950/60 dark:hover:text-blue-300"
+                          >
+                            <Info className="h-3.5 w-3.5" />
+                          </button>
+                        )}
                         {plugin.customManifestUrl && onRemoveCustomPlugin && (
                           <button
                             type="button"

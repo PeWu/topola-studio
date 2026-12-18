@@ -1711,3 +1711,67 @@ test('fixed GEDCOM (single-tree mode) shows error card instead of data loader on
   await expect(infoFrame.locator('h1')).toContainText('Maria Curie-Skłodowska');
   await expect(page.getByTestId('static-source-error')).toBeHidden();
 });
+
+test('UX improvements: non-destructive brand home, pre-data calm chrome, split button, nearby search header, per-field reset, theme toggle & mobile pane recovery', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('/');
+
+  // 1. Pre-data start screen hides premature LayoutPicker & rail target hint, and shows privacy subtitle
+  await expect(page.getByTestId('layout-picker')).toHaveCount(0);
+  await expect(page.getByTestId('rail-target-pane-hint')).toHaveCount(0);
+  await expect(page.getByTestId('launcher-privacy-subtitle')).toContainText('100% private');
+
+  // 2. Load sample -> brand logo opens DataLoaderPanel non-destructively with Back to current tree
+  await page.getByTestId('preset-dataset-curie').click();
+  const topolaFrame = page.frameLocator(
+    '[data-testid="workspace-pane-pane-1"] iframe[data-oaks-plugin="topola-oaks"]',
+  );
+  await expect(topolaFrame.locator('#topola-chart')).toBeVisible({ timeout: 15_000 });
+  await page.getByTestId('btn-brand-home').click();
+  await expect(page.getByTestId('data-loader-panel')).toBeVisible();
+  await expect(page.getByTestId('btn-loader-cancel')).toBeVisible();
+  await page.getByTestId('btn-loader-cancel').click();
+  await expect(page.getByTestId('data-loader-panel')).toHaveCount(0);
+  await expect(topolaFrame.locator('#topola-chart')).toBeVisible();
+
+  // 3. 1-click "Open in split pane" from single-pane mode
+  await page.getByTestId('layout-preset-single').click();
+  await expect(page.getByTestId('workspace-pane-pane-2')).toHaveCount(0);
+  await page.getByTestId('rail-split-fancy-tree-oaks').click({ force: true });
+  await expect(page.getByTestId('workspace-pane-pane-2')).toBeVisible();
+  await expect(page.getByTestId('pane-switcher-pane-2')).toContainText('Fancy Tree');
+
+  // 4. PersonSearch empty focus shows Nearby relatives header
+  await page.getByTestId('person-search-input').click();
+  await expect(page.getByTestId('person-search-nearby-header')).toBeVisible();
+  await page.keyboard.press('Escape');
+
+  // 5. Per-field reset in SettingsDrawer
+  await page.getByTestId('workspace-pane-pane-1').click();
+  await page.getByTestId('quick-opt-chartType-ancestors').click();
+  await page.getByTestId('btn-quick-customize').click();
+  await expect(page.getByTestId('setting-reset-chartType')).toBeVisible();
+  await page.getByTestId('setting-reset-chartType').click();
+  await expect(page.getByTestId('setting-reset-chartType')).toHaveCount(0);
+  await page.keyboard.press('Escape');
+
+  // 6. Theme switcher toggles dark class on documentElement
+  await page.getByTestId('btn-studio-menu').click();
+  await page.getByTestId('btn-theme-dark').click();
+  await expect(page.locator('html')).toHaveClass(/dark/);
+  await page.getByTestId('btn-theme-light').click();
+  await expect(page.locator('html')).not.toHaveClass(/dark/);
+  await page.keyboard.press('Escape');
+
+  // 7. Mobile pane recovery after closing Pane 2
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(page.getByTestId('mobile-pane-tabs')).toBeVisible();
+  await expect(page.getByTestId('mobile-pane-add')).toBeVisible();
+  await page.getByTestId('mobile-pane-close-pane-2').click();
+  await expect(page.getByTestId('mobile-pane-tabs')).toHaveCount(0);
+  await page.getByTestId('btn-studio-menu').click();
+  await page.getByTestId('mobile-menu-layout-main-side').click();
+  await expect(page.getByTestId('mobile-pane-tabs')).toBeVisible();
+});
