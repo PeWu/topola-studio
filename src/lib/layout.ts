@@ -45,7 +45,7 @@ const PRESET_DEFAULT_RATIOS: Record<PresetLayoutId, readonly number[]> = {
 export const DEFAULT_SLOT_PLUGINS: readonly string[] = [
   'topola-oaks',
   'person-info-oaks',
-  'fancy-tree-oaks',
+  'arbre-o-matic-oaks',
 ];
 
 interface PaneBadgeStyle {

@@ -1399,13 +1399,13 @@ test('multi-pane workspace: default 70/30 layout, cross-pane sync, preset switch
   const pane1AfterReset = await page.getByTestId('workspace-pane-pane-1').boundingBox();
   expect(Math.abs(pane1AfterReset!.width - pane1Before!.width)).toBeLessThan(20);
 
-  // 4. Switch to 1 + 2 Stacked Right preset -> 3rd pane mounts Fancy Tree while Panes 1 & 2 stay live
+  // 4. Switch to 1 + 2 Stacked Right preset -> 3rd pane mounts Arbre-o-matic while Panes 1 & 2 stay live
   await page.getByTestId('layout-preset-main-two-right').click();
   await expect(page.getByTestId('workspace-pane-pane-3')).toBeVisible();
-  const fancyFrame = page.frameLocator(
-    '[data-testid="workspace-pane-pane-3"] iframe[data-oaks-plugin="fancy-tree-oaks"]',
+  const arbreFrame = page.frameLocator(
+    '[data-testid="workspace-pane-pane-3"] iframe[data-oaks-plugin="arbre-o-matic-oaks"]',
   );
-  await expect(fancyFrame.locator('#fancy-tree-chart')).toBeVisible({ timeout: 15_000 });
+  await expect(arbreFrame.locator('svg.aom-svg')).toBeVisible({ timeout: 15_000 });
   await expect(topolaFrame.locator('#topola-chart')).toBeVisible();
   await expect(infoFrame.locator('h1')).toContainText('Pierre Curie');
   await expect(page).toHaveURL(/layout=main-two-right/);

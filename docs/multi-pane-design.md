@@ -65,7 +65,7 @@ When a slot needs a default plugin (on first load or when expanding a layout for
 
 1. `pane-1`: `topola-oaks` (fallback: 1st plugin in registry)
 2. `pane-2`: `person-info-oaks` (fallback: 2nd distinct plugin in registry)
-3. `pane-3`: `fancy-tree-oaks` (fallback: first registry plugin not yet open in `pane-1`/`pane-2`, else 1st plugin)
+3. `pane-3`: `arbre-o-matic-oaks` (fallback: first registry plugin not yet open in `pane-1`/`pane-2`, else 1st plugin)
 
 #### Switching Between Presets
 
