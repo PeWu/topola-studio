@@ -177,5 +177,19 @@
   "retryLoadBtn": "Retry",
   "lifespanBorn": "b. {{year}}",
   "lifespanDied": "d. {{year}}",
-  "backToStartScreen": "Back to start screen"
+  "backToStartScreen": "Back to start screen",
+  "themeLabel": "Theme",
+  "themeSystem": "Auto",
+  "themeLight": "Light",
+  "themeDark": "Dark",
+  "mobileLayoutPanesCount_one": "{{count}} pane",
+  "mobileLayoutPanesCount_other": "{{count}} panes",
+  "paneAddBtn": "Add pane",
+  "railOpenInSplitBtn": "Open in split pane",
+  "launcherPrivacySubtitle": "100% private · Local files stay in your browser and are never uploaded",
+  "searchNearbyHeader": "Nearby relatives",
+  "searchCurrentPersonBadge": "Current",
+  "searchRemoteError": "Remote search unavailable right now. Showing local results.",
+  "wikitreeWatchlistFilterPlaceholder": "Filter Watchlist…",
+  "catalogFilterPlaceholder": "Filter visualizations…"
 }

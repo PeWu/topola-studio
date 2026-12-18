@@ -179,5 +179,21 @@
   "retryLoadBtn": "Spróbuj ponownie",
   "lifespanBorn": "ur. {{year}}",
   "lifespanDied": "zm. {{year}}",
-  "backToStartScreen": "Powrót do ekranu startowego"
+  "backToStartScreen": "Powrót do ekranu startowego",
+  "themeLabel": "Motyw",
+  "themeSystem": "Auto",
+  "themeLight": "Jasny",
+  "themeDark": "Ciemny",
+  "mobileLayoutPanesCount_one": "{{count}} panel",
+  "mobileLayoutPanesCount_few": "{{count}} panele",
+  "mobileLayoutPanesCount_many": "{{count}} paneli",
+  "mobileLayoutPanesCount_other": "{{count}} paneli",
+  "paneAddBtn": "Dodaj panel",
+  "railOpenInSplitBtn": "Otwórz w panelu bocznym",
+  "launcherPrivacySubtitle": "100% prywatności · Pliki lokalne zostają w przeglądarce i nigdy nie są wysyłane na serwer",
+  "searchNearbyHeader": "Najbliższa rodzina",
+  "searchCurrentPersonBadge": "Bieżąca",
+  "searchRemoteError": "Wyszukiwanie zdalne jest chwilowo niedostępne. Wyświetlono wyniki lokalne.",
+  "wikitreeWatchlistFilterPlaceholder": "Filtruj listę obserwowanych…",
+  "catalogFilterPlaceholder": "Filtruj wizualizacje…"
 }

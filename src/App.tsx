@@ -109,6 +109,7 @@ import {
   type RegistryPluginEntry,
 } from './lib/registry.js';
 import { getConfiguredStaticUrl, resolveGedcomUrl } from './lib/static-url.js';
+import { applyThemeToDocument, loadSavedTheme, saveTheme, type StudioTheme } from './lib/theme.js';
 import {
   isCustomManifestUrl,
   parseStudioUrl,
@@ -260,6 +261,7 @@ export function App() {
 
   const [embed] = useState(initialUrl.embed);
   const [locale, setLocale] = useState<StudioLocale>(initialUrl.locale);
+  const [theme, setTheme] = useState<StudioTheme>(() => loadSavedTheme());
   const [sourceSpec, setSourceSpec] = useState<SourceSpec>(initialUrl.source);
   const [layout, setLayout] = useState<WorkspaceLayout>(() =>
     createWorkspaceLayout(initialUrl.layout, { ratios: initialUrl.ratios }),
@@ -2316,6 +2318,47 @@ export function App() {
     }
   };
 
+  useEffect(() => {
+    applyThemeToDocument(theme);
+    if (theme !== 'system' || typeof window === 'undefined' || !window.matchMedia) return;
+    const mq = window.matchMedia('(prefers-color-scheme: dark)');
+    const onChange = () => applyThemeToDocument('system');
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, [theme]);
+
+  const handleThemeChange = useCallback((nextTheme: StudioTheme) => {
+    setTheme(nextTheme);
+    saveTheme(nextTheme);
+    applyThemeToDocument(nextTheme);
+  }, []);
+
+  const handleAddPane = useCallback(() => {
+    const preset = layoutRef.current.preset;
+    if (preset === 'single') {
+      handleSelectPreset('main-side');
+    } else if (preset === 'main-side') {
+      handleSelectPreset('main-two-right');
+    }
+  }, [handleSelectPreset]);
+
+  const handleOpenPluginInSplit = useCallback(
+    (entry: RegistryPluginEntry) => {
+      const currentPreset = layoutRef.current.preset;
+      const nextPreset: PresetLayoutId | null =
+        currentPreset === 'single'
+          ? 'main-side'
+          : currentPreset === 'main-side'
+            ? 'main-two-right'
+            : null;
+      if (!nextPreset) return;
+      const targetPaneId: PaneId = nextPreset === 'main-side' ? 'pane-2' : 'pane-3';
+      handleSelectPreset(nextPreset);
+      handleSelectPanePlugin(targetPaneId, entry);
+    },
+    [handleSelectPanePlugin, handleSelectPreset],
+  );
+
   const handleSettingsChangeForPane = (paneId: PaneId, next: SettingsValues) => {
     const rec = panesByIdRef.current[paneId];
     if (rec) {
@@ -2653,7 +2696,7 @@ export function App() {
     showDataLoader || showStaticSourceError || (!hasData && !anyPaneInErrorBeforeData);
 
   return (
-    <div className="relative flex h-full w-full flex-col overflow-hidden bg-slate-50 text-slate-900">
+    <div className="relative flex h-full w-full flex-col overflow-hidden bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100">
       {/* Developer Mode Banner */}
       {activeDevPane && (
         <div
@@ -2687,13 +2730,13 @@ export function App() {
       {!embed && (
         <header
           data-testid="studio-topbar"
-          className="flex min-h-14 shrink-0 flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-white px-3 py-2 shadow-2xs sm:h-14 sm:flex-nowrap sm:gap-3 sm:px-4 sm:py-0"
+          className="flex min-h-14 shrink-0 flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-white px-3 py-2 shadow-2xs sm:h-14 sm:flex-nowrap sm:gap-3 sm:px-4 sm:py-0 dark:border-slate-800 dark:bg-slate-900"
         >
           <div className="flex min-w-0 flex-1 items-center gap-2 sm:flex-initial sm:gap-3">
             {isStaticMode ? (
               <div
                 data-testid="brand-home-static"
-                className="flex shrink-0 items-center gap-2 rounded-lg font-bold tracking-tight text-slate-900"
+                className="flex shrink-0 items-center gap-2 rounded-lg font-bold tracking-tight text-slate-900 dark:text-slate-100"
               >
                 <BrandIcon className="h-8 w-8 shrink-0 rounded-lg shadow-xs" />
                 <span className={hasData ? 'hidden lg:inline' : 'inline'}>{t('appTitle')}</span>
@@ -2702,10 +2745,16 @@ export function App() {
               <button
                 type="button"
                 data-testid="btn-brand-home"
-                onClick={handleBackToDataLoader}
+                onClick={() => {
+                  if (hasData) {
+                    setDataLoaderOpen(true);
+                  } else {
+                    handleBackToDataLoader();
+                  }
+                }}
                 title={t('backToStartScreen')}
                 aria-label={t('backToStartScreen')}
-                className="flex shrink-0 cursor-pointer items-center gap-2 rounded-lg font-bold tracking-tight text-slate-900 hover:opacity-85 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none"
+                className="flex shrink-0 cursor-pointer items-center gap-2 rounded-lg font-bold tracking-tight text-slate-900 hover:opacity-85 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none dark:text-slate-100"
               >
                 <BrandIcon className="h-8 w-8 shrink-0 rounded-lg shadow-xs" />
                 <span className={hasData ? 'hidden lg:inline' : 'inline'}>{t('appTitle')}</span>
@@ -2736,27 +2785,45 @@ export function App() {
 
           {/* Right: Layout Picker, Share, Export, Gear Menu */}
           <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
-            <LayoutPicker
-              value={layout.preset}
-              maximized={Boolean(layout.maximizedPaneId)}
-              onChange={handleSelectPreset}
-            />
+            {hasData && (
+              <LayoutPicker
+                value={layout.preset}
+                maximized={Boolean(layout.maximizedPaneId)}
+                onChange={handleSelectPreset}
+              />
+            )}
 
             {hasData && (
               <button
                 type="button"
                 data-testid="btn-share-link"
                 onClick={() => void handleShareLink()}
-                title={shareCopied ? t('shareCopied') : t('shareTooltip')}
-                aria-label={shareCopied ? t('shareCopied') : t('shareTooltip')}
+                title={
+                  shareCopied
+                    ? t('shareCopied')
+                    : sourceSpec.kind === 'local'
+                      ? t('shareLocalNotice')
+                      : t('shareTooltip')
+                }
+                aria-label={
+                  shareCopied
+                    ? t('shareCopied')
+                    : sourceSpec.kind === 'local'
+                      ? t('shareLocalNotice')
+                      : t('shareTooltip')
+                }
                 className={`flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none ${
                   shareCopied
-                    ? 'border-emerald-300 bg-emerald-50 text-emerald-700'
-                    : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                    ? 'border-emerald-300 bg-emerald-50 text-emerald-700 dark:border-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300'
+                    : sourceSpec.kind === 'local'
+                      ? 'border-slate-200 bg-slate-50/70 text-slate-500 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-400 dark:hover:bg-slate-800'
+                      : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700'
                 }`}
               >
                 {shareCopied ? (
-                  <Check className="h-3.5 w-3.5 text-emerald-600" />
+                  <Check className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
+                ) : sourceSpec.kind === 'local' ? (
+                  <Lock className="h-3.5 w-3.5" />
                 ) : (
                   <Share2 className="h-3.5 w-3.5" />
                 )}
@@ -2870,6 +2937,11 @@ export function App() {
 
             <StudioSettingsMenu
               onLocaleChange={handleLocaleChange}
+              theme={theme}
+              onThemeChange={handleThemeChange}
+              hasData={hasData}
+              layoutPreset={layout.preset}
+              onSelectPreset={handleSelectPreset}
               onOpenCatalog={() => setCatalogModalOpen(true)}
               approvals={approvals}
               onRevokeApproval={(key) => {
@@ -2932,6 +3004,7 @@ export function App() {
           devModeActive={Boolean(focusedPane.devModeUrl)}
           onSelectPlugin={handleSelectRegistryPlugin}
           onShowPluginInfo={(entry) => setInfoModalPlugin(entry)}
+          onOpenCatalog={() => setCatalogModalOpen(true)}
         />
       )}
 
@@ -2944,10 +3017,12 @@ export function App() {
             activePaneSlots={activePaneSlots}
             focusedSlotNumber={focusedSlotNumber}
             hasData={hasData}
+            canOpenInSplit={visiblePaneIds.length < 3}
             devModeActive={Boolean(focusedPane.devModeUrl)}
             collapsed={railCollapsed}
             onToggleCollapse={handleToggleRail}
             onSelectPlugin={handleSelectRegistryPlugin}
+            onOpenInSplit={handleOpenPluginInSplit}
             onShowPluginInfo={(entry) => setInfoModalPlugin(entry)}
             onOpenCatalog={() => setCatalogModalOpen(true)}
             onRemoveCustomPlugin={handleRemoveCustomPlugin}
@@ -3042,6 +3117,7 @@ export function App() {
                 paneTitles={paneTitles}
                 onFocusPane={focusPane}
                 onClosePane={hasData && !embed ? handleClosePane : undefined}
+                onAddPane={hasData && !embed ? handleAddPane : undefined}
                 onResizeSplit={handleResizeSplit}
                 onResetSplit={handleResetSplit}
                 renderPane={(paneId, slotNumber, { isCompactTabs }) => {
@@ -3232,43 +3308,46 @@ export function App() {
         </div>
       )}
 
-      {/* Workspace Info Toast */}
-      {workspaceToastInfo && (
-        <div
-          data-testid="workspace-info-toast"
-          role="status"
-          className="fixed bottom-4 left-4 z-50 flex max-w-md items-center gap-3 rounded-xl border border-blue-200 bg-white px-4 py-3 text-xs text-slate-800 shadow-xl"
-        >
-          <Lock className="h-4 w-4 shrink-0 text-emerald-600" />
-          <span className="flex-1">{workspaceToastInfo}</span>
-          <button
-            type="button"
-            onClick={() => setWorkspaceToastInfo(null)}
-            aria-label={t('dismiss')}
-            className="rounded p-1 text-slate-400 hover:bg-slate-100 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none"
-          >
-            <X className="h-4 w-4" />
-          </button>
-        </div>
-      )}
+      {/* Stacked Workspace Toasts (never overlap each other) */}
+      {(workspaceToastInfo || workspaceToastError) && (
+        <div className="fixed bottom-4 left-4 z-50 flex max-w-md flex-col gap-2">
+          {workspaceToastError && (
+            <div
+              data-testid="workspace-error-toast"
+              role="alert"
+              className="flex items-center gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-xs text-red-900 shadow-xl dark:border-red-900/70 dark:bg-red-950 dark:text-red-100"
+            >
+              <AlertCircle className="h-4 w-4 shrink-0 text-red-600 dark:text-red-400" />
+              <span className="flex-1">{workspaceToastError}</span>
+              <button
+                type="button"
+                onClick={() => setWorkspaceToastError(null)}
+                aria-label={t('dismiss')}
+                className="rounded p-1 text-red-500 hover:bg-red-100 focus-visible:ring-2 focus-visible:ring-red-500 focus-visible:outline-none dark:text-red-300 dark:hover:bg-red-900/50"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+          )}
 
-      {/* Workspace Error Toast */}
-      {workspaceToastError && (
-        <div
-          data-testid="workspace-error-toast"
-          role="alert"
-          className="fixed bottom-4 left-4 z-50 flex max-w-md items-center gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-xs text-red-900 shadow-xl"
-        >
-          <AlertCircle className="h-4 w-4 shrink-0 text-red-600" />
-          <span className="flex-1">{workspaceToastError}</span>
-          <button
-            type="button"
-            onClick={() => setWorkspaceToastError(null)}
-            aria-label={t('dismiss')}
-            className="rounded p-1 text-red-500 hover:bg-red-100"
-          >
-            <X className="h-4 w-4" />
-          </button>
+          {workspaceToastInfo && (
+            <div
+              data-testid="workspace-info-toast"
+              role="status"
+              className="flex items-center gap-3 rounded-xl border border-blue-200 bg-white px-4 py-3 text-xs text-slate-800 shadow-xl dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+            >
+              <Lock className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
+              <span className="flex-1">{workspaceToastInfo}</span>
+              <button
+                type="button"
+                onClick={() => setWorkspaceToastInfo(null)}
+                aria-label={t('dismiss')}
+                className="rounded p-1 text-slate-400 hover:bg-slate-100 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none dark:hover:bg-slate-800"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+          )}
         </div>
       )}
 
@@ -3276,7 +3355,9 @@ export function App() {
       {popupToast && isSafeExternalHttpUrl(popupToast.url) && (
         <div
           data-testid="popup-blocked-toast"
-          className="fixed right-4 bottom-4 z-50 flex items-center gap-3 rounded-xl border border-blue-200 bg-white px-4 py-3 text-xs shadow-xl"
+          role="status"
+          aria-live="polite"
+          className="fixed right-4 bottom-4 z-50 flex items-center gap-3 rounded-xl border border-blue-200 bg-white px-4 py-3 text-xs shadow-xl dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
         >
           <div>
             <div className="font-semibold text-slate-900">{t('popupBlockedTitle')}</div>
@@ -3317,6 +3398,7 @@ export function App() {
                 ? (entry) => handleSelectPanePlugin(focusedPaneId, entry)
                 : handleSelectRegistryPlugin
             }
+            onShowPluginInfo={(entry) => setInfoModalPlugin(entry)}
             onRemoveCustomPlugin={handleRemoveCustomPlugin}
             onLoadCustomManifest={async (manifestUrl) => {
               setCatalogModalOpen(false);

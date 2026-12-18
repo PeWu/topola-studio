@@ -9,6 +9,7 @@ import {
   HardDrive,
   Loader2,
   LogIn,
+  ShieldCheck,
   Sparkles,
   Trash2,
   TreePine,
@@ -19,7 +20,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toStudioLocale } from '../i18n.js';
 import { GITHUB_REPO_URL, WIKITREE_STUDIO_URL } from '../lib/links.js';
-import type { RecentDatasetEntry } from '../lib/recent-datasets.js';
+import { sourceSpecKey, type RecentDatasetEntry } from '../lib/recent-datasets.js';
 import type { SourceSpec } from '../lib/url-state.js';
 import {
   isWikiTreeAuthHost,
@@ -84,6 +85,7 @@ export function DataLoaderPanel({
   const [wtId, setWtId] = useState('');
   const [uploadingFile, setUploadingFile] = useState(false);
   const [pendingAction, setPendingAction] = useState<'sample' | 'url' | 'wikitree' | null>(null);
+  const [pendingKey, setPendingKey] = useState<string | null>(null);
   const [localError, setLocalError] = useState<string | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
@@ -96,6 +98,7 @@ export function DataLoaderPanel({
   useEffect(() => {
     if (!loading) {
       setPendingAction(null);
+      setPendingKey(null);
     }
   }, [loading]);
 
@@ -122,12 +125,14 @@ export function DataLoaderPanel({
     setLocalError(null);
     onClearError?.();
     setPendingAction(kind);
+    setPendingKey(sourceSpecKey(source));
     onSelectSource(source);
   };
 
   const handleFileChosen = async (file: File) => {
     setUploadingFile(true);
     setPendingAction(null);
+    setPendingKey(null);
     setLocalError(null);
     onClearError?.();
     try {
@@ -141,12 +146,24 @@ export function DataLoaderPanel({
 
   const handleSubmitUrl = (e: React.FormEvent) => {
     e.preventDefault();
-    const trimmed = urlInput.trim();
-    if (!trimmed) {
+    const raw = urlInput.trim();
+    if (!raw) {
       setLocalError(t('errInvalidUrl'));
       return;
     }
-    openSource({ kind: 'url', url: trimmed }, 'url');
+    // Auto-prepend https:// when a user pastes a bare domain like example.com/family.ged
+    const normalized = /^[a-z][a-z0-9+.-]*:\/\//i.test(raw) ? raw : `https://${raw}`;
+    try {
+      const parsed = new URL(normalized);
+      if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+        setLocalError(t('errInvalidUrl'));
+        return;
+      }
+    } catch {
+      setLocalError(t('errInvalidUrl'));
+      return;
+    }
+    openSource({ kind: 'url', url: normalized }, 'url');
   };
 
   const handleSubmitWikiTree = (e: React.FormEvent) => {
@@ -165,26 +182,35 @@ export function DataLoaderPanel({
       role={onCancel ? 'dialog' : undefined}
       aria-modal={onCancel ? true : undefined}
       aria-label={onCancel ? t('launcherHeadline') : undefined}
-      className="absolute inset-0 z-20 flex items-center justify-center overflow-y-auto bg-slate-50 bg-gradient-to-b from-slate-50 via-slate-50 to-blue-50/40 p-4 sm:p-6"
+      className="absolute inset-0 z-20 flex items-center justify-center overflow-y-auto bg-slate-50 bg-gradient-to-b from-slate-50 via-slate-50 to-blue-50/40 p-4 sm:p-6 dark:bg-slate-950 dark:from-slate-950 dark:via-slate-950 dark:to-slate-900"
     >
       <div className="my-auto flex w-full max-w-3xl flex-col gap-5">
         {/* Concise Heading (+ non-destructive Cancel / Back to tree when a dataset is active) */}
-        <div className="relative flex flex-wrap items-center justify-center gap-3">
-          {onCancel && (
-            <button
-              type="button"
-              data-testid="btn-loader-cancel"
-              disabled={busy}
-              onClick={onCancel}
-              className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-2xs transition hover:border-blue-400 hover:bg-blue-50 hover:text-blue-700 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none disabled:opacity-50 sm:absolute sm:left-0"
-            >
-              <ArrowLeft className="h-3.5 w-3.5" />
-              <span>{t('launcherBackToTree')}</span>
-            </button>
-          )}
-          <h1 className="text-center text-xl font-extrabold tracking-tight text-slate-900 sm:text-2xl">
-            {t('launcherHeadline')}
-          </h1>
+        <div className="space-y-1.5 text-center">
+          <div className="relative flex flex-wrap items-center justify-center gap-3">
+            {onCancel && (
+              <button
+                type="button"
+                data-testid="btn-loader-cancel"
+                disabled={busy}
+                onClick={onCancel}
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-2xs transition hover:border-blue-400 hover:bg-blue-50 hover:text-blue-700 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none disabled:opacity-50 sm:absolute sm:left-0 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:border-blue-500 dark:hover:bg-blue-950/50 dark:hover:text-blue-300"
+              >
+                <ArrowLeft className="h-3.5 w-3.5" />
+                <span>{t('launcherBackToTree')}</span>
+              </button>
+            )}
+            <h1 className="text-center text-xl font-extrabold tracking-tight text-slate-900 sm:text-2xl dark:text-slate-100">
+              {t('launcherHeadline')}
+            </h1>
+          </div>
+          <p
+            data-testid="launcher-privacy-subtitle"
+            className="inline-flex items-center justify-center gap-1.5 text-xs font-medium text-slate-500 dark:text-slate-400"
+          >
+            <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
+            <span>{t('launcherPrivacySubtitle')}</span>
+          </p>
         </div>
 
         {(error || localError) && (
@@ -243,10 +269,10 @@ export function DataLoaderPanel({
         {/* Your Data: Compact 2-Column Card (Local File | URL & WikiTree) */}
         <section
           data-testid="launcher-own-data-panel"
-          className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs"
+          className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900"
         >
-          <h2 className="mb-3.5 flex items-center gap-2 text-sm font-bold text-slate-900">
-            <HardDrive className="h-4 w-4 text-blue-600" />
+          <h2 className="mb-3.5 flex items-center gap-2 text-sm font-bold text-slate-900 dark:text-slate-100">
+            <HardDrive className="h-4 w-4 text-blue-600 dark:text-blue-400" />
             {t('launcherOwnDataHeading')}
           </h2>
 
@@ -362,7 +388,8 @@ export function DataLoaderPanel({
                 <div className="flex gap-2">
                   <input
                     id="launcher-url-input"
-                    type="url"
+                    type="text"
+                    inputMode="url"
                     data-testid="launcher-url-input"
                     value={urlInput}
                     onChange={(e) => {
@@ -371,7 +398,7 @@ export function DataLoaderPanel({
                       onClearError?.();
                     }}
                     placeholder={t('gedcomUrlPlaceholder')}
-                    className="min-w-0 flex-1 rounded-lg border border-slate-300 px-3 py-1.5 text-sm focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 focus:outline-none"
+                    className="min-w-0 flex-1 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:placeholder:text-slate-500"
                   />
                   <button
                     type="submit"
@@ -545,7 +572,7 @@ export function DataLoaderPanel({
         </section>
 
         {/* Recent & Sample Datasets below */}
-        <div className="flex flex-col items-center gap-2.5">
+        <div className="flex flex-col items-center gap-3.5">
           {recentDatasets.length > 0 && (
             <div
               data-testid="launcher-recent-datasets"
@@ -557,6 +584,7 @@ export function DataLoaderPanel({
               </span>
               {recentDatasets.map((entry) => {
                 const label = getLocalizedSourceLabel(entry.spec, entry.label, locale);
+                const isPending = loading && pendingKey === entry.key;
                 return (
                   <button
                     key={entry.key}
@@ -564,45 +592,63 @@ export function DataLoaderPanel({
                     disabled={busy}
                     data-testid={`launcher-recent-${entry.key}`}
                     onClick={() => openSource(entry.spec)}
-                    className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3 py-1 text-xs font-semibold text-slate-700 shadow-2xs transition hover:border-blue-400 hover:bg-blue-50 hover:text-blue-800 disabled:opacity-50"
+                    className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3 py-1 text-xs font-semibold text-slate-700 shadow-2xs transition hover:border-blue-400 hover:bg-blue-50 hover:text-blue-800 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:border-blue-500 dark:hover:bg-blue-950/50 dark:hover:text-blue-300"
                   >
+                    {isPending && <Loader2 className="h-3 w-3 animate-spin text-blue-600" />}
                     <span className="max-w-[180px] truncate">{label}</span>
-                    <ArrowRight className="h-3 w-3 text-slate-400" />
+                    {!isPending && <ArrowRight className="h-3 w-3 text-slate-400" />}
                   </button>
                 );
               })}
             </div>
           )}
 
-          <section
-            data-testid="launcher-samples-panel"
-            className="flex flex-wrap items-center justify-center gap-2"
-          >
-            <span className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-500">
-              <Sparkles className="h-3.5 w-3.5 text-blue-600" />
-              {t('launcherSamplesHeading')}:
-            </span>
-            {PREDEFINED_DATASETS.map((ds) => {
-              const spec: SourceSpec =
-                ds.id === 'demo' ? { kind: 'demo' } : { kind: 'preset', presetId: ds.id };
-              return (
-                <button
-                  key={ds.id}
-                  type="button"
-                  disabled={busy}
-                  data-testid={`preset-dataset-${ds.id}`}
-                  title={ds.subtitle[locale]}
-                  onClick={() => openSource(spec)}
-                  className="group inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 shadow-2xs transition hover:border-blue-500 hover:bg-blue-50 hover:text-blue-800 focus:border-blue-600 focus:ring-2 focus:ring-blue-500/20 focus:outline-none disabled:opacity-50"
-                >
-                  <span>{ds.title[locale]}</span>
-                  <span className="text-[10.5px] font-medium text-slate-400">
-                    ({ds.personCount})
-                  </span>
-                  <ArrowRight className="h-3 w-3 text-slate-400 transition group-hover:translate-x-0.5 group-hover:text-blue-600" />
-                </button>
-              );
-            })}
+          <section data-testid="launcher-samples-panel" className="w-full space-y-2">
+            <div className="flex items-center justify-center gap-1.5 text-xs font-bold text-slate-500 dark:text-slate-400">
+              <Sparkles className="h-3.5 w-3.5 text-blue-600 dark:text-blue-400" />
+              <span>{t('launcherSamplesHeading')}</span>
+            </div>
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              {PREDEFINED_DATASETS.map((ds) => {
+                const spec: SourceSpec =
+                  ds.id === 'demo' ? { kind: 'demo' } : { kind: 'preset', presetId: ds.id };
+                const specKey = sourceSpecKey(spec);
+                const isPending = loading && pendingKey === specKey;
+                return (
+                  <button
+                    key={ds.id}
+                    type="button"
+                    disabled={busy}
+                    data-testid={`preset-dataset-${ds.id}`}
+                    title={ds.subtitle[locale]}
+                    onClick={() => openSource(spec)}
+                    className="group flex items-start justify-between gap-2.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-left shadow-2xs transition hover:border-blue-400 hover:bg-blue-50/50 focus:border-blue-600 focus:ring-2 focus:ring-blue-500/20 focus:outline-none disabled:opacity-50 dark:border-slate-800 dark:bg-slate-900 dark:hover:border-blue-500 dark:hover:bg-blue-950/30"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="text-xs font-bold text-slate-900 group-hover:text-blue-700 dark:text-slate-100 dark:group-hover:text-blue-300">
+                          {ds.title[locale]}
+                        </span>
+                        <span className="rounded-full bg-slate-100 px-1.5 py-0.25 text-[10px] font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                          {ds.tag[locale]}
+                        </span>
+                        <span className="text-[10.5px] font-medium text-slate-400">
+                          ({ds.personCount})
+                        </span>
+                      </div>
+                      <p className="mt-0.5 line-clamp-1 text-[11px] text-slate-500 dark:text-slate-400">
+                        {ds.subtitle[locale]}
+                      </p>
+                    </div>
+                    {isPending ? (
+                      <Loader2 className="mt-0.5 h-3.5 w-3.5 shrink-0 animate-spin text-blue-600" />
+                    ) : (
+                      <ArrowRight className="mt-0.5 h-3.5 w-3.5 shrink-0 text-slate-400 transition group-hover:translate-x-0.5 group-hover:text-blue-600 dark:group-hover:text-blue-400" />
+                    )}
+                  </button>
+                );
+              })}
+            </div>
           </section>
 
           <div className="pt-1">

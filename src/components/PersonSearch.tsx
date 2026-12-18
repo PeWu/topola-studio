@@ -1,5 +1,5 @@
 import type { DataSource, SearchCandidate } from '@oaksjs/shell';
-import { Loader2, Search, X } from 'lucide-react';
+import { AlertCircle, Loader2, Search, X } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { PersonSearchEngine } from '../lib/person-search.js';
@@ -24,8 +24,10 @@ export function PersonSearch({
   const listboxId = useId();
   const [query, setQuery] = useState('');
   const [open, setOpen] = useState(false);
+  const [mobileExpanded, setMobileExpanded] = useState(false);
   const [results, setResults] = useState<SearchCandidate[]>([]);
   const [loadingRemote, setLoadingRemote] = useState(false);
+  const [remoteError, setRemoteError] = useState(false);
   const [activeIndex, setActiveIndex] = useState(-1);
   const containerRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -36,6 +38,7 @@ export function PersonSearch({
     const onDocClick = (e: MouseEvent) => {
       if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
         setOpen(false);
+        setMobileExpanded(false);
         setActiveIndex(-1);
       }
     };
@@ -46,9 +49,11 @@ export function PersonSearch({
   useEffect(() => {
     setQuery('');
     setOpen(false);
+    setMobileExpanded(false);
     setActiveIndex(-1);
     setResults([]);
     setLoadingRemote(false);
+    setRemoteError(false);
   }, [dataSource]);
 
   useEffect(() => {
@@ -73,8 +78,11 @@ export function PersonSearch({
       if (document.querySelector('[role="dialog"]')) return;
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
-        inputRef.current?.focus();
-        inputRef.current?.select();
+        setMobileExpanded(true);
+        window.setTimeout(() => {
+          inputRef.current?.focus();
+          inputRef.current?.select();
+        }, 0);
         setOpen(true);
         return;
       }
@@ -90,7 +98,10 @@ export function PersonSearch({
           return;
         }
         e.preventDefault();
-        inputRef.current?.focus();
+        setMobileExpanded(true);
+        window.setTimeout(() => {
+          inputRef.current?.focus();
+        }, 0);
         setOpen(true);
       }
     };
@@ -102,6 +113,7 @@ export function PersonSearch({
     onSelectPerson(personId);
     setQuery('');
     setOpen(false);
+    setMobileExpanded(false);
     setActiveIndex(-1);
   };
 
@@ -115,6 +127,7 @@ export function PersonSearch({
     const ac = new AbortController();
     const local = searchEngine.searchLocal(query, 20);
     setResults(local);
+    setRemoteError(false);
 
     if (dataSource.searchRemote && query.trim().length >= 2) {
       setLoadingRemote(true);
@@ -128,10 +141,14 @@ export function PersonSearch({
             if (!ac.signal.aborted) {
               setResults(merged);
               setLoadingRemote(false);
+              setRemoteError(false);
             }
           })
           .catch(() => {
-            if (!ac.signal.aborted) setLoadingRemote(false);
+            if (!ac.signal.aborted) {
+              setLoadingRemote(false);
+              setRemoteError(true);
+            }
           });
       }, 280);
       return () => {
@@ -144,12 +161,40 @@ export function PersonSearch({
     return () => ac.abort();
   }, [query, dataSource, rootPersonId, open, searchEngine]);
 
+  const showNearbyHeader = query.trim().length === 0 && results.length > 0 && Boolean(rootPersonId);
+
   return (
     <div
       ref={containerRef}
-      className={`relative ${compact ? 'w-52 sm:w-56' : 'order-last w-full min-w-0 sm:order-none sm:w-auto sm:flex-1 sm:max-w-xs'}`}
+      className={`relative ${
+        compact
+          ? 'w-52 sm:w-56'
+          : mobileExpanded
+            ? 'order-last w-full min-w-0 sm:order-none sm:w-auto sm:flex-1 sm:max-w-xs'
+            : 'sm:w-auto sm:flex-1 sm:max-w-xs'
+      }`}
     >
-      <div className="relative flex items-center">
+      {/* Compact search icon trigger on mobile (< sm) when collapsed so topbar stays a single row */}
+      {!compact && !mobileExpanded && (
+        <button
+          type="button"
+          data-testid="btn-mobile-search-toggle"
+          onClick={() => {
+            setMobileExpanded(true);
+            setOpen(true);
+            window.setTimeout(() => inputRef.current?.focus(), 0);
+          }}
+          title={t('searchPlaceholder')}
+          aria-label={t('searchPlaceholder')}
+          className="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 transition hover:bg-slate-50 hover:text-slate-900 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none sm:hidden dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700"
+        >
+          <Search className="h-4 w-4" />
+        </button>
+      )}
+
+      <div
+        className={`relative items-center ${!compact && !mobileExpanded ? 'hidden sm:flex' : 'flex'}`}
+      >
         <Search className="pointer-events-none absolute left-2.5 h-4 w-4 text-slate-400" />
         <input
           ref={inputRef}
@@ -173,6 +218,7 @@ export function PersonSearch({
           onKeyDown={(e) => {
             if (e.key === 'Escape') {
               setOpen(false);
+              setMobileExpanded(false);
               setActiveIndex(-1);
               return;
             }
@@ -223,17 +269,22 @@ export function PersonSearch({
             setOpen(true);
           }}
           placeholder={t('searchPlaceholder')}
-          className="w-full rounded-lg border border-slate-300 bg-white py-1.5 pr-8 pl-8 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 focus:outline-none"
+          className="w-full rounded-lg border border-slate-300 bg-white py-1.5 pr-8 pl-8 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:placeholder:text-slate-500"
         />
-        {query ? (
+        {query || mobileExpanded ? (
           <button
             type="button"
             onClick={() => {
-              setQuery('');
-              inputRef.current?.focus();
+              if (query) {
+                setQuery('');
+                inputRef.current?.focus();
+              } else {
+                setMobileExpanded(false);
+                setOpen(false);
+              }
             }}
-            className="absolute right-2 rounded text-slate-400 hover:text-slate-600 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none"
-            aria-label={t('clearSearchLabel')}
+            className="absolute right-2 rounded text-slate-400 hover:text-slate-600 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none dark:hover:text-slate-200"
+            aria-label={query ? t('clearSearchLabel') : t('closeLabel')}
           >
             <X className="h-3.5 w-3.5" />
           </button>
@@ -242,7 +293,7 @@ export function PersonSearch({
           !open && (
             <kbd
               aria-hidden="true"
-              className="pointer-events-none absolute right-2 hidden rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-slate-400 sm:inline-block"
+              className="pointer-events-none absolute right-2 hidden rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-slate-400 sm:inline-block dark:border-slate-700 dark:bg-slate-900 dark:text-slate-500"
             >
               /
             </kbd>
@@ -253,21 +304,42 @@ export function PersonSearch({
       {open && (
         <div
           data-testid="person-search-results"
-          className="absolute right-0 left-0 z-40 mt-1 max-h-80 min-w-[240px] overflow-y-auto rounded-xl border border-slate-200 bg-white shadow-xl"
+          className="absolute right-0 left-0 z-40 mt-1 max-h-80 min-w-[240px] overflow-y-auto rounded-xl border border-slate-200 bg-white shadow-xl dark:border-slate-700 dark:bg-slate-900"
         >
           {loadingRemote && (
-            <div className="flex items-center gap-2 border-b border-slate-100 px-3 py-2 text-xs text-slate-500">
+            <div className="flex items-center gap-2 border-b border-slate-100 px-3 py-2 text-xs text-slate-500 dark:border-slate-800 dark:text-slate-400">
               <Loader2 className="h-3.5 w-3.5 animate-spin" />
               {t('searchingRemote')}
             </div>
           )}
-          {!loadingRemote && dataSource?.searchRemote && query.trim().length < 2 && (
-            <div className="border-b border-slate-100 bg-slate-50/70 px-3 py-1.5 text-[11px] text-slate-500">
-              {t('searchRemoteHint')}
+          {remoteError && !loadingRemote && (
+            <div
+              data-testid="person-search-remote-error"
+              role="status"
+              className="flex items-center gap-1.5 border-b border-amber-200 bg-amber-50/80 px-3 py-1.5 text-[11px] text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/50 dark:text-amber-200"
+            >
+              <AlertCircle className="h-3.5 w-3.5 shrink-0 text-amber-600 dark:text-amber-400" />
+              <span>{t('searchRemoteError')}</span>
+            </div>
+          )}
+          {!loadingRemote &&
+            !remoteError &&
+            dataSource?.searchRemote &&
+            query.trim().length < 2 && (
+              <div className="border-b border-slate-100 bg-slate-50/70 px-3 py-1.5 text-[11px] text-slate-500 dark:border-slate-800 dark:bg-slate-800/60 dark:text-slate-400">
+                {t('searchRemoteHint')}
+              </div>
+            )}
+          {showNearbyHeader && (
+            <div
+              data-testid="person-search-nearby-header"
+              className="border-b border-slate-100 bg-slate-50/70 px-3 py-1 text-[10.5px] font-bold tracking-wide text-slate-500 uppercase dark:border-slate-800 dark:bg-slate-800/60 dark:text-slate-400"
+            >
+              {t('searchNearbyHeader')}
             </div>
           )}
           {results.length === 0 ? (
-            <div className="px-3 py-4 text-center text-xs text-slate-500">
+            <div className="px-3 py-4 text-center text-xs text-slate-500 dark:text-slate-400">
               {t('noSearchResults')}
             </div>
           ) : (
@@ -275,46 +347,58 @@ export function PersonSearch({
               id={listboxId}
               role="listbox"
               aria-label={t('searchPlaceholder')}
-              className="divide-y divide-slate-100"
+              className="divide-y divide-slate-100 dark:divide-slate-800"
             >
-              {results.map((c, idx) => (
-                <li key={c.id} role="presentation">
-                  <button
-                    ref={(el) => {
-                      optionRefs.current[idx] = el;
-                    }}
-                    id={`${listboxId}-opt-${idx}`}
-                    type="button"
-                    tabIndex={-1}
-                    role="option"
-                    aria-selected={idx === activeIndex}
-                    data-testid={`person-search-result-${c.id}`}
-                    onMouseDown={(e) => e.preventDefault()}
-                    onMouseEnter={() => setActiveIndex(idx)}
-                    onClick={() => selectResult(c.id)}
-                    className={`block w-full px-3 py-2 text-left transition focus:outline-none ${
-                      idx === activeIndex
-                        ? 'bg-blue-50 ring-1 ring-inset ring-blue-200'
-                        : 'hover:bg-blue-50/70'
-                    }`}
-                  >
-                    <div className="truncate text-sm font-medium text-slate-900">{c.name}</div>
-                    <div className="flex items-center gap-2 text-xs text-slate-500">
-                      <span className="font-mono">{c.id}</span>
-                      {(c.birthYear || c.deathYear) && (
-                        <span>
-                          {c.birthYear ?? '?'}–{c.deathYear ?? ''}
+              {results.map((c, idx) => {
+                const isCurrentRoot = Boolean(rootPersonId && c.id === rootPersonId);
+                return (
+                  <li key={c.id} role="presentation">
+                    <button
+                      ref={(el) => {
+                        optionRefs.current[idx] = el;
+                      }}
+                      id={`${listboxId}-opt-${idx}`}
+                      type="button"
+                      tabIndex={-1}
+                      role="option"
+                      aria-selected={idx === activeIndex}
+                      data-testid={`person-search-result-${c.id}`}
+                      onMouseDown={(e) => e.preventDefault()}
+                      onMouseEnter={() => setActiveIndex(idx)}
+                      onClick={() => selectResult(c.id)}
+                      className={`block w-full px-3 py-2 text-left transition focus:outline-none ${
+                        idx === activeIndex
+                          ? 'bg-blue-50 ring-1 ring-inset ring-blue-200 dark:bg-blue-950/60 dark:ring-blue-800'
+                          : 'hover:bg-blue-50/70 dark:hover:bg-slate-800'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="truncate text-sm font-medium text-slate-900 dark:text-slate-100">
+                          {c.name}
                         </span>
-                      )}
-                      {c.source === 'remote' && (
-                        <span className="rounded bg-amber-100 px-1 text-[10px] text-amber-800">
-                          {t('wikitreeBadge')}
-                        </span>
-                      )}
-                    </div>
-                  </button>
-                </li>
-              ))}
+                        {isCurrentRoot && (
+                          <span className="shrink-0 rounded-full bg-blue-100 px-1.5 py-0.25 text-[10px] font-semibold text-blue-700 dark:bg-blue-900/60 dark:text-blue-200">
+                            {t('searchCurrentPersonBadge')}
+                          </span>
+                        )}
+                      </div>
+                      <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
+                        <span className="font-mono">{c.id}</span>
+                        {(c.birthYear || c.deathYear) && (
+                          <span>
+                            {c.birthYear ?? '?'}–{c.deathYear ?? ''}
+                          </span>
+                        )}
+                        {c.source === 'remote' && (
+                          <span className="rounded bg-amber-100 px-1 text-[10px] text-amber-800 dark:bg-amber-900/60 dark:text-amber-200">
+                            {t('wikitreeBadge')}
+                          </span>
+                        )}
+                      </div>
+                    </button>
+                  </li>
+                );
+              })}
             </ul>
           )}
         </div>
