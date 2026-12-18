@@ -43,8 +43,21 @@ interface HandleGeometry {
   splitId: string;
   direction: 'horizontal' | 'vertical';
   ratio: number;
+  minRatio: number;
+  maxRatio: number;
   containerBox: PercentBox;
   style: CSSProperties;
+}
+
+function getSplitRatioBounds(
+  direction: 'horizontal' | 'vertical',
+  containerSpanPx: number,
+): { minRatio: number; maxRatio: number } {
+  if (containerSpanPx <= 0) return { minRatio: 0.18, maxRatio: 0.82 };
+  const minPx = direction === 'horizontal' ? MIN_PANE_WIDTH_PX : MIN_PANE_HEIGHT_PX;
+  const minRatio = Math.max(0.15, Math.min(0.45, minPx / containerSpanPx));
+  const maxRatio = Math.min(0.85, 1 - minRatio);
+  return { minRatio, maxRatio };
 }
 
 function clampSplitRatioForCanvas(
@@ -52,11 +65,8 @@ function clampSplitRatioForCanvas(
   direction: 'horizontal' | 'vertical',
   containerSpanPx: number,
 ): number {
-  if (containerSpanPx <= 0) return clampRatio(rawRatio);
-  const minPx = direction === 'horizontal' ? MIN_PANE_WIDTH_PX : MIN_PANE_HEIGHT_PX;
-  const minRatio = Math.min(0.45, minPx / containerSpanPx);
-  const maxRatio = 1 - minRatio;
-  return clampRatio(rawRatio, Math.max(0.15, minRatio), Math.min(0.85, maxRatio));
+  const { minRatio, maxRatio } = getSplitRatioBounds(direction, containerSpanPx);
+  return clampRatio(rawRatio, minRatio, maxRatio);
 }
 
 function computeLayoutGeometry(
@@ -73,7 +83,8 @@ function computeLayoutGeometry(
 
   if (node.direction === 'horizontal') {
     const containerWidthPx = (box.width / 100) * canvasSize.width;
-    const effectiveRatio = clampSplitRatioForCanvas(node.ratio, 'horizontal', containerWidthPx);
+    const bounds = getSplitRatioBounds('horizontal', containerWidthPx);
+    const effectiveRatio = clampRatio(node.ratio, bounds.minRatio, bounds.maxRatio);
     const widthA = box.width * effectiveRatio;
     const widthB = box.width - widthA;
     const splitX = box.left + widthA;
@@ -97,6 +108,8 @@ function computeLayoutGeometry(
       splitId: node.id,
       direction: 'horizontal',
       ratio: effectiveRatio,
+      minRatio: bounds.minRatio,
+      maxRatio: bounds.maxRatio,
       containerBox: { left: box.left, top: box.top, width: box.width, height: box.height },
       style: {
         position: 'absolute',
@@ -113,7 +126,8 @@ function computeLayoutGeometry(
   }
 
   const containerHeightPx = (box.height / 100) * canvasSize.height;
-  const effectiveRatio = clampSplitRatioForCanvas(node.ratio, 'vertical', containerHeightPx);
+  const bounds = getSplitRatioBounds('vertical', containerHeightPx);
+  const effectiveRatio = clampRatio(node.ratio, bounds.minRatio, bounds.maxRatio);
   const heightA = box.height * effectiveRatio;
   const heightB = box.height - heightA;
   const splitY = box.top + heightA;
@@ -137,6 +151,8 @@ function computeLayoutGeometry(
     splitId: node.id,
     direction: 'vertical',
     ratio: effectiveRatio,
+    minRatio: bounds.minRatio,
+    maxRatio: bounds.maxRatio,
     containerBox: { left: box.left, top: box.top, width: box.width, height: box.height },
     style: {
       position: 'absolute',
@@ -369,54 +385,72 @@ export function SplitLayout({
       {/* Compact/mobile pane switcher when >1 pane is open and canvas is too narrow for side-by-side splits */}
       {isCompactTabs && (
         <div
-          role="tablist"
-          aria-label={t('paneTabsLabel')}
           data-testid="mobile-pane-tabs"
           className="flex shrink-0 items-center gap-1.5 overflow-x-auto border-b border-slate-200 bg-slate-50 px-2.5 py-1"
         >
-          {leafIds.map((paneId) => {
-            const slot = slotMap.get(paneId) ?? 1;
-            const active = paneId === layout.focusedPaneId;
-            const badge = getPaneBadgeStyle(slot);
-            return (
-              <div
-                key={paneId}
-                className={`inline-flex shrink-0 items-center overflow-hidden rounded-lg border transition ${
-                  active
-                    ? `${badge.focusTabBorder} bg-white ${badge.focusTabText} shadow-2xs`
-                    : 'border-slate-200 bg-slate-100/70 text-slate-600 hover:bg-white'
-                }`}
-              >
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={active}
-                  data-testid={`mobile-pane-tab-${paneId}`}
-                  onClick={() => onFocusPane(paneId)}
-                  className="inline-flex items-center gap-1.5 px-2 py-1 text-xs font-semibold focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none focus-visible:ring-inset"
+          <div role="tablist" aria-label={t('paneTabsLabel')} className="flex items-center gap-1.5">
+            {leafIds.map((paneId, tabIdx) => {
+              const slot = slotMap.get(paneId) ?? 1;
+              const active = paneId === layout.focusedPaneId;
+              const badge = getPaneBadgeStyle(slot);
+              return (
+                <div
+                  key={paneId}
+                  role="presentation"
+                  className={`inline-flex shrink-0 items-center overflow-hidden rounded-lg border transition ${
+                    active
+                      ? `${badge.focusTabBorder} bg-white ${badge.focusTabText} shadow-2xs`
+                      : 'border-slate-200 bg-slate-100/70 text-slate-600 hover:bg-white'
+                  }`}
                 >
-                  <span
-                    className={`inline-flex h-4 min-w-4 items-center justify-center rounded px-1 text-[10px] font-bold ${badge.badgeBg} ${badge.badgeText}`}
-                  >
-                    {slot}
-                  </span>
-                  <span className="max-w-[130px] truncate">{paneTitles[paneId] ?? paneId}</span>
-                </button>
-                {onClosePane && leafIds.length > 1 && (
                   <button
+                    id={`mobile-pane-tab-${paneId}`}
                     type="button"
-                    data-testid={`mobile-pane-close-${paneId}`}
-                    title={t('paneCloseBtn')}
-                    aria-label={`${t('paneCloseBtn')}: ${paneTitles[paneId] ?? paneId}`}
-                    onClick={() => onClosePane(paneId)}
-                    className="inline-flex h-full items-center justify-center px-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none"
+                    role="tab"
+                    tabIndex={active ? 0 : -1}
+                    aria-selected={active}
+                    aria-controls={`mobile-pane-panel-${paneId}`}
+                    data-testid={`mobile-pane-tab-${paneId}`}
+                    onClick={() => onFocusPane(paneId)}
+                    onKeyDown={(e) => {
+                      let nextIdx = -1;
+                      if (e.key === 'ArrowRight') nextIdx = (tabIdx + 1) % leafIds.length;
+                      else if (e.key === 'ArrowLeft')
+                        nextIdx = (tabIdx - 1 + leafIds.length) % leafIds.length;
+                      else if (e.key === 'Home') nextIdx = 0;
+                      else if (e.key === 'End') nextIdx = leafIds.length - 1;
+                      if (nextIdx >= 0) {
+                        e.preventDefault();
+                        const nextId = leafIds[nextIdx]!;
+                        onFocusPane(nextId);
+                        document.getElementById(`mobile-pane-tab-${nextId}`)?.focus();
+                      }
+                    }}
+                    className="inline-flex items-center gap-1.5 px-2 py-1 text-xs font-semibold focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none focus-visible:ring-inset"
                   >
-                    <X className="h-3 w-3" />
+                    <span
+                      className={`inline-flex h-4 min-w-4 items-center justify-center rounded px-1 text-[10px] font-bold ${badge.badgeBg} ${badge.badgeText}`}
+                    >
+                      {slot}
+                    </span>
+                    <span className="max-w-[130px] truncate">{paneTitles[paneId] ?? paneId}</span>
                   </button>
-                )}
-              </div>
-            );
-          })}
+                  {onClosePane && leafIds.length > 1 && (
+                    <button
+                      type="button"
+                      data-testid={`mobile-pane-close-${paneId}`}
+                      title={t('paneCloseBtn')}
+                      aria-label={`${t('paneCloseBtn')}: ${paneTitles[paneId] ?? paneId}`}
+                      onClick={() => onClosePane(paneId)}
+                      className="inline-flex h-full items-center justify-center px-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none"
+                    >
+                      <X className="h-3 w-3" />
+                    </button>
+                  )}
+                </div>
+              );
+            })}
+          </div>
         </div>
       )}
 
@@ -443,6 +477,9 @@ export function SplitLayout({
           return (
             <div
               key={paneId}
+              id={isCompactTabs ? `mobile-pane-panel-${paneId}` : undefined}
+              role={isCompactTabs ? 'tabpanel' : undefined}
+              aria-labelledby={isCompactTabs ? `mobile-pane-tab-${paneId}` : undefined}
               className={isHidden ? 'hidden' : 'overflow-hidden'}
               style={isHidden ? undefined : style}
             >
@@ -459,8 +496,8 @@ export function SplitLayout({
               tabIndex={0}
               aria-orientation={handle.direction === 'horizontal' ? 'vertical' : 'horizontal'}
               aria-valuenow={Math.round(handle.ratio * 100)}
-              aria-valuemin={15}
-              aria-valuemax={85}
+              aria-valuemin={Math.round(handle.minRatio * 100)}
+              aria-valuemax={Math.round(handle.maxRatio * 100)}
               aria-label={t('splitResizeLabel')}
               data-testid={`split-handle-${handle.splitId}`}
               title={t('splitResizeHint')}
@@ -470,7 +507,7 @@ export function SplitLayout({
               }
               onKeyDown={(e) => handleKeyResize(handle, e)}
               onDoubleClick={() => onResetSplit(handle.splitId)}
-              className={`group z-10 flex select-none items-center justify-center bg-slate-200 transition-colors hover:bg-blue-400 focus-visible:bg-blue-500 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none before:absolute before:content-[''] ${
+              className={`group z-10 flex touch-none select-none items-center justify-center bg-slate-200 transition-colors hover:bg-blue-400 focus-visible:bg-blue-500 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none before:absolute before:content-[''] ${
                 handle.direction === 'horizontal'
                   ? 'cursor-col-resize before:-inset-x-1 before:inset-y-0'
                   : 'cursor-row-resize before:inset-x-0 before:-inset-y-1'

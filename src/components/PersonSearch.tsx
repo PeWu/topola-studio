@@ -55,25 +55,22 @@ export function PersonSearch({
     setActiveIndex(-1);
   }, [query, open]);
 
-  const focusOption = (idx: number) => {
+  const highlightOption = (idx: number) => {
     if (idx < 0 || idx >= results.length) return;
     setActiveIndex(idx);
-    const btn = optionRefs.current[idx];
-    if (btn) {
-      btn.focus();
-      btn.scrollIntoView({ block: 'nearest' });
-    }
+    optionRefs.current[idx]?.scrollIntoView({ block: 'nearest' });
   };
 
   useEffect(() => {
     if (!open || results.length === 0 || !pendingFocusRef.current) return;
     const mode = pendingFocusRef.current;
     pendingFocusRef.current = null;
-    focusOption(mode === 'first' ? 0 : results.length - 1);
+    highlightOption(mode === 'first' ? 0 : results.length - 1);
   }, [open, results]);
 
   useEffect(() => {
     const onGlobalKeyDown = (e: KeyboardEvent) => {
+      if (document.querySelector('[role="dialog"]')) return;
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         inputRef.current?.focus();
@@ -159,7 +156,7 @@ export function PersonSearch({
           type="text"
           role="combobox"
           aria-expanded={open}
-          aria-controls={open ? listboxId : undefined}
+          aria-controls={open && results.length > 0 ? listboxId : undefined}
           aria-activedescendant={
             open && activeIndex >= 0 && results[activeIndex]
               ? `${listboxId}-opt-${activeIndex}`
@@ -185,19 +182,34 @@ export function PersonSearch({
                 pendingFocusRef.current = 'first';
                 setOpen(true);
               } else if (results.length > 0) {
-                focusOption(0);
+                highlightOption(activeIndex < 0 ? 0 : (activeIndex + 1) % results.length);
               }
               return;
             }
             if (e.key === 'ArrowUp') {
+              e.preventDefault();
               if (!open) {
-                e.preventDefault();
                 pendingFocusRef.current = 'last';
                 setOpen(true);
               } else if (results.length > 0) {
-                e.preventDefault();
-                focusOption(results.length - 1);
+                if (activeIndex === 0) {
+                  setActiveIndex(-1);
+                } else if (activeIndex < 0) {
+                  highlightOption(results.length - 1);
+                } else {
+                  highlightOption(activeIndex - 1);
+                }
               }
+              return;
+            }
+            if (e.key === 'Home' && open && results.length > 0 && activeIndex >= 0) {
+              e.preventDefault();
+              highlightOption(0);
+              return;
+            }
+            if (e.key === 'End' && open && results.length > 0 && activeIndex >= 0) {
+              e.preventDefault();
+              highlightOption(results.length - 1);
               return;
             }
             if (e.key === 'Enter' && open && results.length > 0) {
@@ -218,7 +230,7 @@ export function PersonSearch({
             type="button"
             onClick={() => {
               setQuery('');
-              setResults(searchEngine.searchLocal('', 20));
+              inputRef.current?.focus();
             }}
             className="absolute right-2 rounded text-slate-400 hover:text-slate-600 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none"
             aria-label={t('clearSearchLabel')}
@@ -240,9 +252,6 @@ export function PersonSearch({
 
       {open && (
         <div
-          id={listboxId}
-          role="region"
-          aria-label={t('searchPlaceholder')}
           data-testid="person-search-results"
           className="absolute right-0 left-0 z-40 mt-1 max-h-80 min-w-[240px] overflow-y-auto rounded-xl border border-slate-200 bg-white shadow-xl"
         >
@@ -262,7 +271,12 @@ export function PersonSearch({
               {t('noSearchResults')}
             </div>
           ) : (
-            <ul role="listbox" className="divide-y divide-slate-100">
+            <ul
+              id={listboxId}
+              role="listbox"
+              aria-label={t('searchPlaceholder')}
+              className="divide-y divide-slate-100"
+            >
               {results.map((c, idx) => (
                 <li key={c.id} role="presentation">
                   <button
@@ -271,45 +285,12 @@ export function PersonSearch({
                     }}
                     id={`${listboxId}-opt-${idx}`}
                     type="button"
+                    tabIndex={-1}
                     role="option"
                     aria-selected={idx === activeIndex}
                     data-testid={`person-search-result-${c.id}`}
+                    onMouseDown={(e) => e.preventDefault()}
                     onMouseEnter={() => setActiveIndex(idx)}
-                    onFocus={() => setActiveIndex(idx)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'ArrowDown') {
-                        e.preventDefault();
-                        focusOption((idx + 1) % results.length);
-                      } else if (e.key === 'ArrowUp') {
-                        e.preventDefault();
-                        if (idx === 0) {
-                          setActiveIndex(-1);
-                          inputRef.current?.focus();
-                        } else {
-                          focusOption(idx - 1);
-                        }
-                      } else if (e.key === 'Home') {
-                        e.preventDefault();
-                        focusOption(0);
-                      } else if (e.key === 'End') {
-                        e.preventDefault();
-                        focusOption(results.length - 1);
-                      } else if (e.key === 'Escape') {
-                        e.preventDefault();
-                        setOpen(false);
-                        setActiveIndex(-1);
-                        inputRef.current?.focus();
-                      } else if (
-                        e.key === 'Backspace' ||
-                        (e.key.length === 1 &&
-                          e.key !== ' ' &&
-                          !e.ctrlKey &&
-                          !e.metaKey &&
-                          !e.altKey)
-                      ) {
-                        inputRef.current?.focus();
-                      }
-                    }}
                     onClick={() => selectResult(c.id)}
                     className={`block w-full px-3 py-2 text-left transition focus:outline-none ${
                       idx === activeIndex

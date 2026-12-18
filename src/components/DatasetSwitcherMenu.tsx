@@ -56,7 +56,7 @@ export function DatasetSwitcherMenu({
             {usedCorsProxy && (
               <span
                 data-testid="cors-proxy-badge"
-                className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-900"
+                className="hidden shrink-0 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-900 sm:inline"
               >
                 {t('proxyBadge')}
               </span>
@@ -75,10 +75,10 @@ export function DatasetSwitcherMenu({
             {/* Recently Used */}
             {recentDatasets.length > 0 && (
               <>
-                <div className="flex items-center gap-1.5 px-2.5 py-1.5 text-[10.5px] font-bold tracking-wide text-slate-500 uppercase">
+                <DropdownMenu.Label className="flex items-center gap-1.5 px-2.5 py-1.5 text-[10.5px] font-bold tracking-wide text-slate-500 uppercase">
                   <Clock className="h-3 w-3" />
                   {t('datasetMenuRecent')}
-                </div>
+                </DropdownMenu.Label>
                 {recentDatasets.map((entry) => {
                   const isCurrent = entry.key === currentKey;
                   const entryLabel = getLocalizedSourceLabel(entry.spec, entry.label, locale);

@@ -48,12 +48,14 @@ export interface StudioUrlState {
   registryUrl?: string;
 }
 
-const MAX_PLUGIN_STATE_CHARS = 4096;
+const MAX_PLUGIN_STATE_BYTES = 4096;
+const MAX_PLUGIN_STATE_B64_CHARS = Math.ceil((MAX_PLUGIN_STATE_BYTES * 4) / 3) + 4;
+const UNSAFE_OBJECT_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 
 function encodeBase64Url(jsonText: string): string | null {
-  if (jsonText.length > MAX_PLUGIN_STATE_CHARS) return null;
   try {
     const bytes = new TextEncoder().encode(jsonText);
+    if (bytes.length > MAX_PLUGIN_STATE_BYTES) return null;
     let bin = '';
     for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]!);
     return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
@@ -62,15 +64,29 @@ function encodeBase64Url(jsonText: string): string | null {
   }
 }
 
+function stripUnsafeKeys(value: unknown): unknown {
+  if (!value || typeof value !== 'object') return value;
+  if (Array.isArray(value)) {
+    return value.map(stripUnsafeKeys);
+  }
+  const clean: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+    if (UNSAFE_OBJECT_KEYS.has(k)) continue;
+    clean[k] = stripUnsafeKeys(v);
+  }
+  return clean;
+}
+
 function decodeBase64Url(encoded: string): unknown {
-  if (encoded.length > MAX_PLUGIN_STATE_CHARS * 2) return null;
+  if (encoded.length > MAX_PLUGIN_STATE_B64_CHARS) return null;
   try {
     const padded =
       encoded.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((encoded.length + 3) % 4);
     const bin = atob(padded);
+    if (bin.length > MAX_PLUGIN_STATE_BYTES) return null;
     const bytes = new Uint8Array(bin.length);
     for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-    return JSON.parse(new TextDecoder().decode(bytes));
+    return stripUnsafeKeys(JSON.parse(new TextDecoder().decode(bytes)));
   } catch {
     return null;
   }
@@ -121,8 +137,9 @@ export function parseStudioUrl(
   const urlLocale = params.get('locale');
   const storedLocale = loadPreferredLocale();
   const browserLang = typeof navigator !== 'undefined' ? navigator.language : 'en';
-  const rawLocale = urlLocale || storedLocale || (browserLang.startsWith('pl') ? 'pl' : 'en');
-  const locale: StudioLocale = rawLocale.startsWith('pl') ? 'pl' : 'en';
+  const rawLocale =
+    urlLocale || storedLocale || (browserLang.toLowerCase().startsWith('pl') ? 'pl' : 'en');
+  const locale: StudioLocale = rawLocale.toLowerCase().startsWith('pl') ? 'pl' : 'en';
 
   const staticUrl = options?.staticUrl?.trim() || null;
   const sourceParam = params.get('source');
@@ -140,21 +157,29 @@ export function parseStudioUrl(
     if (sourceRaw === 'demo') {
       source = { kind: 'demo' };
     } else if (sourceRaw.startsWith('preset:')) {
-      source = { kind: 'preset', presetId: sourceRaw.slice('preset:'.length) };
+      const presetId = sourceRaw.slice('preset:'.length).trim();
+      source = presetId ? { kind: 'preset', presetId } : { kind: 'invalid', raw: sourceRaw };
     } else if (sourceRaw.startsWith('local:')) {
-      source = { kind: 'local', treeId: sourceRaw.slice('local:'.length) };
+      const treeId = sourceRaw.slice('local:'.length).trim();
+      source = treeId ? { kind: 'local', treeId } : { kind: 'invalid', raw: sourceRaw };
     } else if (sourceRaw.startsWith('url:')) {
-      source = {
-        kind: 'url',
-        url: sourceRaw.slice('url:'.length),
-        useCorsProxy: params.get('corsProxy') === '1',
-      };
+      const url = sourceRaw.slice('url:'.length).trim();
+      source = url
+        ? {
+            kind: 'url',
+            url,
+            useCorsProxy: params.get('corsProxy') === '1',
+          }
+        : { kind: 'invalid', raw: sourceRaw };
     } else if (sourceRaw.startsWith('wikitree:')) {
-      source = {
-        kind: 'wikitree',
-        wikitreeId: sourceRaw.slice('wikitree:'.length),
-        useCorsProxy: params.get('corsProxy') === '1',
-      };
+      const wikitreeId = sourceRaw.slice('wikitree:'.length).trim();
+      source = wikitreeId
+        ? {
+            kind: 'wikitree',
+            wikitreeId,
+            useCorsProxy: params.get('corsProxy') === '1',
+          }
+        : { kind: 'invalid', raw: sourceRaw };
     } else {
       source = { kind: 'invalid', raw: sourceRaw };
     }
@@ -166,7 +191,7 @@ export function parseStudioUrl(
   const parsedPanesList = rawPanesParam
     ? rawPanesParam
         .split(',')
-        .map((s) => s.trim())
+        .map((s) => s.trim().replace(/%2C/gi, ','))
         .filter(Boolean)
     : [];
 
@@ -296,8 +321,8 @@ export function serializeStudioUrl(
     if (primaryPlugin) params.set('plugin', primaryPlugin);
   } else {
     params.set('layout', state.layout);
-    const activePanes = slotIds.map(
-      (_, idx) => state.panes[idx] ?? DEFAULT_SLOT_PLUGINS[idx] ?? 'topola-oaks',
+    const activePanes = slotIds.map((_, idx) =>
+      (state.panes[idx] ?? DEFAULT_SLOT_PLUGINS[idx] ?? 'topola-oaks').replace(/,/g, '%2C'),
     );
     params.set('panes', activePanes.join(','));
     if (state.ratios && hasCustomRatios(state.layout, state.ratios)) {
@@ -338,5 +363,6 @@ export function serializeStudioUrl(
   });
 
   const qs = params.toString();
-  return qs ? `?${qs}` : window.location.pathname;
+  const fallbackPath = typeof window !== 'undefined' ? window.location.pathname : '/';
+  return qs ? `?${qs}` : fallbackPath;
 }

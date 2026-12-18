@@ -1,5 +1,5 @@
 # Stage 1: Multi-stage helper to zip GEDCOM & photos together preserving directory structure
-FROM alpine:latest AS zipper
+FROM alpine:3.21 AS zipper
 RUN apk add --no-cache zip
 WORKDIR /build
 COPY family.ged ./

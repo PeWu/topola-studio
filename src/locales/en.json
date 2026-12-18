@@ -27,7 +27,6 @@
   "wikitreeWatchlistRefresh": "Refresh Watchlist",
   "wikitreeWatchlistLoading": "Loading Watchlist…",
   "wikitreeWatchlistEmpty": "No person profiles found on your Watchlist.",
-  "wikitreeWatchlistFilterPlaceholder": "Filter Watchlist…",
   "wikitreePrivateSignInHint": "Sign in to WikiTree to open private profiles on your Trusted List.",
   "wikitreeCorsProxyNoticePrefix": "On this site, WikiTree loads through a CORS proxy. For direct access without a proxy, go to",
   "wikitreeCorsProxyLinkLabel": "Topola Studio on apps.wikitree.com",

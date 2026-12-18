@@ -895,7 +895,20 @@ test('network-enabled fixture gate lists exact allowed origin and Embed Mode hid
   page,
 }) => {
   const netManifestUrl = `${fixtureOrigin}/network-manifest.json`;
-  await page.goto(`/?embed=1&plugin=${encodeURIComponent(netManifestUrl)}`);
+  const probeSettings = Buffer.from(
+    JSON.stringify({
+      allowedUrl: `${allowedOrigin}/ok`,
+      blockedUrl: `${fixtureOrigin}/sample.ged`,
+    }),
+    'utf8',
+  )
+    .toString('base64')
+    .replace(/\+/g, '-')
+    .replace(/\//g, '_')
+    .replace(/=+$/g, '');
+  await page.goto(
+    `/?embed=1&plugin=${encodeURIComponent(netManifestUrl)}&settings=${encodeURIComponent(probeSettings)}`,
+  );
 
   await expect(page.getByTestId('studio-topbar')).toHaveCount(0);
   await expect(page.getByTestId('visualization-rail')).toHaveCount(0);
@@ -905,11 +918,12 @@ test('network-enabled fixture gate lists exact allowed origin and Embed Mode hid
   await expect(page.getByTestId('gate-network-list')).toContainText(allowedOrigin);
 
   await page.getByTestId('gate-approve-btn').click();
-  await expect(
-    page
-      .frameLocator('iframe[data-oaks-plugin="network-fixture-plugin"]')
-      .locator('#network-probe-result'),
-  ).toBeVisible();
+  const probeEl = page
+    .frameLocator('iframe[data-oaks-plugin="network-fixture-plugin"]')
+    .locator('#network-probe-result');
+  await expect(probeEl).toBeVisible();
+  await expect(probeEl).toContainText('"allowed":"ok:200:STUDIO_NET_OK"');
+  await expect(probeEl).toContainText('"blocked":"blocked:');
 });
 
 test('opens Visualization About modal from subtle info icon on rail cards (screenshots, lightbox, changelog, Use button & PL locale)', async ({
@@ -1001,19 +1015,22 @@ test('person search supports ArrowDown/ArrowUp/Enter keyboard navigation into re
   const count = await options.count();
   expect(count).toBeGreaterThan(1);
 
-  // Down arrow jumps focus directly from search box to first result
+  // Down arrow highlights first result via aria-activedescendant while keeping focus in the combobox input
   await page.keyboard.press('ArrowDown');
-  await expect(options.nth(0)).toBeFocused();
+  await expect(input).toBeFocused();
+  await expect(options.nth(0)).toHaveAttribute('aria-selected', 'true');
 
-  // Second Down arrow moves to second result
+  // Second Down arrow moves highlight to second result
   await page.keyboard.press('ArrowDown');
-  await expect(options.nth(1)).toBeFocused();
+  await expect(input).toBeFocused();
+  await expect(options.nth(1)).toHaveAttribute('aria-selected', 'true');
 
-  // Up arrow returns to first result, another Up returns to search input
+  // Up arrow returns to first result, another Up clears active selection while staying in search input
   await page.keyboard.press('ArrowUp');
-  await expect(options.nth(0)).toBeFocused();
+  await expect(options.nth(0)).toHaveAttribute('aria-selected', 'true');
   await page.keyboard.press('ArrowUp');
   await expect(input).toBeFocused();
+  await expect(options.nth(0)).toHaveAttribute('aria-selected', 'false');
 
   // ArrowDown twice then Enter selects the second matching person and closes results
   const secondName = (await options.nth(1).locator('div').first().textContent())?.trim() ?? '';
@@ -1110,6 +1127,11 @@ test('broken registry error boundary Reload button retries and recovers when reg
   await expect(page.getByTestId('pane-error-boundary')).toHaveCount(0);
   await expect(page.getByTestId('data-loader-panel')).toBeVisible();
   await expect(page.getByTestId('rail-plugin-custom-ref-plugin')).toBeVisible();
+
+  // Even though the overridden ?registry= feed claims curated: true and networkAccess: [],
+  // launching a dataset must still enforce SecurityGateModal.
+  await page.getByTestId('preset-dataset-demo').click();
+  await expect(page.getByTestId('security-gate-modal')).toBeVisible();
 });
 
 test('rejects empty/0-person GEDCOM, deduplicates re-uploaded filenames, and skips CORS proxy offer on HTTP 500', async ({

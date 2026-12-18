@@ -1,0 +1,296 @@
+import type {
+  ExportFormat,
+  PluginManifest,
+  PluginState,
+  SettingsSchema,
+  SettingsValues,
+} from '@oaksjs/plugin/types';
+import type { DataSource, PaneSession, PaneSessionState } from '@oaksjs/shell';
+import { useCallback, useRef, type MutableRefObject } from 'react';
+import type { PendingGateRequest } from '../components/SecurityGateModal.js';
+import type { StudioLocale } from '../i18n.js';
+import { hasPluginApproval } from '../lib/approvals.js';
+import {
+  DEFAULT_SLOT_PLUGINS,
+  getLeafPaneIds,
+  PRESET_PANE_IDS,
+  type PaneId,
+  type WorkspaceLayout,
+} from '../lib/layout.js';
+import type { StudioUrlState } from '../lib/url-state.js';
+
+const MAX_WARM_PANES = 6;
+
+export interface PaneRecord {
+  paneId: PaneId;
+  pluginParam: string;
+  manifest: PluginManifest | null;
+  manifestBaseUrl: string;
+  devModeUrl: string | null;
+  paneState: PaneSessionState;
+  paneError: string | null;
+  settings: SettingsValues;
+  pluginState: PluginState;
+  settingsSchema: SettingsSchema | null;
+  supportedExports: ExportFormat[];
+}
+
+export interface WarmPaneEntry {
+  key: string;
+  paneId: PaneId;
+  pluginParam: string;
+  wrapperEl: HTMLDivElement;
+  session: PaneSession;
+  manifest: PluginManifest;
+  manifestBaseUrl: string;
+  identity: string;
+  isCustom: boolean;
+  dataSource: DataSource;
+  settingsSchema: SettingsSchema | null;
+  supportedExports: ExportFormat[];
+  locale: StudioLocale;
+  rootPersonId: string | null;
+  selectedPersonId: string | null;
+  settings: SettingsValues;
+}
+
+export interface DevPaneEntry {
+  paneId: PaneId;
+  url: string;
+  session: PaneSession;
+  wrapperEl: HTMLDivElement;
+}
+
+export interface PendingGateContext {
+  targetPaneId: PaneId;
+  request: PendingGateRequest;
+  pluginParam: string;
+  settings: SettingsValues;
+  pluginState: PluginState;
+  overrideSource?: { ds: DataSource; rootId: string | null; selId: string | null };
+}
+
+export function paneHasConfigurableSettings(rec: PaneRecord | undefined): boolean {
+  return Boolean(
+    rec?.settingsSchema && rec.settingsSchema.sections.some((sec) => sec.fields.length > 0),
+  );
+}
+
+export function createPaneRecord(
+  paneId: PaneId,
+  pluginParam: string,
+  settings: SettingsValues = {},
+  pluginState: PluginState = null,
+): PaneRecord {
+  return {
+    paneId,
+    pluginParam,
+    manifest: null,
+    manifestBaseUrl: typeof window !== 'undefined' ? window.location.href : '',
+    devModeUrl: null,
+    paneState: 'idle',
+    paneError: null,
+    settings,
+    pluginState,
+    settingsSchema: null,
+    supportedExports: [],
+  };
+}
+
+export function buildInitialPanesMap(url: StudioUrlState): Record<PaneId, PaneRecord> {
+  const slotIds = PRESET_PANE_IDS[url.layout];
+  const map: Record<PaneId, PaneRecord> = {};
+  slotIds.forEach((paneId, idx) => {
+    const pluginParam = url.panes[idx] ?? DEFAULT_SLOT_PLUGINS[idx] ?? 'topola-oaks';
+    map[paneId] = createPaneRecord(
+      paneId,
+      pluginParam,
+      url.paneSettings[paneId] ?? {},
+      url.paneStates[paneId] ?? null,
+    );
+  });
+  return map;
+}
+
+/** Manages warm LRU iframe pool, dev-mode sessions, and live DOM pane containers across multi-pane layouts. */
+export function usePanePool(layoutRef: MutableRefObject<WorkspaceLayout>) {
+  const paneContainersRef = useRef<Map<PaneId, HTMLDivElement>>(new Map());
+  const panePoolRef = useRef<Map<string, WarmPaneEntry>>(new Map());
+  const activePaneKeysRef = useRef<Map<PaneId, string>>(new Map());
+  const devSessionsRef = useRef<Map<PaneId, DevPaneEntry>>(new Map());
+  const mountSeqByPaneRef = useRef<Map<PaneId, number>>(new Map());
+
+  const getActiveSessionForPane = useCallback((paneId: PaneId): PaneSession | null => {
+    const dev = devSessionsRef.current.get(paneId);
+    if (dev) return dev.session;
+    const key = activePaneKeysRef.current.get(paneId);
+    if (!key) return null;
+    return panePoolRef.current.get(key)?.session ?? null;
+  }, []);
+
+  const getAllActivePaneSessions = useCallback((): Array<{
+    paneId: PaneId;
+    session: PaneSession;
+    entry?: WarmPaneEntry;
+  }> => {
+    const visibleIds = getLeafPaneIds(layoutRef.current.root);
+    const results: Array<{ paneId: PaneId; session: PaneSession; entry?: WarmPaneEntry }> = [];
+    for (const paneId of visibleIds) {
+      const dev = devSessionsRef.current.get(paneId);
+      if (dev) {
+        results.push({ paneId, session: dev.session });
+        continue;
+      }
+      const key = activePaneKeysRef.current.get(paneId);
+      if (!key) continue;
+      const entry = panePoolRef.current.get(key);
+      if (entry) {
+        results.push({ paneId, session: entry.session, entry });
+      }
+    }
+    return results;
+  }, [layoutRef]);
+
+  const destroyDevPane = useCallback((paneId?: PaneId) => {
+    if (paneId) {
+      const dev = devSessionsRef.current.get(paneId);
+      if (!dev) return;
+      dev.session.destroy();
+      dev.wrapperEl.remove();
+      devSessionsRef.current.delete(paneId);
+      return;
+    }
+    for (const dev of devSessionsRef.current.values()) {
+      dev.session.destroy();
+      dev.wrapperEl.remove();
+    }
+    devSessionsRef.current.clear();
+  }, []);
+
+  const evictWarmPane = useCallback((key: string) => {
+    const entry = panePoolRef.current.get(key);
+    if (!entry) return;
+    panePoolRef.current.delete(key);
+    entry.session.destroy();
+    entry.wrapperEl.remove();
+    if (activePaneKeysRef.current.get(entry.paneId) === key) {
+      activePaneKeysRef.current.delete(entry.paneId);
+    }
+  }, []);
+
+  const evictWarmPanesForPane = useCallback(
+    (paneId: PaneId) => {
+      for (const [key, entry] of Array.from(panePoolRef.current.entries())) {
+        if (entry.paneId === paneId) {
+          evictWarmPane(key);
+        }
+      }
+      activePaneKeysRef.current.delete(paneId);
+    },
+    [evictWarmPane],
+  );
+
+  const clearWarmPool = useCallback(
+    (exceptKeys?: Set<string>) => {
+      for (const key of Array.from(panePoolRef.current.keys())) {
+        if (!exceptKeys?.has(key)) {
+          evictWarmPane(key);
+        }
+      }
+    },
+    [evictWarmPane],
+  );
+
+  const evictInactiveUnapprovedPanes = useCallback(() => {
+    const pinned = new Set(activePaneKeysRef.current.values());
+    for (const [key, entry] of Array.from(panePoolRef.current.entries())) {
+      if (pinned.has(key)) continue;
+      if (
+        !hasPluginApproval(entry.manifest, { identity: entry.identity, isCustom: entry.isCustom })
+      ) {
+        evictWarmPane(key);
+      }
+    }
+  }, [evictWarmPane]);
+
+  const setVisiblePaneWrapperForPane = useCallback(
+    (paneId: PaneId, targetWrapper: HTMLDivElement | null) => {
+      for (const entry of panePoolRef.current.values()) {
+        if (entry.paneId === paneId) {
+          entry.wrapperEl.style.display = entry.wrapperEl === targetWrapper ? 'block' : 'none';
+        }
+      }
+      const dev = devSessionsRef.current.get(paneId);
+      if (dev) {
+        dev.wrapperEl.style.display = dev.wrapperEl === targetWrapper ? 'block' : 'none';
+      }
+    },
+    [],
+  );
+
+  const enforceWarmPoolLimit = useCallback(() => {
+    const pinned = new Set(activePaneKeysRef.current.values());
+    while (panePoolRef.current.size > MAX_WARM_PANES) {
+      let evicted = false;
+      for (const key of panePoolRef.current.keys()) {
+        if (!pinned.has(key)) {
+          evictWarmPane(key);
+          evicted = true;
+          break;
+        }
+      }
+      if (!evicted) break;
+    }
+  }, [evictWarmPane]);
+
+  const registerPaneContainer = useCallback((paneId: PaneId, el: HTMLDivElement | null) => {
+    if (!el) {
+      paneContainersRef.current.delete(paneId);
+      return;
+    }
+    paneContainersRef.current.set(paneId, el);
+    const dev = devSessionsRef.current.get(paneId);
+    if (dev && dev.wrapperEl.parentElement === el) {
+      dev.wrapperEl.style.display = 'block';
+      return;
+    }
+    const activeKey = activePaneKeysRef.current.get(paneId);
+    if (activeKey) {
+      const entry = panePoolRef.current.get(activeKey);
+      if (entry && entry.wrapperEl.parentElement === el) {
+        entry.wrapperEl.style.display = 'block';
+      }
+    }
+  }, []);
+
+  const waitForPaneContainer = useCallback(
+    async (paneId: PaneId): Promise<HTMLDivElement | null> => {
+      for (let i = 0; i < 6; i++) {
+        const el = paneContainersRef.current.get(paneId);
+        if (el) return el;
+        await new Promise<void>((resolve) => window.requestAnimationFrame(() => resolve()));
+      }
+      return paneContainersRef.current.get(paneId) ?? null;
+    },
+    [],
+  );
+
+  return {
+    paneContainersRef,
+    panePoolRef,
+    activePaneKeysRef,
+    devSessionsRef,
+    mountSeqByPaneRef,
+    getActiveSessionForPane,
+    getAllActivePaneSessions,
+    destroyDevPane,
+    evictWarmPane,
+    evictWarmPanesForPane,
+    clearWarmPool,
+    evictInactiveUnapprovedPanes,
+    setVisiblePaneWrapperForPane,
+    enforceWarmPoolLimit,
+    registerPaneContainer,
+    waitForPaneContainer,
+  };
+}

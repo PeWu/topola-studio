@@ -1,8 +1,8 @@
 # Stage 1: Compile the React/TypeScript bundle
 FROM node:22-alpine AS react-builder
 WORKDIR /app
-RUN corepack enable && corepack prepare pnpm@12 --activate
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+RUN corepack enable && corepack install
 RUN pnpm install --frozen-lockfile
 COPY . .
 RUN VITE_BASE_URL=./ VITE_STRICT_FRAME_SRC=1 pnpm build

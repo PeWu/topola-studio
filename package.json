@@ -3,6 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
+  "packageManager": "pnpm@12.23.0",
   "license": "Apache-2.0",
   "repository": {
     "type": "git",
@@ -12,10 +13,11 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "build:gh-pages": "VITE_BASE_URL=./ VITE_STRICT_FRAME_SRC=1 pnpm build",
-    "build:wikitree": "VITE_BASE_URL=./ VITE_STRICT_FRAME_SRC=1 VITE_TARGET_HOST=apps.wikitree.com pnpm build",
+    "build:wikitree": "VITE_BASE_URL=./ VITE_STRICT_FRAME_SRC=1 pnpm build",
     "deploy-wikitree": "./deploy-wikitree.sh",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
+    "test:unit": "vitest run",
     "test:e2e": "playwright test",
     "format": "prettier --write .",
     "format:check": "prettier --check ."
@@ -44,6 +46,7 @@
     "prettier": "^3.5.3",
     "tailwindcss": "^4.1.7",
     "typescript": "^5.8.3",
-    "vite": "^6.3.5"
+    "vite": "^6.3.5",
+    "vitest": "^3.2.7"
   }
 }

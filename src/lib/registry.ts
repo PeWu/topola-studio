@@ -36,12 +36,24 @@ export class RegistryFetchError extends Error {
 }
 
 /** Result of loading and validating a remote plugin registry feed. */
-export interface LoadedRegistry {
+interface LoadedRegistry {
   plugins: RegistryPluginEntry[];
   registryUrl: string;
 }
 
+const DEFAULT_REGISTRY_URL = 'https://pewu.github.io/oaks-registry/registry.json';
 const CUSTOM_PLUGINS_STORAGE_KEY = 'topola-studio:custom-plugins:v1';
+const SAFE_RASTER_DATA_IMAGE_RE = /^data:image\/(png|jpeg|jpg|webp|gif);base64,/i;
+
+function isLoopbackHost(hostname: string): boolean {
+  return hostname === 'localhost' || hostname === '127.0.0.1';
+}
+
+function isAllowedRegistryUrl(url: URL, allowLocalHttp: boolean): boolean {
+  if (url.protocol === 'https:') return true;
+  if (allowLocalHttp && url.protocol === 'http:' && isLoopbackHost(url.hostname)) return true;
+  return false;
+}
 
 /** Unique selection key matching `activePluginParam` (manifest URL for custom plugins, `id` for registry plugins). */
 export function pluginEntryKey(entry: RegistryPluginEntry): string {
@@ -56,13 +68,20 @@ export function resolvePluginAssetUrl(
   if (!rawUrl) return undefined;
   const trimmed = rawUrl.trim();
   if (!trimmed) return undefined;
-  if (trimmed.startsWith('data:image/') || trimmed.startsWith('https://')) {
+  if (SAFE_RASTER_DATA_IMAGE_RE.test(trimmed)) {
     return trimmed;
   }
   try {
-    return new URL(trimmed, manifestBaseUrl).href;
+    const resolved = new URL(trimmed, manifestBaseUrl);
+    if (resolved.protocol === 'https:') {
+      return resolved.href;
+    }
+    if (resolved.protocol === 'http:' && isLoopbackHost(resolved.hostname)) {
+      return resolved.href;
+    }
+    return undefined;
   } catch {
-    return trimmed;
+    return undefined;
   }
 }
 
@@ -139,34 +158,50 @@ export async function loadPluginRegistry(
   overrideUrl?: string,
   options?: { allowLocalHttpNetworkAccess?: boolean },
 ): Promise<LoadedRegistry> {
-  const configured =
-    overrideUrl ||
-    (import.meta.env.VITE_REGISTRY_URL as string | undefined) ||
-    'https://pewu.github.io/oaks-registry/registry.json';
+  const defaultConfigured =
+    (import.meta.env.VITE_REGISTRY_URL as string | undefined) || DEFAULT_REGISTRY_URL;
+  const trimmedOverride = overrideUrl?.trim() || undefined;
+  const configured = trimmedOverride || defaultConfigured;
+  const allowLocalHttp = Boolean(options?.allowLocalHttpNetworkAccess);
 
-  const resolvedUrl = new URL(configured, window.location.href).href;
+  const baseHref = typeof window !== 'undefined' ? window.location.href : DEFAULT_REGISTRY_URL;
+  const parsedUrl = new URL(configured, baseHref);
+  if (!isAllowedRegistryUrl(parsedUrl, allowLocalHttp)) {
+    throw new Error(`Unsupported registry URL protocol: ${parsedUrl.protocol}`);
+  }
+  const resolvedUrl = parsedUrl.href;
+  const trustedDefaultUrl = new URL(defaultConfigured, baseHref).href;
+  const isTrustedRegistry = resolvedUrl === trustedDefaultUrl;
+
   const resp = await fetch(resolvedUrl);
   if (!resp.ok) {
     throw new RegistryFetchError(resp.status, resolvedUrl);
   }
-  const raw = (await resp.json()) as { plugins?: Array<Record<string, unknown>> };
+  const raw = (await resp.json()) as unknown;
+  const rawPlugins =
+    raw && typeof raw === 'object' && Array.isArray((raw as { plugins?: unknown }).plugins)
+      ? ((raw as { plugins: unknown[] }).plugins as unknown[])
+      : [];
   const plugins: RegistryPluginEntry[] = [];
 
-  for (const item of raw.plugins ?? []) {
-    const { curated, githubStars, ...manifestFields } = item;
+  for (const item of rawPlugins) {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) continue;
+    const record = item as Record<string, unknown>;
+    const { curated, githubStars, ...manifestFields } = record;
     const validation = validatePluginManifest(manifestFields, {
       allowLocalHttpNetworkAccess: options?.allowLocalHttpNetworkAccess,
     });
     if (validation.valid && validation.manifest) {
       plugins.push({
         ...validation.manifest,
-        curated: curated !== false,
+        // Never allow an untrusted ?registry= override to mark plugins as curated (bypassing Security Gate).
+        curated: isTrustedRegistry ? curated !== false : false,
         githubStars: typeof githubStars === 'number' ? githubStars : undefined,
         manifestBaseUrl: resolvedUrl,
       });
     } else {
       console.warn(
-        `Skipping invalid registry plugin "${String(item.id ?? 'unknown')}":`,
+        `Skipping invalid registry plugin "${String(record.id ?? 'unknown')}":`,
         validation.errors,
       );
     }

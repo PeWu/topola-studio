@@ -1,7 +1,7 @@
 import { resolveLocalizedManifestMetadata } from '@oaksjs/plugin/manifest';
 import * as Dialog from '@radix-ui/react-dialog';
 import { Code2, ExternalLink, Globe, ShieldCheck, Star, WifiOff, X } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   pluginEntryKey,
@@ -41,6 +41,12 @@ export function PluginCatalogModal({
   const { t, i18n } = useTranslation();
   const [customUrl, setCustomUrl] = useState('');
   const [devUrl, setDevUrl] = useState(devModeUrl ?? 'http://localhost:5174');
+
+  useEffect(() => {
+    if (devModeUrl) {
+      setDevUrl(devModeUrl);
+    }
+  }, [devModeUrl]);
 
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
@@ -152,10 +158,11 @@ export function PluginCatalogModal({
                             href={plugin.repositoryUrl}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="text-slate-400 hover:text-blue-600"
+                            className="rounded text-slate-400 hover:text-blue-600 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none"
                             title={t('catalogRepoTitle')}
+                            aria-label={`${t('catalogRepoTitle')}: ${localized.title}`}
                           >
-                            <ExternalLink className="h-3 w-3" />
+                            <ExternalLink aria-hidden="true" className="h-3 w-3" />
                           </a>
                         )}
                       </div>
@@ -218,7 +225,7 @@ export function PluginCatalogModal({
                 value={customUrl}
                 onChange={(e) => setCustomUrl(e.target.value)}
                 placeholder={t('customManifestPlaceholder')}
-                className="flex-1 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm focus:border-blue-500 focus:outline-none"
+                className="min-w-0 flex-1 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm focus:border-blue-500 focus:outline-none"
               />
               <button
                 type="submit"
@@ -253,9 +260,10 @@ export function PluginCatalogModal({
                 type="url"
                 data-testid="dev-mode-url-input"
                 value={devUrl}
+                disabled={Boolean(devModeUrl)}
                 onChange={(e) => setDevUrl(e.target.value)}
                 placeholder={t('devModeUrlPlaceholder')}
-                className="flex-1 rounded-lg border border-amber-300 bg-white px-3 py-1.5 font-mono text-xs focus:border-amber-500 focus:outline-none"
+                className="min-w-0 flex-1 rounded-lg border border-amber-300 bg-white px-3 py-1.5 font-mono text-xs focus:border-amber-500 focus:outline-none disabled:bg-amber-50 disabled:text-amber-900/80"
               />
               {devModeUrl ? (
                 <button

@@ -30,20 +30,23 @@ export function getConfiguredStaticUrl(): string | null {
 /**
  * Resolves a GEDCOM URL that may be relative (e.g. `family.ged` or `./data/family.gdz`)
  * against the current page URL so `@oaksjs/datasource`'s `loadGedcomFromUrl` receives
- * an absolute `http(s)://` URL.
+ * an absolute `http(s)://` URL. Rejects non-HTTP(S) schemes and protocol-relative URLs.
  */
 export function resolveGedcomUrl(rawUrl: string): string {
   const trimmed = rawUrl.trim();
   if (!trimmed) return trimmed;
-  if (/^[a-zA-Z][a-zA-Z\d+\-.]*:/.test(trimmed)) {
-    return trimmed;
+  if (trimmed.startsWith('//')) {
+    throw new Error('Unsupported URL protocol: protocol-relative URLs are not allowed');
   }
-  if (typeof window === 'undefined') {
-    return trimmed;
-  }
+  const base = typeof window !== 'undefined' ? window.location.href : 'https://localhost/';
+  let parsed: URL;
   try {
-    return new URL(trimmed, window.location.href).href;
+    parsed = new URL(trimmed, base);
   } catch {
-    return trimmed;
+    throw new Error(`Invalid GEDCOM URL: ${trimmed}`);
   }
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+    throw new Error(`Unsupported URL protocol: ${parsed.protocol}`);
+  }
+  return parsed.href;
 }

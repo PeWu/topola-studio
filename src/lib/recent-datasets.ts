@@ -34,6 +34,49 @@ function isSampleSpec(spec: SourceSpec): boolean {
   return spec.kind === 'demo' || spec.kind === 'preset' || spec.kind === 'invalid';
 }
 
+function sanitizeSpecForStorage(spec: SourceSpec): SourceSpec {
+  if (spec.kind !== 'url') return spec;
+  try {
+    const parsed = new URL(spec.url);
+    parsed.username = '';
+    parsed.password = '';
+    parsed.search = '';
+    parsed.hash = '';
+    return { ...spec, url: parsed.toString() };
+  } catch {
+    return spec;
+  }
+}
+
+function isValidStoredSpec(spec: unknown): spec is SourceSpec {
+  if (!spec || typeof spec !== 'object' || Array.isArray(spec)) return false;
+  const s = spec as Record<string, unknown>;
+  switch (s.kind) {
+    case 'local':
+      return typeof s.treeId === 'string' && s.treeId.length > 0;
+    case 'url':
+      return typeof s.url === 'string' && s.url.length > 0;
+    case 'wikitree':
+      return typeof s.wikitreeId === 'string' && s.wikitreeId.length > 0;
+    default:
+      return false;
+  }
+}
+
+function isValidRecentEntry(item: unknown): item is RecentDatasetEntry {
+  if (!item || typeof item !== 'object' || Array.isArray(item)) return false;
+  const e = item as Record<string, unknown>;
+  return (
+    typeof e.key === 'string' &&
+    e.key.length > 0 &&
+    typeof e.label === 'string' &&
+    typeof e.usedAt === 'number' &&
+    Number.isFinite(e.usedAt) &&
+    isValidStoredSpec(e.spec) &&
+    !isSampleSpec(e.spec)
+  );
+}
+
 /** Loads recently used non-sample datasets from `localStorage`. */
 export function loadRecentDatasets(): RecentDatasetEntry[] {
   try {
@@ -41,7 +84,7 @@ export function loadRecentDatasets(): RecentDatasetEntry[] {
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
-    return (parsed as RecentDatasetEntry[]).filter((e) => e && e.spec && !isSampleSpec(e.spec));
+    return parsed.filter(isValidRecentEntry);
   } catch {
     return [];
   }
@@ -64,10 +107,11 @@ export function recordRecentDataset(
   if (isSampleSpec(spec)) {
     return loadRecentDatasets();
   }
-  const key = sourceSpecKey(spec);
+  const sanitizedSpec = sanitizeSpecForStorage(spec);
+  const key = sourceSpecKey(sanitizedSpec);
   const existing = loadRecentDatasets().filter((e) => e.key !== key);
   const next: RecentDatasetEntry[] = [
-    { key, spec, label, personCount, usedAt: Date.now() },
+    { key, spec: sanitizedSpec, label, personCount, usedAt: Date.now() },
     ...existing,
   ].slice(0, MAX_RECENT);
   saveRecentDatasets(next);

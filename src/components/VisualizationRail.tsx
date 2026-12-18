@@ -199,7 +199,8 @@ export function VisualizationRail({
                 {previewUrl ? (
                   <img
                     src={previewUrl}
-                    alt={localized.title}
+                    alt=""
+                    aria-hidden="true"
                     className="h-full w-full object-cover"
                   />
                 ) : (
@@ -309,7 +310,8 @@ export function VisualizationRail({
                   {previewUrl ? (
                     <img
                       src={previewUrl}
-                      alt={localized.title}
+                      alt=""
+                      aria-hidden="true"
                       className="h-full w-full object-cover transition duration-200 group-hover:scale-[1.03]"
                     />
                   ) : (

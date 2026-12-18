@@ -79,7 +79,20 @@ export default defineConfig(() => {
     },
     build: {
       outDir: 'dist',
-      sourcemap: true,
+      sourcemap: process.env.VITE_SOURCEMAP === '1',
+      rollupOptions: {
+        output: {
+          manualChunks(id) {
+            if (!id.includes('node_modules')) return undefined;
+            if (id.includes('/react/') || id.includes('/react-dom/')) return 'vendor-react';
+            if (id.includes('/@radix-ui/')) return 'vendor-radix';
+            if (id.includes('/i18next') || id.includes('/react-i18next')) return 'vendor-i18n';
+            if (id.includes('/@oaksjs/')) return 'vendor-oaks';
+            if (id.includes('/lucide-react/')) return 'vendor-icons';
+            return undefined;
+          },
+        },
+      },
     },
   };
 });

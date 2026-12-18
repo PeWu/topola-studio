@@ -18,6 +18,14 @@ interface Props {
   onResetDefaults: () => void;
 }
 
+function roundToStep(value: number, step: number): number {
+  const stepStr = String(step);
+  const dot = stepStr.indexOf('.');
+  if (dot === -1) return value;
+  const decimals = stepStr.length - dot - 1;
+  return Number(value.toFixed(decimals));
+}
+
 function NumberStepperField({
   field,
   value,
@@ -35,7 +43,7 @@ function NumberStepperField({
   const inputId = `setting-field-${field.key}`;
   const step = field.step ?? 1;
   const clamp = (n: number) => {
-    let out = n;
+    let out = roundToStep(n, step);
     if (field.min !== undefined) out = Math.max(field.min, out);
     if (field.max !== undefined) out = Math.min(field.max, out);
     return out;
@@ -62,7 +70,7 @@ function NumberStepperField({
           disabled={!canDec}
           aria-label={`${field.label} −`}
           onClick={() => onUpdate(clamp(value - step))}
-          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 disabled:opacity-40"
+          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none disabled:opacity-40"
         >
           <Minus className="h-3.5 w-3.5" />
         </button>
@@ -99,7 +107,7 @@ function NumberStepperField({
           disabled={!canInc}
           aria-label={`${field.label} +`}
           onClick={() => onUpdate(clamp(value + step))}
-          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 disabled:opacity-40"
+          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none disabled:opacity-40"
         >
           <Plus className="h-3.5 w-3.5" />
         </button>
@@ -121,11 +129,17 @@ export function SettingsDrawer({
 }: Props) {
   const { t } = useTranslation();
 
-  // Escape closes drawer
+  // Escape closes drawer (only when not already handled by an open dialog or menu)
   useEffect(() => {
     if (!open) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (
+        e.key === 'Escape' &&
+        !e.defaultPrevented &&
+        !document.querySelector('[role="dialog"], [role="menu"]')
+      ) {
+        onClose();
+      }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
@@ -161,7 +175,7 @@ export function SettingsDrawer({
               aria-checked={checked}
               data-testid={`setting-toggle-${field.key}`}
               onClick={() => updateField(field.key, !checked)}
-              className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full transition ${
+              className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full transition focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none ${
                 checked ? 'bg-blue-600' : 'bg-slate-300'
               }`}
             >
@@ -196,7 +210,7 @@ export function SettingsDrawer({
                       aria-pressed={active}
                       data-testid={`setting-opt-${field.key}-${opt.value}`}
                       onClick={() => updateField(field.key, opt.value)}
-                      className={`rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition ${
+                      className={`rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none ${
                         active
                           ? 'border-blue-500 bg-blue-50 text-blue-800 ring-1 ring-blue-500/20'
                           : 'border-slate-200 bg-white text-slate-700 hover:border-blue-300 hover:bg-slate-50'
@@ -216,6 +230,9 @@ export function SettingsDrawer({
             <label htmlFor={fieldId} className="block text-xs font-semibold text-slate-800">
               {field.label}
             </label>
+            {field.description && (
+              <div className="text-[11px] text-slate-500">{field.description}</div>
+            )}
             <select
               id={fieldId}
               value={String(current)}
@@ -245,15 +262,18 @@ export function SettingsDrawer({
       case 'color':
         return (
           <div key={field.key} className="flex items-center justify-between gap-3 py-2.5">
-            <label htmlFor={fieldId} className="text-xs font-semibold text-slate-800">
-              {field.label}
+            <label htmlFor={fieldId} className="min-w-0">
+              <div className="text-xs font-semibold text-slate-800">{field.label}</div>
+              {field.description && (
+                <div className="text-[11px] text-slate-500">{field.description}</div>
+              )}
             </label>
             <input
               id={fieldId}
               type="color"
               value={String(current)}
               onChange={(e) => updateField(field.key, e.target.value)}
-              className="h-8 w-12 cursor-pointer rounded border border-slate-300"
+              className="h-8 w-12 shrink-0 cursor-pointer rounded border border-slate-300"
             />
           </div>
         );
@@ -264,6 +284,9 @@ export function SettingsDrawer({
             <label htmlFor={fieldId} className="block text-xs font-semibold text-slate-800">
               {field.label}
             </label>
+            {field.description && (
+              <div className="text-[11px] text-slate-500">{field.description}</div>
+            )}
             <input
               id={fieldId}
               type="text"

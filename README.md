@@ -7,9 +7,10 @@ Privacy-first genealogy visualization studio and [OAKS](https://github.com/PeWu/
 ## Features
 
 - **100% client-side privacy:** Local GEDCOM and GEDZIP files stay in your browser (persisted locally via IndexedDB for quick recall).
+- **Multi-pane synchronized workspace:** View multiple visualizations side-by-side (default 70/30 main + inspector layout, 1+2 stacked layout, or single pane) with resizable splitters, synchronized person selection/root, and mobile tab fallback.
 - **Sandboxed OAKS plugins:** Visualizations run in an isolated sandbox with verified code integrity, keeping plugins safely separated from the app and your stored data.
 - **Live plugin catalog & custom manifests:** Loads curated plugins from [`oaks-registry`](https://github.com/PeWu/oaks-registry) (Topola Tree Chart, Fancy Tree, Person Info Page, and more) plus any custom OAKS manifest URL.
-- **Multiple data sources:** Drag-and-drop `.ged` / `.gdz`, load remote URLs, query WikiTree profiles, or explore built-in sample trees (Kowalski–Nowak, Skłodowska–Curie, Bach, Tudor).
+- **Multiple data sources & WikiTree auth:** Drag-and-drop `.ged` / `.gdz`, load remote URLs, explore built-in sample trees (Kowalski–Nowak, Skłodowska–Curie, Bach, Tudor), or query WikiTree profiles — including direct WikiTree sign-in and Watchlist browsing on `apps.wikitree.com`.
 - **Exports & localization:** Export SVG, PNG, PDF, and print directly; full English and Polish UI.
 
 ## Development
@@ -18,8 +19,9 @@ Privacy-first genealogy visualization studio and [OAKS](https://github.com/PeWu/
 pnpm install
 pnpm dev              # Start Vite dev server (loads live oaks-registry by default)
 pnpm typecheck        # Strict TypeScript check
+pnpm test:unit        # Run Vitest unit tests for core src/lib modules
 pnpm build:gh-pages   # Production build with strict frame-src 'none' CSP
-pnpm test:e2e         # Run Playwright end-to-end tests
+pnpm test:e2e         # Run Playwright end-to-end tests (requires a build in dist/ first)
 pnpm format:check     # Verify Prettier formatting
 ```
 

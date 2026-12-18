@@ -1,4 +1,5 @@
 import type { PluginManifest } from '@oaksjs/plugin/types';
+import { isWikiTreeAuthHost } from './wikitree-auth.js';
 
 const STORAGE_KEY = 'topola-studio:plugin-approvals:v1';
 
@@ -15,23 +16,49 @@ export interface PluginApprovalRecord {
   approvedAt: number;
 }
 
-/** Builds a deterministic cache key from plugin identity, bundle hash, and sorted network domains. */
-export function computeApprovalKey(
+function getApprovalStorage(): Storage | null {
+  if (typeof window === 'undefined') return null;
+  // On shared-origin apps.wikitree.com, isolate plugin approvals to sessionStorage so other
+  // third-party WikiTree apps on the same origin cannot persistently pre-approve untrusted plugins.
+  return isWikiTreeAuthHost() ? window.sessionStorage : window.localStorage;
+}
+
+/** Builds a deterministic, collision-free cache key from plugin identity, bundle hash, and sorted network domains. */
+function computeApprovalKey(
   identity: string,
   sha256: string,
   networkAccess: readonly string[],
 ): string {
-  const sortedNet = [...networkAccess].sort().join(',');
-  return `${identity}::${sha256}::${sortedNet}`;
+  const sortedNet = [...networkAccess].sort();
+  return JSON.stringify([identity, sha256, sortedNet]);
 }
 
-/** Loads all stored plugin approval records from `localStorage`. */
+function isValidApprovalRecord(item: unknown): item is PluginApprovalRecord {
+  if (!item || typeof item !== 'object' || Array.isArray(item)) return false;
+  const r = item as Record<string, unknown>;
+  return (
+    typeof r.approvalKey === 'string' &&
+    typeof r.identity === 'string' &&
+    typeof r.title === 'string' &&
+    typeof r.bundleUrl === 'string' &&
+    typeof r.sha256 === 'string' &&
+    Array.isArray(r.networkAccess) &&
+    r.networkAccess.every((n) => typeof n === 'string') &&
+    typeof r.isCustom === 'boolean' &&
+    typeof r.approvedAt === 'number' &&
+    Number.isFinite(r.approvedAt)
+  );
+}
+
+/** Loads all stored plugin approval records from storage. */
 export function loadApprovals(): PluginApprovalRecord[] {
   try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
+    const storage = getApprovalStorage();
+    if (!storage) return [];
+    const raw = storage.getItem(STORAGE_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? (parsed as PluginApprovalRecord[]) : [];
+    return Array.isArray(parsed) ? parsed.filter(isValidApprovalRecord) : [];
   } catch {
     return [];
   }
@@ -39,7 +66,7 @@ export function loadApprovals(): PluginApprovalRecord[] {
 
 function saveApprovals(records: PluginApprovalRecord[]): void {
   try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(records));
+    getApprovalStorage()?.setItem(STORAGE_KEY, JSON.stringify(records));
   } catch {
     // ignore storage quota errors
   }
