@@ -10,6 +10,7 @@ import type {
   PluginManifest,
   PluginState,
   SettingsValues,
+  ThemeMode,
   WikiTreePerson,
 } from '@oaksjs/plugin/types';
 import {
@@ -28,8 +29,10 @@ import {
   ExternalLink,
   Loader2,
   Lock,
+  Moon,
   Printer,
   Share2,
+  Sun,
   Upload,
   X,
 } from 'lucide-react';
@@ -109,7 +112,13 @@ import {
   type RegistryPluginEntry,
 } from './lib/registry.js';
 import { getConfiguredStaticUrl, resolveGedcomUrl } from './lib/static-url.js';
-import { applyThemeToDocument, loadSavedTheme, saveTheme, type StudioTheme } from './lib/theme.js';
+import {
+  applyThemeToDocument,
+  loadSavedTheme,
+  resolveEffectiveTheme,
+  saveTheme,
+  type StudioTheme,
+} from './lib/theme.js';
 import {
   isCustomManifestUrl,
   parseStudioUrl,
@@ -262,6 +271,9 @@ export function App() {
   const [embed] = useState(initialUrl.embed);
   const [locale, setLocale] = useState<StudioLocale>(initialUrl.locale);
   const [theme, setTheme] = useState<StudioTheme>(() => loadSavedTheme());
+  const [effectiveTheme, setEffectiveTheme] = useState<ThemeMode>(() =>
+    resolveEffectiveTheme(loadSavedTheme()),
+  );
   const [sourceSpec, setSourceSpec] = useState<SourceSpec>(initialUrl.source);
   const [layout, setLayout] = useState<WorkspaceLayout>(() =>
     createWorkspaceLayout(initialUrl.layout, { ratios: initialUrl.ratios }),
@@ -320,6 +332,8 @@ export function App() {
   const dataSourceRef = useRef<DataSource | null>(dataSource);
   const sourceSpecRef = useRef<SourceSpec>(initialUrl.source);
   const localeRef = useRef<StudioLocale>(initialUrl.locale);
+  const effectiveThemeRef = useRef<ThemeMode>(effectiveTheme);
+  effectiveThemeRef.current = effectiveTheme;
   const rootPersonIdRef = useRef<string | null>(initialUrl.rootPersonId);
   const selectedPersonIdRef = useRef<string | null>(initialUrl.selectedPersonId);
   const registryPluginsRef = useRef<RegistryPluginEntry[]>(registryPlugins);
@@ -890,6 +904,10 @@ export function App() {
           warm.locale = localeRef.current;
           warm.session.setLocale(localeRef.current);
         }
+        if (warm.theme !== effectiveThemeRef.current) {
+          warm.theme = effectiveThemeRef.current;
+          warm.session.setTheme(effectiveThemeRef.current);
+        }
         if (warm.rootPersonId !== rootId) {
           warm.rootPersonId = rootId;
           warm.session.setRootPerson(rootId);
@@ -955,7 +973,7 @@ export function App() {
           container: wrapperEl,
           dataSource: ds,
           locale: localeRef.current,
-          theme: 'light',
+          theme: effectiveThemeRef.current,
           rootPersonId: rootId,
           selectedPersonId: selId,
           settings: mountSettings,
@@ -1037,6 +1055,7 @@ export function App() {
           settingsSchema: null,
           supportedExports: [],
           locale: localeRef.current,
+          theme: effectiveThemeRef.current,
           rootPersonId: rootId,
           selectedPersonId: selId,
           settings: { ...mountSettings },
@@ -1119,7 +1138,7 @@ export function App() {
           container: wrapperEl,
           dataSource: ds,
           locale: localeRef.current,
-          theme: 'light',
+          theme: effectiveThemeRef.current,
           rootPersonId: rId,
           selectedPersonId: sId,
           settings: rec?.settings ?? {},
@@ -2145,6 +2164,10 @@ export function App() {
                 warm.locale = localeRef.current;
                 warm.session.setLocale(localeRef.current);
               }
+              if (warm.theme !== effectiveThemeRef.current) {
+                warm.theme = effectiveThemeRef.current;
+                warm.session.setTheme(effectiveThemeRef.current);
+              }
               if (warm.rootPersonId !== rootPersonIdRef.current) {
                 warm.rootPersonId = rootPersonIdRef.current;
                 warm.session.setRootPerson(rootPersonIdRef.current);
@@ -2319,19 +2342,31 @@ export function App() {
   };
 
   useEffect(() => {
-    applyThemeToDocument(theme);
+    const syncTheme = () => {
+      const effective = applyThemeToDocument(theme);
+      setEffectiveTheme(effective);
+      effectiveThemeRef.current = effective;
+      for (const active of getAllActivePaneSessions()) {
+        active.session.setTheme(effective);
+        if (active.entry) active.entry.theme = effective;
+      }
+    };
+    syncTheme();
     if (theme !== 'system' || typeof window === 'undefined' || !window.matchMedia) return;
     const mq = window.matchMedia('(prefers-color-scheme: dark)');
-    const onChange = () => applyThemeToDocument('system');
-    mq.addEventListener('change', onChange);
-    return () => mq.removeEventListener('change', onChange);
-  }, [theme]);
+    mq.addEventListener('change', syncTheme);
+    return () => mq.removeEventListener('change', syncTheme);
+  }, [getAllActivePaneSessions, theme]);
 
   const handleThemeChange = useCallback((nextTheme: StudioTheme) => {
     setTheme(nextTheme);
     saveTheme(nextTheme);
-    applyThemeToDocument(nextTheme);
   }, []);
+
+  const handleToggleTheme = useCallback(() => {
+    const nextTheme: StudioTheme = effectiveThemeRef.current === 'dark' ? 'light' : 'dark';
+    handleThemeChange(nextTheme);
+  }, [handleThemeChange]);
 
   const handleAddPane = useCallback(() => {
     const preset = layoutRef.current.preset;
@@ -2934,6 +2969,24 @@ export function App() {
                 onRefreshWatchlist={() => void loadWikiTreeWatchlist()}
               />
             )}
+
+            <button
+              type="button"
+              data-testid="btn-theme-toggle"
+              onClick={handleToggleTheme}
+              title={effectiveTheme === 'dark' ? t('themeToggleToLight') : t('themeToggleToDark')}
+              aria-label={
+                effectiveTheme === 'dark' ? t('themeToggleToLight') : t('themeToggleToDark')
+              }
+              aria-pressed={effectiveTheme === 'dark'}
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 transition hover:border-slate-300 hover:bg-slate-50 hover:text-slate-900 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:border-slate-600 dark:hover:bg-slate-700 dark:hover:text-slate-100"
+            >
+              {effectiveTheme === 'dark' ? (
+                <Sun className="h-4 w-4" />
+              ) : (
+                <Moon className="h-4 w-4" />
+              )}
+            </button>
 
             <StudioSettingsMenu
               onLocaleChange={handleLocaleChange}

@@ -184,6 +184,8 @@
   "themeSystem": "Auto",
   "themeLight": "Jasny",
   "themeDark": "Ciemny",
+  "themeToggleToDark": "Przełącz na ciemny motyw",
+  "themeToggleToLight": "Przełącz na jasny motyw",
   "mobileLayoutPanesCount_one": "{{count}} panel",
   "mobileLayoutPanesCount_few": "{{count}} panele",
   "mobileLayoutPanesCount_many": "{{count}} paneli",

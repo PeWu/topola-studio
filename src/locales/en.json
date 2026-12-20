@@ -182,6 +182,8 @@
   "themeSystem": "Auto",
   "themeLight": "Light",
   "themeDark": "Dark",
+  "themeToggleToDark": "Switch to dark theme",
+  "themeToggleToLight": "Switch to light theme",
   "mobileLayoutPanesCount_one": "{{count}} pane",
   "mobileLayoutPanesCount_other": "{{count}} panes",
   "paneAddBtn": "Add pane",

@@ -1775,3 +1775,32 @@ test('UX improvements: non-destructive brand home, pre-data calm chrome, split b
   await page.getByTestId('mobile-menu-layout-main-side').click();
   await expect(page.getByTestId('mobile-pane-tabs')).toBeVisible();
 });
+
+test('toggles light/dark theme in host UI, persists across reload, and propagates to plugins', async ({
+  page,
+}) => {
+  await page.goto('/?source=demo&plugin=person-info-oaks');
+
+  const infoFrame = page.frameLocator('iframe[data-oaks-plugin="person-info-oaks"]');
+  await expect(infoFrame.locator('h1')).toBeVisible();
+
+  await expect(page.locator('html')).not.toHaveClass(/dark/);
+  await expect(infoFrame.locator('html')).toHaveAttribute('data-theme', 'light');
+
+  // 1-click header toggle switches both host and mounted plugin to dark
+  await page.getByTestId('btn-theme-toggle').click();
+  await expect(page.locator('html')).toHaveClass(/dark/);
+  await expect(infoFrame.locator('html')).toHaveAttribute('data-theme', 'dark');
+
+  // Persists across full reload and initializes plugin in dark mode
+  await page.reload();
+  await expect(infoFrame.locator('h1')).toBeVisible();
+  await expect(page.locator('html')).toHaveClass(/dark/);
+  await expect(infoFrame.locator('html')).toHaveAttribute('data-theme', 'dark');
+
+  // Settings menu theme selector can switch back to light
+  await page.getByTestId('btn-studio-menu').click();
+  await page.getByTestId('btn-theme-light').click();
+  await expect(page.locator('html')).not.toHaveClass(/dark/);
+  await expect(infoFrame.locator('html')).toHaveAttribute('data-theme', 'light');
+});

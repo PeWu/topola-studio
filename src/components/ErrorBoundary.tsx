@@ -34,12 +34,14 @@ export class ErrorBoundary extends Component<Props, State> {
     return (
       <div
         role="alert"
-        className="flex h-full w-full items-center justify-center bg-slate-50 p-6 text-slate-900"
+        className="flex h-full w-full items-center justify-center bg-slate-50 p-6 text-slate-900 dark:bg-slate-950 dark:text-slate-100"
       >
-        <div className="w-full max-w-md rounded-2xl border border-red-200 bg-white p-6 text-center shadow-lg">
-          <AlertCircle className="mx-auto h-9 w-9 text-red-500" />
-          <h1 className="mt-3 text-base font-bold text-slate-900">{title}</h1>
-          <p className="mt-1.5 text-xs break-words text-slate-600">{this.state.error.message}</p>
+        <div className="w-full max-w-md rounded-2xl border border-red-200 bg-white p-6 text-center shadow-lg dark:border-red-800 dark:bg-slate-900">
+          <AlertCircle className="mx-auto h-9 w-9 text-red-500 dark:text-red-400" />
+          <h1 className="mt-3 text-base font-bold text-slate-900 dark:text-slate-100">{title}</h1>
+          <p className="mt-1.5 text-xs break-words text-slate-600 dark:text-slate-300">
+            {this.state.error.message}
+          </p>
           <button
             type="button"
             onClick={() => window.location.reload()}

@@ -43,13 +43,13 @@ export function SecurityGateModal({ pending, onApprove, onCancel }: Props) {
     <Dialog.Root open={Boolean(pending)} onOpenChange={(o) => !o && onCancel()}>
       {pending && manifest && (
         <Dialog.Portal>
-          <Dialog.Overlay className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-[2px]" />
+          <Dialog.Overlay className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-[2px] dark:bg-slate-950/70" />
           <Dialog.Content
             data-testid="security-gate-modal"
-            className="fixed top-1/2 left-1/2 z-50 max-h-[88vh] w-[min(560px,94vw)] -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-2xl border border-amber-300 bg-white p-6 shadow-2xl"
+            className="fixed top-1/2 left-1/2 z-50 max-h-[88vh] w-[min(560px,94vw)] -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-2xl border border-amber-300 bg-white p-6 shadow-2xl dark:border-amber-700/80 dark:bg-slate-900 dark:shadow-black/60"
           >
             <div className="flex items-start gap-3">
-              <div className="rounded-xl bg-amber-100 p-2.5 text-amber-800">
+              <div className="rounded-xl bg-amber-100 p-2.5 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300">
                 {isCustom ? (
                   <ShieldAlert className="h-6 w-6" />
                 ) : (
@@ -57,37 +57,54 @@ export function SecurityGateModal({ pending, onApprove, onCancel }: Props) {
                 )}
               </div>
               <div>
-                <Dialog.Title className="text-base font-bold text-slate-900">
+                <Dialog.Title className="text-base font-bold text-slate-900 dark:text-slate-100">
                   {isCustom ? t('gateCustomTitle') : t('gateNetworkTitle')}
                 </Dialog.Title>
-                <Dialog.Description className="mt-1 text-xs leading-relaxed text-slate-600">
+                <Dialog.Description className="mt-1 text-xs leading-relaxed text-slate-600 dark:text-slate-300">
                   {isCustom ? t('gateCustomWarning') : t('gateNetworkWarning')}
                 </Dialog.Description>
               </div>
             </div>
 
-            <div className="mt-4 space-y-2.5 rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-xs">
+            <div className="mt-4 space-y-2.5 rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-xs dark:border-slate-700 dark:bg-slate-800/70">
               <div>
-                <span className="font-semibold text-slate-500">{t('gateFieldTitle')}: </span>
-                <span className="font-semibold text-slate-900" data-testid="gate-plugin-title">
+                <span className="font-semibold text-slate-500 dark:text-slate-400">
+                  {t('gateFieldTitle')}:{' '}
+                </span>
+                <span
+                  className="font-semibold text-slate-900 dark:text-slate-100"
+                  data-testid="gate-plugin-title"
+                >
                   {localizedTitle}
                 </span>{' '}
-                <span className="font-mono text-slate-500">({manifest.id})</span>
+                <span className="font-mono text-slate-500 dark:text-slate-400">
+                  ({manifest.id})
+                </span>
               </div>
               <div className="break-all">
-                <span className="font-semibold text-slate-500">{t('gateFieldBundleUrl')}: </span>
-                <code className="font-mono text-slate-800" data-testid="gate-bundle-url">
+                <span className="font-semibold text-slate-500 dark:text-slate-400">
+                  {t('gateFieldBundleUrl')}:{' '}
+                </span>
+                <code
+                  className="font-mono text-slate-800 dark:text-slate-200"
+                  data-testid="gate-bundle-url"
+                >
                   {resolvedBundleUrl}
                 </code>
               </div>
               <div className="break-all">
-                <span className="font-semibold text-slate-500">{t('gateFieldSha256')}: </span>
-                <code className="font-mono text-slate-800" data-testid="gate-sha256">
+                <span className="font-semibold text-slate-500 dark:text-slate-400">
+                  {t('gateFieldSha256')}:{' '}
+                </span>
+                <code
+                  className="font-mono text-slate-800 dark:text-slate-200"
+                  data-testid="gate-sha256"
+                >
                   {manifest.sha256}
                 </code>
               </div>
               <div>
-                <span className="font-semibold text-slate-500">
+                <span className="font-semibold text-slate-500 dark:text-slate-400">
                   {t('gateFieldNetworkAccess')}:{' '}
                 </span>
                 {hasNetwork ? (
@@ -95,7 +112,7 @@ export function SecurityGateModal({ pending, onApprove, onCancel }: Props) {
                     {manifest.networkAccess.map((origin) => (
                       <li
                         key={origin}
-                        className="inline-flex items-center gap-1.5 rounded-md bg-amber-100 px-2 py-0.5 font-mono text-amber-900"
+                        className="inline-flex items-center gap-1.5 rounded-md bg-amber-100 px-2 py-0.5 font-mono text-amber-900 dark:bg-amber-950/60 dark:text-amber-200"
                       >
                         <Globe className="h-3 w-3" />
                         {origin}
@@ -103,7 +120,9 @@ export function SecurityGateModal({ pending, onApprove, onCancel }: Props) {
                     ))}
                   </ul>
                 ) : (
-                  <span className="font-medium text-emerald-700">{t('badgeOffline')}</span>
+                  <span className="font-medium text-emerald-700 dark:text-emerald-300">
+                    {t('badgeOffline')}
+                  </span>
                 )}
               </div>
             </div>
@@ -113,7 +132,7 @@ export function SecurityGateModal({ pending, onApprove, onCancel }: Props) {
                 type="button"
                 data-testid="gate-cancel-btn"
                 onClick={onCancel}
-                className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none"
+                className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none dark:border-slate-600 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
               >
                 {t('gateCancelBtn')}
               </button>

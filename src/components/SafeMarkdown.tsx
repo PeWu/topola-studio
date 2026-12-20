@@ -25,7 +25,7 @@ export function renderInlineMarkdown(text: string): ReactNode[] {
           href={match[2]}
           target="_blank"
           rel="noopener noreferrer"
-          className="font-semibold text-blue-600 underline decoration-blue-300 underline-offset-2 hover:text-blue-700"
+          className="font-semibold text-blue-600 underline decoration-blue-300 underline-offset-2 hover:text-blue-700 dark:text-blue-400 dark:decoration-blue-700 dark:hover:text-blue-300"
         >
           <strong>{match[1]}</strong>
         </a>,
@@ -37,14 +37,14 @@ export function renderInlineMarkdown(text: string): ReactNode[] {
           href={match[4]}
           target="_blank"
           rel="noopener noreferrer"
-          className="font-medium text-blue-600 underline decoration-blue-300 underline-offset-2 hover:text-blue-700"
+          className="font-medium text-blue-600 underline decoration-blue-300 underline-offset-2 hover:text-blue-700 dark:text-blue-400 dark:decoration-blue-700 dark:hover:text-blue-300"
         >
           {match[3]}
         </a>,
       );
     } else if (match[5] || match[6]) {
       nodes.push(
-        <strong key={key++} className="font-semibold text-slate-900">
+        <strong key={key++} className="font-semibold text-slate-900 dark:text-slate-100">
           {match[5] ?? match[6]}
         </strong>,
       );
@@ -52,7 +52,7 @@ export function renderInlineMarkdown(text: string): ReactNode[] {
       nodes.push(
         <code
           key={key++}
-          className="rounded bg-slate-100 px-1 py-0.5 font-mono text-[11.5px] text-slate-800"
+          className="rounded bg-slate-100 px-1 py-0.5 font-mono text-[11.5px] text-slate-800 dark:bg-slate-800 dark:text-slate-200"
         >
           {match[7]}
         </code>,
@@ -110,7 +110,10 @@ export function SafeMarkdown({ content }: { content: string }) {
     const text = paragraphLines.join(' ').trim();
     if (text) {
       blocks.push(
-        <p key={blockKey++} className="text-[13px] leading-relaxed text-slate-700">
+        <p
+          key={blockKey++}
+          className="text-[13px] leading-relaxed text-slate-700 dark:text-slate-200"
+        >
           {renderInlineMarkdown(text)}
         </p>,
       );
@@ -123,7 +126,7 @@ export function SafeMarkdown({ content }: { content: string }) {
     blocks.push(
       <ul
         key={blockKey++}
-        className="list-disc space-y-1.5 pl-4 text-[12.5px] leading-relaxed text-slate-700"
+        className="list-disc space-y-1.5 pl-4 text-[12.5px] leading-relaxed text-slate-700 dark:text-slate-200"
       >
         {listItems.map((item, idx) => (
           <li key={idx}>{renderInlineMarkdown(item)}</li>
@@ -148,7 +151,7 @@ export function SafeMarkdown({ content }: { content: string }) {
       blocks.push(
         <h4
           key={blockKey++}
-          className="pt-1 text-xs font-bold tracking-wide text-slate-800 uppercase"
+          className="pt-1 text-xs font-bold tracking-wide text-slate-800 uppercase dark:text-slate-100"
         >
           {renderInlineMarkdown(headingMatch[2]!)}
         </h4>,

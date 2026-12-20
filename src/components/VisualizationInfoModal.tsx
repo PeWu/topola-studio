@@ -115,7 +115,7 @@ export function VisualizationInfoModal({
     <Dialog.Root open={open && Boolean(plugin)} onOpenChange={onOpenChange}>
       {plugin && localized && (
         <Dialog.Portal>
-          <Dialog.Overlay className="fixed inset-0 z-50 bg-slate-900/45 backdrop-blur-[2px]" />
+          <Dialog.Overlay className="fixed inset-0 z-50 bg-slate-900/45 backdrop-blur-[2px] dark:bg-slate-950/70" />
           <Dialog.Content
             data-testid="visualization-info-modal"
             onEscapeKeyDown={(e) => {
@@ -124,12 +124,12 @@ export function VisualizationInfoModal({
                 setLightboxIdx(null);
               }
             }}
-            className="fixed top-1/2 left-1/2 z-50 flex max-h-[88vh] w-[min(820px,95vw)] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl"
+            className="fixed top-1/2 left-1/2 z-50 flex max-h-[88vh] w-[min(820px,95vw)] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl dark:border-slate-700 dark:bg-slate-900 dark:shadow-black/60"
           >
             {/* Header */}
-            <div className="flex flex-wrap items-start justify-between gap-4 border-b border-slate-200 px-6 py-4">
+            <div className="flex flex-wrap items-start justify-between gap-4 border-b border-slate-200 px-6 py-4 dark:border-slate-800">
               <div className="flex min-w-0 flex-1 items-center gap-3.5">
-                <div className="h-12 w-20 shrink-0 overflow-hidden rounded-xl border border-slate-200 bg-slate-50">
+                <div className="h-12 w-20 shrink-0 overflow-hidden rounded-xl border border-slate-200 bg-slate-50 dark:border-slate-700 dark:bg-slate-800">
                   {previewUrl ? (
                     <img
                       src={previewUrl}
@@ -146,45 +146,47 @@ export function VisualizationInfoModal({
 
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
-                    <Dialog.Title className="text-lg font-extrabold tracking-tight text-slate-900">
+                    <Dialog.Title className="text-lg font-extrabold tracking-tight text-slate-900 dark:text-slate-100">
                       {localized.title}
                     </Dialog.Title>
                     {plugin.version && (
                       <span
                         data-testid="viz-info-version"
-                        className="rounded-full bg-slate-100 px-2 py-0.5 font-mono text-[11px] font-semibold text-slate-700"
+                        className="rounded-full bg-slate-100 px-2 py-0.5 font-mono text-[11px] font-semibold text-slate-700 dark:bg-slate-800 dark:text-slate-200"
                       >
                         v{plugin.version}
                       </span>
                     )}
                     {isOffline ? (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700">
+                      <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300">
                         <WifiOff className="h-3 w-3" />
                         {t('badgeOffline')}
                       </span>
                     ) : (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-800">
+                      <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-800 dark:bg-amber-950/50 dark:text-amber-200">
                         <Globe className="h-3 w-3" />
                         {t('badgeNetwork')}
                       </span>
                     )}
                     {plugin.curated ? (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-blue-50 px-2 py-0.5 text-[11px] font-semibold text-blue-700">
+                      <span className="inline-flex items-center gap-1 rounded-full bg-blue-50 px-2 py-0.5 text-[11px] font-semibold text-blue-700 dark:bg-blue-950/60 dark:text-blue-300">
                         <ShieldCheck className="h-3 w-3" />
                         {t('badgeCurated')}
                       </span>
                     ) : (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-purple-50 px-2 py-0.5 text-[11px] font-semibold text-purple-800">
+                      <span className="inline-flex items-center gap-1 rounded-full bg-purple-50 px-2 py-0.5 text-[11px] font-semibold text-purple-800 dark:bg-purple-950/50 dark:text-purple-300">
                         {t('badgeCustom')}
                       </span>
                     )}
                   </div>
 
                   <Dialog.Description asChild>
-                    <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-500">
+                    <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-500 dark:text-slate-400">
                       <span>
                         {t('vizInfoByPrefix')}{' '}
-                        <strong className="font-semibold text-slate-700">{plugin.author}</strong>
+                        <strong className="font-semibold text-slate-700 dark:text-slate-200">
+                          {plugin.author}
+                        </strong>
                       </span>
                       {plugin.releaseDate && (
                         <>
@@ -206,7 +208,7 @@ export function VisualizationInfoModal({
                           <span aria-hidden="true">·</span>
                           <span
                             title={t('catalogStarsTitle')}
-                            className="inline-flex items-center gap-0.5 font-medium text-slate-600"
+                            className="inline-flex items-center gap-0.5 font-medium text-slate-600 dark:text-slate-300"
                           >
                             <Star className="h-3 w-3 fill-amber-400 text-amber-500" />
                             {plugin.githubStars}
@@ -221,7 +223,7 @@ export function VisualizationInfoModal({
                             target="_blank"
                             rel="noopener noreferrer"
                             data-testid="viz-info-repo-link"
-                            className="inline-flex items-center gap-0.5 font-semibold text-blue-600 hover:underline"
+                            className="inline-flex items-center gap-0.5 font-semibold text-blue-600 hover:underline dark:text-blue-400"
                           >
                             {t('vizInfoRepository')}
                             <ExternalLink className="h-3 w-3" />
@@ -235,7 +237,7 @@ export function VisualizationInfoModal({
                             href={plugin.homepageUrl}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="inline-flex items-center gap-0.5 font-semibold text-blue-600 hover:underline"
+                            className="inline-flex items-center gap-0.5 font-semibold text-blue-600 hover:underline dark:text-blue-400"
                           >
                             {t('vizInfoHomepage')}
                             <ExternalLink className="h-3 w-3" />
@@ -251,9 +253,9 @@ export function VisualizationInfoModal({
                 {isActive ? (
                   <span
                     data-testid="viz-info-active-badge"
-                    className="inline-flex items-center gap-1.5 rounded-full bg-blue-50 px-3 py-1 text-xs font-bold text-blue-700"
+                    className="inline-flex items-center gap-1.5 rounded-full bg-blue-50 px-3 py-1 text-xs font-bold text-blue-700 dark:bg-blue-950/60 dark:text-blue-300"
                   >
-                    <span className="h-2 w-2 rounded-full bg-blue-600" />
+                    <span className="h-2 w-2 rounded-full bg-blue-600 dark:bg-blue-400" />
                     {t('vizInfoActiveBadge')}
                   </span>
                 ) : (
@@ -277,7 +279,7 @@ export function VisualizationInfoModal({
                     type="button"
                     data-testid="viz-info-close-btn"
                     aria-label={t('closeLabel')}
-                    className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none"
+                    className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none dark:hover:bg-slate-800 dark:hover:text-slate-200"
                   >
                     <X className="h-5 w-5" />
                   </button>
@@ -292,7 +294,7 @@ export function VisualizationInfoModal({
                 <div
                   ref={lightboxRef}
                   data-testid="viz-info-lightbox"
-                  className="overflow-hidden rounded-xl border border-blue-200 bg-slate-900/95 text-white shadow-lg"
+                  className="overflow-hidden rounded-xl border border-blue-200 bg-slate-900/95 text-white shadow-lg dark:border-blue-800 dark:bg-slate-950"
                 >
                   <div className="flex items-center justify-between border-b border-white/10 px-4 py-2 text-xs">
                     <span className="font-semibold text-slate-100">
@@ -335,7 +337,7 @@ export function VisualizationInfoModal({
                       </button>
                     </div>
                   </div>
-                  <div className="flex max-h-[340px] items-center justify-center bg-slate-50 p-3">
+                  <div className="flex max-h-[340px] items-center justify-center bg-slate-50 p-3 dark:bg-slate-900">
                     <img
                       src={activeShot.url}
                       alt={activeShot.caption || localized.title}
@@ -348,7 +350,7 @@ export function VisualizationInfoModal({
               {/* Sample Screenshots Gallery */}
               {screenshots.length > 0 && (
                 <section data-testid="viz-info-screenshots">
-                  <h3 className="mb-2.5 text-[11px] font-bold tracking-wider text-slate-500 uppercase">
+                  <h3 className="mb-2.5 text-[11px] font-bold tracking-wider text-slate-500 uppercase dark:text-slate-400">
                     {t('vizInfoScreenshotsTitle')}
                   </h3>
                   <div
@@ -368,11 +370,11 @@ export function VisualizationInfoModal({
                         title={t('vizInfoScreenshotZoomHint')}
                         className={`group overflow-hidden rounded-xl border text-left transition focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none ${
                           lightboxIdx === idx
-                            ? 'border-blue-500 ring-2 ring-blue-500/20'
-                            : 'border-slate-200 hover:border-blue-300'
+                            ? 'border-blue-500 ring-2 ring-blue-500/20 dark:border-blue-400 dark:ring-blue-400/25'
+                            : 'border-slate-200 hover:border-blue-300 dark:border-slate-700 dark:hover:border-blue-500'
                         }`}
                       >
-                        <div className="relative aspect-[16/9] w-full overflow-hidden border-b border-slate-100 bg-slate-50">
+                        <div className="relative aspect-[16/9] w-full overflow-hidden border-b border-slate-100 bg-slate-50 dark:border-slate-800 dark:bg-slate-800">
                           <img
                             src={shot.url}
                             alt={shot.caption || `${localized.title} ${idx + 1}`}
@@ -383,7 +385,7 @@ export function VisualizationInfoModal({
                           </span>
                         </div>
                         {shot.caption && (
-                          <div className="truncate bg-white px-2.5 py-1.5 text-[11.5px] font-semibold text-slate-700">
+                          <div className="truncate bg-white px-2.5 py-1.5 text-[11.5px] font-semibold text-slate-700 dark:bg-slate-900 dark:text-slate-200">
                             {shot.caption}
                           </div>
                         )}
@@ -396,15 +398,15 @@ export function VisualizationInfoModal({
               {/* README + Changelog / Technical Details */}
               <div className="grid grid-cols-1 gap-6 md:grid-cols-[1.35fr_1fr]">
                 <section data-testid="viz-info-about">
-                  <h3 className="mb-2 text-[11px] font-bold tracking-wider text-slate-500 uppercase">
+                  <h3 className="mb-2 text-[11px] font-bold tracking-wider text-slate-500 uppercase dark:text-slate-400">
                     {t('vizInfoAboutTitle')}
                   </h3>
                   <SafeMarkdown content={localized.readme || localized.description} />
                 </section>
 
-                <div className="space-y-5 md:border-l md:border-slate-200 md:pl-5">
+                <div className="space-y-5 md:border-l md:border-slate-200 md:pl-5 dark:md:border-slate-800">
                   <section data-testid="viz-info-changelog">
-                    <h3 className="mb-2 text-[11px] font-bold tracking-wider text-slate-500 uppercase">
+                    <h3 className="mb-2 text-[11px] font-bold tracking-wider text-slate-500 uppercase dark:text-slate-400">
                       {t('vizInfoChangelogTitle')}
                     </h3>
                     {changelog.length > 0 ? (
@@ -412,16 +414,16 @@ export function VisualizationInfoModal({
                         {changelog.map((entry, idx) => (
                           <div key={`${entry.version}-${idx}`} className="text-xs leading-relaxed">
                             <div className="flex items-baseline gap-1.5">
-                              <span className="font-mono font-bold text-slate-900">
+                              <span className="font-mono font-bold text-slate-900 dark:text-slate-100">
                                 v{entry.version}
                               </span>
                               {entry.date && (
-                                <span className="text-[11px] text-slate-500">
+                                <span className="text-[11px] text-slate-500 dark:text-slate-400">
                                   — {formatReleaseDate(entry.date, locale)}
                                 </span>
                               )}
                             </div>
-                            <ul className="mt-1 list-disc space-y-0.5 pl-4 text-slate-600">
+                            <ul className="mt-1 list-disc space-y-0.5 pl-4 text-slate-600 dark:text-slate-300">
                               {entry.changes.map((line, lineIdx) => (
                                 <li key={lineIdx}>{line}</li>
                               ))}
@@ -430,32 +432,42 @@ export function VisualizationInfoModal({
                         ))}
                       </div>
                     ) : (
-                      <p className="text-xs text-slate-500">{t('vizInfoNoChangelog')}</p>
+                      <p className="text-xs text-slate-500 dark:text-slate-400">
+                        {t('vizInfoNoChangelog')}
+                      </p>
                     )}
                   </section>
 
-                  <section className="rounded-xl border border-slate-200 bg-slate-50/70 p-3 text-xs">
-                    <h3 className="mb-2 text-[10.5px] font-bold tracking-wider text-slate-500 uppercase">
+                  <section className="rounded-xl border border-slate-200 bg-slate-50/70 p-3 text-xs dark:border-slate-700 dark:bg-slate-800/70">
+                    <h3 className="mb-2 text-[10.5px] font-bold tracking-wider text-slate-500 uppercase dark:text-slate-400">
                       {t('vizInfoTechnicalTitle')}
                     </h3>
                     <dl className="space-y-1.5">
                       <div className="flex justify-between gap-2">
-                        <dt className="text-slate-500">{t('vizInfoFormatsLabel')}</dt>
-                        <dd className="font-mono font-semibold text-slate-800">
+                        <dt className="text-slate-500 dark:text-slate-400">
+                          {t('vizInfoFormatsLabel')}
+                        </dt>
+                        <dd className="font-mono font-semibold text-slate-800 dark:text-slate-100">
                           {plugin.supportedFormats.join(', ')}
                         </dd>
                       </div>
                       <div className="flex justify-between gap-2">
-                        <dt className="text-slate-500">{t('vizInfoQueriesLabel')}</dt>
-                        <dd className="text-right font-mono text-[11px] text-slate-700">
+                        <dt className="text-slate-500 dark:text-slate-400">
+                          {t('vizInfoQueriesLabel')}
+                        </dt>
+                        <dd className="text-right font-mono text-[11px] text-slate-700 dark:text-slate-200">
                           {plugin.capabilities.queries.join(', ')}
                         </dd>
                       </div>
                       <div className="flex justify-between gap-2">
-                        <dt className="text-slate-500">{t('vizInfoNetworkLabel')}</dt>
+                        <dt className="text-slate-500 dark:text-slate-400">
+                          {t('vizInfoNetworkLabel')}
+                        </dt>
                         <dd
                           className={`text-right font-semibold ${
-                            isOffline ? 'text-emerald-700' : 'text-amber-800'
+                            isOffline
+                              ? 'text-emerald-700 dark:text-emerald-300'
+                              : 'text-amber-800 dark:text-amber-200'
                           }`}
                         >
                           {isOffline ? t('vizInfoNetworkNone') : plugin.networkAccess.join(', ')}

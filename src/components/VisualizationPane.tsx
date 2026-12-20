@@ -109,7 +109,7 @@ export function VisualizationPane({
       onFocusCapture={() => {
         if (!isFocused) onFocus(paneId);
       }}
-      className={`relative flex h-full min-h-0 w-full min-w-0 flex-col overflow-hidden bg-white ${
+      className={`relative flex h-full min-h-0 w-full min-w-0 flex-col overflow-hidden bg-white dark:bg-slate-950 ${
         showHeader && isFocused
           ? `border-t-2 ${badge.focusBorderTop}`
           : showHeader
@@ -123,7 +123,7 @@ export function VisualizationPane({
           className={`flex h-8 shrink-0 items-center justify-between gap-2 border-b px-2 transition-colors ${
             isFocused
               ? `${badge.focusHeaderBorder} ${badge.focusHeaderBg}`
-              : 'border-slate-200 bg-slate-50/90 hover:bg-slate-100/80'
+              : 'border-slate-200 bg-slate-50/90 hover:bg-slate-100/80 dark:border-slate-800 dark:bg-slate-900/90 dark:hover:bg-slate-800/80'
           }`}
         >
           <div className="flex min-w-0 items-center gap-1.5">
@@ -139,11 +139,15 @@ export function VisualizationPane({
                   type="button"
                   data-testid={`pane-switcher-${paneId}`}
                   title={t('paneSwitchTooltip', { number: slotNumber })}
-                  className={`inline-flex min-w-0 items-center gap-1 rounded-md border border-transparent px-1.5 py-0.5 text-xs font-semibold transition hover:border-slate-200/90 hover:bg-white hover:text-slate-950 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none ${
-                    isFocused ? 'text-slate-900' : 'text-slate-600'
+                  className={`inline-flex min-w-0 items-center gap-1 rounded-md border border-transparent px-1.5 py-0.5 text-xs font-semibold transition hover:border-slate-200/90 hover:bg-white hover:text-slate-950 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none dark:hover:border-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-100 ${
+                    isFocused
+                      ? 'text-slate-900 dark:text-slate-100'
+                      : 'text-slate-600 dark:text-slate-300'
                   }`}
                 >
-                  {devModeUrl && <Code2 className="h-3 w-3 shrink-0 text-amber-600" />}
+                  {devModeUrl && (
+                    <Code2 className="h-3 w-3 shrink-0 text-amber-600 dark:text-amber-400" />
+                  )}
                   <span className="truncate">{title}</span>
                   <ChevronDown className="h-3 w-3 shrink-0 text-slate-400" />
                 </button>
@@ -152,7 +156,7 @@ export function VisualizationPane({
                 <DropdownMenu.Content
                   align="start"
                   sideOffset={4}
-                  className="z-50 max-h-72 min-w-[196px] overflow-y-auto rounded-xl border border-slate-200 bg-white p-1.5 shadow-xl"
+                  className="z-50 max-h-72 min-w-[196px] overflow-y-auto rounded-xl border border-slate-200 bg-white p-1.5 shadow-xl dark:border-slate-700 dark:bg-slate-900 dark:shadow-black/50"
                 >
                   {plugins.map((entry) => {
                     const key = pluginEntryKey(entry);
@@ -163,10 +167,12 @@ export function VisualizationPane({
                         key={key}
                         data-testid={`pane-switch-opt-${paneId}-${entry.id}`}
                         onSelect={() => onSelectPlugin(paneId, entry)}
-                        className="flex cursor-pointer items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-xs font-medium text-slate-800 outline-none data-[highlighted]:bg-blue-50 data-[highlighted]:text-blue-700"
+                        className="flex cursor-pointer items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-xs font-medium text-slate-800 outline-none data-[highlighted]:bg-blue-50 data-[highlighted]:text-blue-700 dark:text-slate-200 dark:data-[highlighted]:bg-blue-950/60 dark:data-[highlighted]:text-blue-300"
                       >
                         <span className="truncate">{entryTitle}</span>
-                        {isSelected && <Check className="h-3.5 w-3.5 shrink-0 text-blue-600" />}
+                        {isSelected && (
+                          <Check className="h-3.5 w-3.5 shrink-0 text-blue-600 dark:text-blue-400" />
+                        )}
                       </DropdownMenu.Item>
                     );
                   })}
@@ -185,10 +191,10 @@ export function VisualizationPane({
                     title={t('exportPaneTooltip', { number: slotNumber })}
                     aria-label={t('exportPaneTooltip', { number: slotNumber })}
                     disabled={paneState !== 'ready' || Boolean(exportingFormat)}
-                    className="inline-flex h-6 w-6 items-center justify-center rounded-md text-slate-500 transition hover:bg-white hover:text-slate-900 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none disabled:opacity-40"
+                    className="inline-flex h-6 w-6 items-center justify-center rounded-md text-slate-500 transition hover:bg-white hover:text-slate-900 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none disabled:opacity-40 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-100"
                   >
                     {exportingFormat ? (
-                      <Loader2 className="h-3.5 w-3.5 animate-spin text-blue-600" />
+                      <Loader2 className="h-3.5 w-3.5 animate-spin text-blue-600 dark:text-blue-400" />
                     ) : (
                       <Download className="h-3.5 w-3.5" />
                     )}
@@ -198,14 +204,14 @@ export function VisualizationPane({
                   <DropdownMenu.Content
                     align="end"
                     sideOffset={4}
-                    className="z-50 min-w-[160px] rounded-xl border border-slate-200 bg-white p-1.5 shadow-xl"
+                    className="z-50 min-w-[160px] rounded-xl border border-slate-200 bg-white p-1.5 shadow-xl dark:border-slate-700 dark:bg-slate-900 dark:shadow-black/50"
                   >
                     {supportedExports.map((fmt) => (
                       <DropdownMenu.Item
                         key={fmt}
                         disabled={Boolean(exportingFormat)}
                         onSelect={() => onExport(paneId, fmt)}
-                        className="flex cursor-pointer items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs font-medium text-slate-800 outline-none data-[highlighted]:bg-blue-50 data-[highlighted]:text-blue-700"
+                        className="flex cursor-pointer items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs font-medium text-slate-800 outline-none data-[highlighted]:bg-blue-50 data-[highlighted]:text-blue-700 dark:text-slate-200 dark:data-[highlighted]:bg-blue-950/60 dark:data-[highlighted]:text-blue-300"
                       >
                         {fmt === 'print-html' ? (
                           <Printer className="h-3.5 w-3.5" />
@@ -235,8 +241,8 @@ export function VisualizationPane({
               onClick={() => onToggleMaximize(paneId)}
               className={
                 isMaximized
-                  ? 'inline-flex h-6 items-center gap-1 rounded-md border border-blue-300 bg-white px-2 text-[11px] font-semibold text-blue-700 shadow-2xs transition hover:bg-blue-50 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none'
-                  : 'inline-flex h-6 w-6 items-center justify-center rounded-md text-slate-500 transition hover:bg-white hover:text-slate-900 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none'
+                  ? 'inline-flex h-6 items-center gap-1 rounded-md border border-blue-300 bg-white px-2 text-[11px] font-semibold text-blue-700 shadow-2xs transition hover:bg-blue-50 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none dark:border-blue-800 dark:bg-slate-800 dark:text-blue-300 dark:hover:bg-blue-950/60'
+                  : 'inline-flex h-6 w-6 items-center justify-center rounded-md text-slate-500 transition hover:bg-white hover:text-slate-900 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-100'
               }
             >
               {isMaximized ? (
@@ -256,7 +262,7 @@ export function VisualizationPane({
                 title={t('paneCloseBtn')}
                 aria-label={`${t('paneCloseBtn')}: ${title}`}
                 onClick={() => onClose(paneId)}
-                className="inline-flex h-6 w-6 items-center justify-center rounded-md text-slate-500 transition hover:bg-white hover:text-red-600 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none"
+                className="inline-flex h-6 w-6 items-center justify-center rounded-md text-slate-500 transition hover:bg-white hover:text-red-600 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-red-400"
               >
                 <X className="h-3.5 w-3.5" />
               </button>
@@ -271,10 +277,10 @@ export function VisualizationPane({
         {showBootingOverlay && (
           <div
             data-testid={`pane-loading-overlay-${paneId}`}
-            className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center bg-slate-50/80"
+            className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center bg-slate-50/80 dark:bg-slate-950/80"
           >
-            <div className="flex items-center gap-2.5 rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm font-medium text-slate-700 shadow-sm">
-              <Loader2 className="h-4 w-4 animate-spin text-blue-600" />
+            <div className="flex items-center gap-2.5 rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm font-medium text-slate-700 shadow-sm dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200">
+              <Loader2 className="h-4 w-4 animate-spin text-blue-600 dark:text-blue-400" />
               {t('bootingPlugin')}
             </div>
           </div>
@@ -285,12 +291,16 @@ export function VisualizationPane({
             role="alert"
             data-testid="pane-error-boundary"
             data-pane-id={paneId}
-            className="absolute inset-0 z-20 flex items-center justify-center bg-slate-50/95 p-4"
+            className="absolute inset-0 z-20 flex items-center justify-center bg-slate-50/95 p-4 dark:bg-slate-950/95"
           >
-            <div className="max-w-md rounded-2xl border border-red-200 bg-white p-5 text-center shadow-lg">
-              <AlertCircle className="mx-auto h-8 w-8 text-red-500" />
-              <h2 className="mt-2.5 text-sm font-bold text-slate-900">{t('paneErrorTitle')}</h2>
-              <p className="mt-1.5 text-xs leading-relaxed text-slate-600">{paneError}</p>
+            <div className="max-w-md rounded-2xl border border-red-200 bg-white p-5 text-center shadow-lg dark:border-red-800 dark:bg-slate-900">
+              <AlertCircle className="mx-auto h-8 w-8 text-red-500 dark:text-red-400" />
+              <h2 className="mt-2.5 text-sm font-bold text-slate-900 dark:text-slate-100">
+                {t('paneErrorTitle')}
+              </h2>
+              <p className="mt-1.5 text-xs leading-relaxed text-slate-600 dark:text-slate-300">
+                {paneError}
+              </p>
               <button
                 type="button"
                 onClick={() => onReload(paneId)}

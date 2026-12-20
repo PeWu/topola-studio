@@ -4,6 +4,7 @@ import type {
   PluginState,
   SettingsSchema,
   SettingsValues,
+  ThemeMode,
 } from '@oaksjs/plugin/types';
 import type { DataSource, PaneSession, PaneSessionState } from '@oaksjs/shell';
 import { useCallback, useRef, type MutableRefObject } from 'react';
@@ -49,6 +50,7 @@ export interface WarmPaneEntry {
   settingsSchema: SettingsSchema | null;
   supportedExports: ExportFormat[];
   locale: StudioLocale;
+  theme: ThemeMode;
   rootPersonId: string | null;
   selectedPersonId: string | null;
   settings: SettingsValues;
