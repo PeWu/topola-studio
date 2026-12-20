@@ -1,5 +1,6 @@
 import { resolveLocalizedManifestMetadata } from '@oaksjs/plugin/manifest';
 import { ChevronLeft, ChevronRight, Columns2, Globe, Info, Layers, Plus, X } from 'lucide-react';
+import { memo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getPaneBadgeStyle } from '../lib/layout.js';
 import {
@@ -34,7 +35,7 @@ interface Props {
  * Compact horizontal visualization switcher shown on narrow/mobile viewports (< 768px)
  * so switching visualizations stays 1-click and obvious without crushing the canvas.
  */
-export function MobileVisualizationBar({
+export const MobileVisualizationBar = memo(function MobileVisualizationBar({
   plugins,
   activePluginKey,
   activePaneSlots,
@@ -76,9 +77,9 @@ export function MobileVisualizationBar({
             aria-pressed={isActive}
             data-testid={`mobile-rail-plugin-${plugin.id}`}
             onClick={() => onSelectPlugin(plugin)}
-            className={`inline-flex shrink-0 items-center gap-1.5 rounded-lg border px-2 py-1 text-xs font-semibold whitespace-nowrap transition ${
+            className={`inline-flex shrink-0 items-center gap-1.5 rounded-lg border px-2 py-1 text-xs font-semibold whitespace-nowrap transition focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none ${
               isActive
-                ? `${focusedStyle.focusCardBorder} ${focusedStyle.focusCardBg} ${focusedStyle.focusTabText} shadow-2xs dark:bg-blue-950/50 dark:text-blue-200`
+                ? `${focusedStyle.focusCardBorder} ${focusedStyle.focusCardBg} ${focusedStyle.focusTabText} shadow-2xs dark:bg-blue-950/50`
                 : 'border-slate-200 bg-white text-slate-700 hover:border-blue-300 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:border-blue-500'
             }`}
           >
@@ -142,10 +143,10 @@ export function MobileVisualizationBar({
       </div>
     </nav>
   );
-}
+});
 
 /** Collapsible left sidebar listing available visualization plugins with preview thumbnails and info triggers. */
-export function VisualizationRail({
+export const VisualizationRail = memo(function VisualizationRail({
   plugins,
   activePluginKey,
   activePaneSlots,
@@ -455,4 +456,4 @@ export function VisualizationRail({
       )}
     </aside>
   );
-}
+});

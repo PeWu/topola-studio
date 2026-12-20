@@ -112,7 +112,10 @@ Because records are keyed by `paneId` rather than `pluginId`, two panes can safe
 
 ### 3.2 Left Visualization Rail (`VisualizationRail.tsx`)
 
-- **1-click behavior:** Clicking any plugin card loads that plugin into `focusedPaneId`.
+- **1-click behavior:**
+  - When a dataset is loaded in multi-pane mode, clicking an already-open plugin focuses its existing pane instead of duplicating it; clicking another plugin loads it into `focusedPaneId`.
+  - Before a dataset is loaded, clicking a plugin already assigned to another visible slot swaps it with `focusedPaneId` so slots stay distinct.
+  - Hovering an inactive card also exposes an **Open in split pane** (`+ Split`) button when fewer than 3 panes are open.
 - **Active slot badges:** Instead of a single blue dot, each active card shows compact numbered badges for every visible pane currently running that plugin:
   - `1` (blue) for `pane-1`
   - `2` (teal/emerald) for `pane-2`
@@ -124,32 +127,31 @@ Because records are keyed by `paneId` rather than `pluginId`, two panes can safe
 ### 3.3 Pane Chrome (`<VisualizationPane />`)
 
 - **Single-pane mode (`preset === 'single'`):** No extra pane header bar is rendered — the canvas looks identical to today's single-view studio.
-- **Multi-pane mode (`> 1` visible pane):** Each pane renders a slim `28px` header bar:
+- **Multi-pane mode (`> 1` visible pane):** Each pane renders a slim `32px` (`h-8`) header bar:
   - **Left:** Colored slot badge (`1` / `2` / `3`) + clickable **plugin switcher dropdown** (allows changing that pane's visualization directly without moving focus first).
-  - **Right:** Export icon (if `supportedExports.length > 0`), Maximize/Restore toggle (`⛶`), and Reload icon (when in error state).
+  - **Right:** Export icon (if `supportedExports.length > 0`), Maximize/Restore toggle (`⛶`), Close button (`×`), and Reload icon (when in error state).
   - **Focus styling:** `focusedPaneId` gets a `2px` top accent border (`border-t-blue-600`) and subtle `bg-blue-50/70` header tint.
 - **Focus detection:**
   - Clicking a pane's header or wrapper sets `focusedPaneId`.
   - Because clicks inside a sandboxed `<iframe>` don't bubble to the parent document, focus also updates when:
-    1. A pane fires any user-initiated OAKS callback (`onSelectPerson`, `onRequestRootPerson`, `onUpdatePluginState`), or
-    2. `window` receives `blur` while `document.activeElement` is that pane's `<iframe>`.
+    1. A pane fires a user-initiated OAKS selection/root callback (`onSelectPerson`, `onRequestRootPerson`), or
+    2. `window` receives `blur` or the visibility-paused `200ms` `document.activeElement` fallback detects that focus moved into another pane's `<iframe>` (including direct iframe-to-iframe clicks).
 
 ### 3.4 Contextual Quick Settings & Settings Drawer
 
-- **`QuickSettingsBar`:** Remains a single shared bar above the split workspace, bound to `focusedPaneId`.
-  - In multi-pane mode, prefixes the bar with the focused pane's badge and title (e.g. `[1] Topola Chart`) so it is always unambiguous which pane's options are being edited.
-  - If the focused pane has no configurable settings (e.g. a minimal info plugin), the bar stays compact/hidden without shifting the layout abruptly (or shows a minimal focused-pane status strip).
-- **`SettingsDrawer`:** Opens for `focusedPaneId` and displays its plugin title in the drawer header. Switching focus updates the drawer smoothly to the newly focused pane (or closes it if the newly focused pane has no settings).
+- **`QuickSettingsBar`:** Remains a single shared bar above the split workspace, bound to `focusedPaneId` — or, when focusing an info-only pane with no configurable settings (like `person-info-oaks`), stays sticky on `lastConfigurablePaneId` so the workspace avoids vertical layout jumps.
+  - In multi-pane mode, prefixes the bar with the target pane's badge and title (e.g. `[1] Topola Chart`) so it is always unambiguous which pane's options are being edited.
+- **`SettingsDrawer`:** Opens for the same target pane and displays its plugin title in the drawer header. Switching focus to a different configurable pane updates the drawer smoothly (or closes it if no visible pane has configurable settings).
 
 ### 3.5 Resizable Splitters (`<SplitLayout />`)
 
-- Flat absolutely-positioned layout computed from `LayoutNode` geometry so every pane keeps a stable React parent (preventing iframe reloads across preset/maximize transitions), with `6px` interactive separator bars between `a` and `b`.
-- **Iframe-safe dragging:** On `pointerdown` on a handle, mount a transparent full-screen overlay (`fixed inset-0 z-50` with `cursor-col-resize` / `cursor-row-resize`) until `pointerup`/`pointercancel`. This prevents plugin `<iframe>`s from swallowing pointer move events during resize.
+- Flat absolutely-positioned layout computed from `LayoutNode` geometry so every pane keeps a stable React parent (preventing iframe reloads across preset/maximize transitions), with `6px` interactive separator bars rendered inline between `a` and `b`.
+- **Iframe-safe dragging:** On `pointerdown` on a handle, immediately mount a transparent full-screen overlay (`fixed inset-0 z-50` with `cursor-col-resize` / `cursor-row-resize`) until `pointerup`/`pointercancel`, updating visual ratios via `requestAnimationFrame` and committing URL/storage persistence on drag end.
 - **Constraints:** Clamp ratios so no pane shrinks below a usable minimum (`minWidth: 200px`, `minHeight: 160px`). Double-clicking a handle resets its ratio to the preset default.
 
-### 3.6 Responsive / Mobile Behavior (`< 768px`)
+### 3.6 Responsive / Mobile Behavior (`< 768px` or canvas `< 560px`)
 
-- Multi-pane splits are impractical on phones, so below the `md` breakpoint (`768px`), `<SplitLayout />` renders a compact **pane tab bar** (`[1 Topola Chart] [2 Person Info]`) above a single full-width viewport showing `focusedPaneId`.
+- Multi-pane splits are impractical in tight viewports, so whenever viewport width is `< 768px` or the split canvas width is `< 560px`, `<SplitLayout />` renders a compact **pane tab bar** (`[1 Topola Chart] [2 Person Info]`) above a single full-width viewport showing `focusedPaneId`.
 - The desktop layout preset and ratios are preserved in state so widening the window restores the split view seamlessly.
 
 ---
@@ -210,7 +212,7 @@ All mounted `PaneSession`s share the same `dataSource`, `queryCache`, and `media
 - `src/lib/layout.ts` — `LayoutNode`, `PresetLayoutId`, `WorkspaceLayout`, preset builders, tree traversal/update helpers (`getLeafPaneIds`, `updateSplitRatio`, `getSplitRatios`), ratio clamping, and `localStorage` persistence.
 - `src/hooks/usePanePool.ts` — Per-pane `PaneRecord` types, warm `PaneSession` LRU pool, dev session lifecycle, and container registration.
 - `src/components/LayoutPicker.tsx` — Top-bar 3-preset layout switcher (`Single`, `70/30`, `1+2`).
-- `src/components/SplitLayout.tsx` — Recursive split-tree renderer + `<SplitHandle />` with full-screen iframe drag shield and mobile tab-bar fallback.
+- `src/components/SplitLayout.tsx` — Recursive split-tree renderer with inline resizable split handles, full-screen iframe drag shield, and compact tab-bar fallback.
 - `src/components/VisualizationPane.tsx` — Individual pane wrapper (optional header with slot badge, plugin dropdown, export, maximize/restore, iframe mount container, delayed booting spinner, error boundary).
 
 ### Modified Files
@@ -234,7 +236,7 @@ Because Option 2 already uses `LayoutNode`, `paneId`-keyed `PaneRecord`s, and `<
 | **Layout state (`layout.ts`)**        | `LayoutNode` tree, `updateSplitRatio`, `<SplitLayout />` | Tree mutations: `splitLeaf(tree, targetPaneId, newPaneId, side)`, `removeLeaf(tree, paneId)`, `moveLeaf(tree, srcPaneId, targetPaneId, side)` |
 | **Pane runtime (`usePanePool.ts`)**   | `PaneRecord`, warm pool, cross-pane sync                 | Dynamic `paneId` allocation (`pane-${nextId++}`)                                                                                              |
 | **Pane UI (`VisualizationPane.tsx`)** | Header, focus ring, export, maximize, close, error UI    | Drag handle on header and directional drop-zone overlay (`top` / `right` / `bottom` / `left` / `center`)                                      |
-| **Rail (`VisualizationRail.tsx`)**    | Active badges, 1-click into focused pane                 | `draggable` cards + hover `+ Split` button                                                                                                    |
+| **Rail (`VisualizationRail.tsx`)**    | Active badges, 1-click focus/replace, hover `+ Split`    | `draggable` cards to dock onto any pane edge                                                                                                  |
 | **URL state (`url-state.ts`)**        | Preset URLs remain supported                             | Custom tree serialization (`?layout=custom&tree=<base64url>`)                                                                                 |
 
 ---

@@ -36,6 +36,17 @@ export class RegistryFetchError extends Error {
   }
 }
 
+/** Error thrown when a registry or custom manifest URL uses a disallowed protocol. */
+export class RegistryUrlProtocolError extends Error {
+  readonly protocol: string;
+
+  constructor(protocol: string) {
+    super(`Unsupported registry URL protocol: ${protocol}`);
+    this.name = 'RegistryUrlProtocolError';
+    this.protocol = protocol;
+  }
+}
+
 /** Result of loading and validating a remote plugin registry feed. */
 interface LoadedRegistry {
   plugins: RegistryPluginEntry[];
@@ -68,6 +79,22 @@ function isAllowedRegistryUrl(url: URL, allowLocalHttp: boolean): boolean {
   if (url.protocol === 'https:') return true;
   if (allowLocalHttp && url.protocol === 'http:' && isLoopbackHost(url.hostname)) return true;
   return false;
+}
+
+/** Returns `true` when a custom manifest or registry URL uses `https://` (or loopback `http://` when permitted). */
+export function isAllowedPluginUrl(
+  rawUrl: string,
+  options?: { allowLocalHttp?: boolean },
+): boolean {
+  const trimmed = rawUrl.trim();
+  if (!trimmed) return false;
+  const allowLocalHttp = options?.allowLocalHttp ?? isLocalHttpAllowedByHost();
+  try {
+    const parsed = new URL(trimmed);
+    return isAllowedRegistryUrl(parsed, allowLocalHttp);
+  } catch {
+    return false;
+  }
 }
 
 /** Unique selection key matching `activePluginParam` (manifest URL for custom plugins, `id` for registry plugins). */
@@ -131,7 +158,15 @@ export function loadSavedCustomPlugins(options?: {
       if (!item || typeof item !== 'object') continue;
       const customManifestUrl =
         typeof item.customManifestUrl === 'string' ? item.customManifestUrl.trim() : '';
-      if (!customManifestUrl || seenUrls.has(customManifestUrl)) continue;
+      if (
+        !customManifestUrl ||
+        seenUrls.has(customManifestUrl) ||
+        !isAllowedPluginUrl(customManifestUrl, {
+          allowLocalHttp: options?.allowLocalHttpNetworkAccess,
+        })
+      ) {
+        continue;
+      }
       const {
         curated: _c,
         githubStars: _s,
@@ -186,13 +221,17 @@ export async function loadPluginRegistry(
   const baseHref = typeof window !== 'undefined' ? window.location.href : DEFAULT_REGISTRY_URL;
   const parsedUrl = new URL(configured, baseHref);
   if (!isAllowedRegistryUrl(parsedUrl, allowLocalHttp)) {
-    throw new Error(`Unsupported registry URL protocol: ${parsedUrl.protocol}`);
+    throw new RegistryUrlProtocolError(parsedUrl.protocol);
   }
   const resolvedUrl = parsedUrl.href;
   const trustedDefaultUrl = new URL(defaultConfigured, baseHref).href;
   const isTrustedRegistry = resolvedUrl === trustedDefaultUrl;
 
-  const resp = await fetch(resolvedUrl);
+  const fetchInit: RequestInit | undefined =
+    typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function'
+      ? { signal: AbortSignal.timeout(15_000) }
+      : undefined;
+  const resp = fetchInit ? await fetch(resolvedUrl, fetchInit) : await fetch(resolvedUrl);
   if (!resp.ok) {
     throw new RegistryFetchError(resp.status, resolvedUrl);
   }

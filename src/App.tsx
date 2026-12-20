@@ -1,84 +1,43 @@
-import {
-  GedcomDataSource,
-  loadGedcomFromUrl,
-  WikiTreeDataSource,
-  type StoredTreeMetadata,
-} from '@oaksjs/datasource';
 import { resolveLocalizedManifestMetadata } from '@oaksjs/plugin/manifest';
-import type {
-  ExportFormat,
-  PluginManifest,
-  PluginState,
-  SettingsValues,
-  ThemeMode,
-  WikiTreePerson,
-} from '@oaksjs/plugin/types';
-import {
-  exportResultToBlob,
-  PaneSession,
-  printIsolatedHtml,
-  triggerBlobDownload,
-  type DataSource,
-} from '@oaksjs/shell';
-import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
-import {
-  Check,
-  Code2,
-  Download,
-  ExternalLink,
-  Loader2,
-  Lock,
-  Moon,
-  Printer,
-  Share2,
-  Sun,
-  X,
-} from 'lucide-react';
+import type { PluginState, SettingsValues } from '@oaksjs/plugin/types';
+import type { DataSource } from '@oaksjs/shell';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { BrandIcon } from './components/BrandIcon.js';
 import { DataLoaderPanel } from './components/DataLoaderPanel.js';
-import { DatasetSwitcherMenu } from './components/DatasetSwitcherMenu.js';
-import { LayoutPicker } from './components/LayoutPicker.js';
-import { PersonSearch } from './components/PersonSearch.js';
 import { extractSchemaDefaults, QuickSettingsBar } from './components/QuickSettingsBar.js';
-import type { PendingGateRequest } from './components/SecurityGateModal.js';
 import { SplitLayout } from './components/SplitLayout.js';
-import { StudioSettingsMenu } from './components/StudioSettingsMenu.js';
+import { EmbedModeOverlay, StudioTopBar } from './components/StudioTopBar.js';
 import { VisualizationPane } from './components/VisualizationPane.js';
 import { MobileVisualizationBar, VisualizationRail } from './components/VisualizationRail.js';
-import { WikiTreeAccountMenu } from './components/WikiTreeAccountMenu.js';
 import {
   StaticSourceErrorOverlay,
   WorkspaceLoadingOverlay,
   WorkspaceOverlays,
 } from './components/WorkspaceOverlays.js';
-import { createDemoDataSource } from './demo-tree.js';
+import { CORS_PROXY_URL, useDatasetLoader } from './hooks/useDatasetLoader.js';
 import {
   buildInitialPanesMap,
   createPaneRecord,
   paneHasConfigurableSettings,
   usePanePool,
   type PaneRecord,
-  type PendingGateContext,
-  type WarmPaneEntry,
 } from './hooks/usePanePool.js';
+import { usePluginLifecycle } from './hooks/usePluginLifecycle.js';
 import { useStudioSingletons } from './hooks/useStudioSingletons.js';
+import {
+  useGlobalFileDrop,
+  useIframeFocusSync,
+  useStudioTheme,
+  useWorkspaceShortcuts,
+} from './hooks/useStudioUtilities.js';
 import { useWikiTreeAuth } from './hooks/useWikiTreeAuth.js';
 import { i18n, type StudioLocale } from './i18n.js';
-import {
-  clearAllPluginApprovals,
-  hasPluginApproval,
-  loadApprovals,
-  recordPluginApproval,
-  revokePluginApproval,
-  type PluginApprovalRecord,
-} from './lib/approvals.js';
+import { trackLocaleChange } from './lib/analytics.js';
+import { hasPluginApproval } from './lib/approvals.js';
 import {
   createWorkspaceLayout,
   DEFAULT_SLOT_PLUGINS,
   getLeafPaneIds,
-  getPaneBadgeStyle,
   getSplitRatios,
   pickDefaultPluginForSlot,
   PRESET_PANE_IDS,
@@ -91,37 +50,18 @@ import {
   type PresetLayoutId,
   type WorkspaceLayout,
 } from './lib/layout.js';
-import {
-  trackLocaleChange,
-  trackPluginLoad,
-  trackSourceLoad,
-  type SourceCacheStatus,
-} from './lib/analytics.js';
-import { buildWikiTreeStudioHref } from './lib/links.js';
-import {
-  loadRecentDatasets,
-  recordRecentDataset,
-  removeRecentDatasetByKey,
-  sourceSpecKey,
-  type RecentDatasetEntry,
-} from './lib/recent-datasets.js';
+import { sourceSpecKey } from './lib/recent-datasets.js';
 import {
   extractPluginManifest,
   loadPluginRegistry,
   loadSavedCustomPlugins,
   pluginEntryKey,
   RegistryFetchError,
+  RegistryUrlProtocolError,
   saveCustomPlugins,
   type RegistryPluginEntry,
 } from './lib/registry.js';
-import { getConfiguredStaticUrl, resolveGedcomUrl } from './lib/static-url.js';
-import {
-  applyThemeToDocument,
-  loadSavedTheme,
-  resolveEffectiveTheme,
-  saveTheme,
-  type StudioTheme,
-} from './lib/theme.js';
+import { getConfiguredStaticUrl } from './lib/static-url.js';
 import {
   isCustomManifestUrl,
   parseStudioUrl,
@@ -130,12 +70,6 @@ import {
   type SourceSpec,
   type StudioUrlState,
 } from './lib/url-state.js';
-import {
-  createCredentialedWikiTreeFetch,
-  isWikiTreeAuthHost,
-  watchlistToSearchCandidates,
-} from './lib/wikitree-auth.js';
-import { getPredefinedDataset } from './predefined-datasets.js';
 
 const PluginCatalogModal = lazy(() =>
   import('./components/PluginCatalogModal.js').then((m) => ({ default: m.PluginCatalogModal })),
@@ -151,10 +85,6 @@ const SecurityGateModal = lazy(() =>
 const SettingsDrawer = lazy(() =>
   import('./components/SettingsDrawer.js').then((m) => ({ default: m.SettingsDrawer })),
 );
-
-const DEFAULT_STUDIO_CORS_PROXY_URL = 'https://topolaproxy.bieda.it/';
-const CORS_PROXY_URL =
-  (import.meta.env.VITE_CORS_PROXY_URL as string | undefined) || DEFAULT_STUDIO_CORS_PROXY_URL;
 
 const ALLOW_LOCAL_HTTP_NET =
   import.meta.env.DEV ||
@@ -181,63 +111,16 @@ function loadInitialRailCollapsed(): boolean {
   return typeof window !== 'undefined' && window.innerWidth < RAIL_AUTO_COLLAPSE_BREAKPOINT_PX;
 }
 
-function formatSourceError(
-  spec: SourceSpec,
-  err: unknown,
-  lng: StudioLocale,
-  wtSignedIn = false,
-): string {
-  const code = (err as { code?: string })?.code;
-  const msg = err instanceof Error ? err.message : String(err);
-  if (spec.kind === 'wikitree') {
-    if (code === 'PRIVATE_PROFILE') {
-      return i18n.t(
-        wtSignedIn ? 'errWikiTreePrivateProfileSignedIn' : 'errWikiTreePrivateProfile',
-        { lng, id: spec.wikitreeId },
-      );
+function safeHistoryUpdate(push: boolean, url: string): void {
+  try {
+    if (push) {
+      window.history.pushState(null, '', url);
+    } else {
+      window.history.replaceState(null, '', url);
     }
-    if (code === 'NOT_FOUND') {
-      return i18n.t('errWikiTreeNotFound', { lng, id: spec.wikitreeId });
-    }
-    if (code === 'RATE_LIMITED') {
-      return i18n.t('errWikiTreeRateLimited', { lng });
-    }
+  } catch {
+    // Guard against browser history rate limits (e.g. WebKit SecurityError)
   }
-  return msg;
-}
-
-class CodedError extends Error {
-  readonly code: string;
-
-  constructor(message: string, code: string) {
-    super(message);
-    this.name = 'CodedError';
-    this.code = code;
-  }
-}
-
-function shouldOfferCorsProxy(spec: SourceSpec, err: unknown): boolean {
-  if (spec.kind !== 'url' || spec.useCorsProxy) {
-    return false;
-  }
-  const code = (err as { code?: string })?.code;
-  if (
-    code === 'RATE_LIMITED' ||
-    code === 'PRIVATE_PROFILE' ||
-    code === 'NOT_FOUND' ||
-    code === 'NO_INDIVIDUALS'
-  ) {
-    return false;
-  }
-  const msg = err instanceof Error ? err.message : String(err);
-  if (
-    /Invalid GEDCOM|Unsupported URL protocol|Invalid WikiTree ID|was not found or is private|is private and cannot be opened|was not found|HTTP \d{3}|invalid zip data|GEDCOM \(\.ged\) file not found/i.test(
-      msg,
-    )
-  ) {
-    return false;
-  }
-  return true;
 }
 
 /** Root Topola Studio application shell coordinating datasets, multi-pane OAKS plugins, settings, and URL state. */
@@ -259,15 +142,10 @@ export function App() {
 
   const [initialBooting, setInitialBooting] = useState<boolean>(autoLoadOnBoot);
   const [railCollapsed, setRailCollapsed] = useState<boolean>(() => loadInitialRailCollapsed());
-  const [draggingFile, setDraggingFile] = useState<boolean>(false);
   const [lastConfigurablePaneId, setLastConfigurablePaneId] = useState<PaneId | null>(null);
 
   const [embed] = useState(initialUrl.embed);
   const [locale, setLocale] = useState<StudioLocale>(initialUrl.locale);
-  const [theme, setTheme] = useState<StudioTheme>(() => loadSavedTheme());
-  const [effectiveTheme, setEffectiveTheme] = useState<ThemeMode>(() =>
-    resolveEffectiveTheme(loadSavedTheme()),
-  );
   const [sourceSpec, setSourceSpec] = useState<SourceSpec>(initialUrl.source);
   const [layout, setLayout] = useState<WorkspaceLayout>(() =>
     createWorkspaceLayout(initialUrl.layout, { ratios: initialUrl.ratios }),
@@ -291,43 +169,26 @@ export function App() {
   );
 
   const [dataSource, setDataSource] = useState<DataSource | null>(null);
-  const [storedTrees, setStoredTrees] = useState<StoredTreeMetadata[]>([]);
-  const [recentDatasets, setRecentDatasets] = useState<RecentDatasetEntry[]>(() =>
-    loadRecentDatasets(),
-  );
-  const [sourceLoading, setSourceLoading] = useState(false);
-  const [sourceError, setSourceError] = useState<string | null>(null);
-  const [corsRetrySpec, setCorsRetrySpec] = useState<SourceSpec | null>(null);
-  const [wtAuthPromptForError, setWtAuthPromptForError] = useState(false);
   const [dismissedWikiTreeProxyBanner, setDismissedWikiTreeProxyBanner] = useState(false);
   const [workspaceToastError, setWorkspaceToastError] = useState<string | null>(null);
   const [workspaceToastInfo, setWorkspaceToastInfo] = useState<string | null>(null);
-
-  const [exportingByPane, setExportingByPane] = useState<Record<PaneId, ExportFormat | null>>({});
   const [shareCopied, setShareCopied] = useState(false);
 
   const [dataLoaderOpen, setDataLoaderOpen] = useState(false);
   const [catalogModalOpen, setCatalogModalOpen] = useState(false);
   const [infoModalPlugin, setInfoModalPlugin] = useState<RegistryPluginEntry | null>(null);
   const [settingsDrawerOpen, setSettingsDrawerOpen] = useState(false);
-  const [pendingGateQueue, setPendingGateQueue] = useState<PendingGateContext[]>([]);
-  const [approvals, setApprovals] = useState<PluginApprovalRecord[]>(() => loadApprovals());
   const [popupToast, setPopupToast] = useState<{ personId: string; url: string } | null>(null);
-
-  const pendingGateCtx = pendingGateQueue[0] ?? null;
 
   // Refs for synchronous access in async callbacks
   const lastPluginTargetByPaneRef = useRef<
     Map<PaneId, { pluginParam: string; pluginsList: RegistryPluginEntry[] }>
   >(new Map());
-
   const layoutRef = useRef<WorkspaceLayout>(layout);
   const panesByIdRef = useRef<Record<PaneId, PaneRecord>>(panesById);
   const dataSourceRef = useRef<DataSource | null>(dataSource);
   const sourceSpecRef = useRef<SourceSpec>(initialUrl.source);
   const localeRef = useRef<StudioLocale>(initialUrl.locale);
-  const effectiveThemeRef = useRef<ThemeMode>(effectiveTheme);
-  effectiveThemeRef.current = effectiveTheme;
   const rootPersonIdRef = useRef<string | null>(initialUrl.rootPersonId);
   const selectedPersonIdRef = useRef<string | null>(initialUrl.selectedPersonId);
   const registryPluginsRef = useRef<RegistryPluginEntry[]>(registryPlugins);
@@ -351,14 +212,15 @@ export function App() {
   const sourceSeqRef = useRef(0);
   const popStateSeqRef = useRef(0);
   const resolveSeqByPaneRef = useRef<Map<PaneId, number>>(new Map());
-  const dragDepthRef = useRef(0);
   const skipHistoryPushRef = useRef(false);
   const pendingHistoryPushRef = useRef(false);
-
-  const singletons = useStudioSingletons(ALLOW_LOCAL_HTTP_NET);
   const shareTimerRef = useRef<number | null>(null);
   const infoToastTimerRef = useRef<number | null>(null);
   const registryLoadPromiseRef = useRef<Promise<RegistryPluginEntry[]> | null>(null);
+  const bootstrapRetryRef = useRef<() => void>(() => {});
+  const backToDataLoaderRef = useRef<() => void>(() => {});
+
+  const singletons = useStudioSingletons(ALLOW_LOCAL_HTTP_NET);
 
   // Keep refs in sync with latest state
   layoutRef.current = layout;
@@ -371,6 +233,34 @@ export function App() {
   registryPluginsRef.current = registryPlugins;
   allPluginsRef.current = allPlugins;
 
+  const {
+    paneContainersRef,
+    panePoolRef,
+    activePaneKeysRef,
+    devSessionsRef,
+    mountSeqByPaneRef,
+    getActiveSessionForPane,
+    getAllActivePaneSessions,
+    destroyDevPane,
+    evictWarmPane,
+    evictWarmPanesForPane,
+    clearWarmPool,
+    evictUnapprovedPanes,
+    setVisiblePaneWrapperForPane,
+    enforceWarmPoolLimit,
+    registerPaneContainer,
+    waitForPaneContainer,
+  } = usePanePool(layoutRef);
+
+  const { theme, effectiveTheme, effectiveThemeRef, handleThemeChange, handleToggleTheme } =
+    useStudioTheme(getAllActivePaneSessions);
+
+  const globalDropRef = useRef<(file: File) => void>(() => {});
+  const { draggingFile, resetDrag } = useGlobalFileDrop(embed || isStaticMode, (file) =>
+    globalDropRef.current(file),
+  );
+
+  const setWtAuthPromptRef = useRef<(val: boolean) => void>(() => {});
   const {
     onWikiTreeAuthHost,
     wtUser,
@@ -389,27 +279,47 @@ export function App() {
     localeRef,
     sourceSpecRef,
     searchEngine: singletons.searchEngine,
-    onAuthConfirmed: () => setWtAuthPromptForError(false),
+    onAuthConfirmed: () => setWtAuthPromptRef.current(false),
   });
 
   const {
-    paneContainersRef,
-    panePoolRef,
-    activePaneKeysRef,
-    devSessionsRef,
-    mountSeqByPaneRef,
-    getActiveSessionForPane,
-    getAllActivePaneSessions,
-    destroyDevPane,
-    evictWarmPane,
-    evictWarmPanesForPane,
-    clearWarmPool,
-    evictInactiveUnapprovedPanes,
-    setVisiblePaneWrapperForPane,
-    enforceWarmPoolLimit,
-    registerPaneContainer,
-    waitForPaneContainer,
-  } = usePanePool(layoutRef);
+    storedTrees,
+    recentDatasets,
+    sourceLoading,
+    sourceError,
+    corsRetrySpec,
+    wtAuthPromptForError,
+    setWtAuthPromptForError,
+    clearSourceErrors,
+    refreshStoredTrees,
+    activateSourceSpec,
+    createUploadHandler,
+    handleDeleteStoredTree,
+  } = useDatasetLoader({
+    isStaticMode,
+    onWikiTreeAuthHost,
+    singletons,
+    sourceSeqRef,
+    dataSourceRef,
+    setDataSource,
+    sourceSpecRef,
+    setSourceSpec,
+    localeRef,
+    rootPersonIdRef,
+    setRootPersonId,
+    selectedPersonIdRef,
+    setSelectedPersonId,
+    panesByIdRef,
+    setPanesById,
+    pendingHistoryPushRef,
+    wtUserRef,
+    wtWatchlistRef,
+    setDataLoaderOpen,
+    setDismissedWikiTreeProxyBanner,
+    setWorkspaceToastError,
+    resetDrag,
+  });
+  setWtAuthPromptRef.current = setWtAuthPromptForError;
 
   const { t } = useTranslation();
 
@@ -427,131 +337,14 @@ export function App() {
     [],
   );
 
-  useEffect(() => {
-    document.documentElement.lang = locale;
-    document.title = i18n.t('appPageTitle', { lng: locale });
-  }, [locale]);
-
-  // Auto-collapse left rail on tablet (< 1024px) unless the user has explicitly toggled it
-  useEffect(() => {
-    if (typeof window === 'undefined' || !window.matchMedia) return;
-    const mq = window.matchMedia(`(max-width: ${RAIL_AUTO_COLLAPSE_BREAKPOINT_PX - 1}px)`);
-    const onChange = () => {
-      if (loadSavedRailCollapsed() !== null) return;
-      setRailCollapsed(mq.matches);
-    };
-    mq.addEventListener('change', onChange);
-    return () => mq.removeEventListener('change', onChange);
+  const focusPane = useCallback((paneId: PaneId) => {
+    setLayout((prev) => {
+      if (prev.focusedPaneId === paneId) return prev;
+      const next = { ...prev, focusedPaneId: paneId };
+      layoutRef.current = next;
+      return next;
+    });
   }, []);
-
-  // Detect clicks inside sandboxed plugin iframes (including direct iframe-to-iframe switches),
-  // pausing the fallback check while the browser tab is hidden to avoid background wakeups.
-  const visiblePaneCount = getLeafPaneIds(layout.root).length;
-  useEffect(() => {
-    if (visiblePaneCount <= 1) return;
-    const syncFocusFromActiveIframe = () => {
-      if (document.hidden) return;
-      const activeEl = document.activeElement;
-      if (!(activeEl instanceof HTMLIFrameElement)) return;
-      for (const [paneId, container] of paneContainersRef.current.entries()) {
-        if (container.contains(activeEl)) {
-          setLayout((prev) => {
-            if (prev.focusedPaneId === paneId) return prev;
-            const next = { ...prev, focusedPaneId: paneId };
-            layoutRef.current = next;
-            return next;
-          });
-          break;
-        }
-      }
-    };
-    let interval: number | null = null;
-    const startPolling = () => {
-      if (interval === null && !document.hidden) {
-        interval = window.setInterval(syncFocusFromActiveIframe, 200);
-      }
-    };
-    const stopPolling = () => {
-      if (interval !== null) {
-        window.clearInterval(interval);
-        interval = null;
-      }
-    };
-    const onVisibilityChange = () => {
-      if (document.hidden) {
-        stopPolling();
-      } else {
-        syncFocusFromActiveIframe();
-        startPolling();
-      }
-    };
-    window.addEventListener('blur', syncFocusFromActiveIframe);
-    document.addEventListener('visibilitychange', onVisibilityChange);
-    startPolling();
-    return () => {
-      window.removeEventListener('blur', syncFocusFromActiveIframe);
-      document.removeEventListener('visibilitychange', onVisibilityChange);
-      stopPolling();
-    };
-  }, [paneContainersRef, visiblePaneCount]);
-
-  // Workspace keyboard shortcuts: Escape closes non-destructive DataLoaderPanel or restores maximized pane; Alt+1/2/3 focuses panes
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (
-        e.key === 'Escape' &&
-        dataLoaderOpen &&
-        dataSourceRef.current &&
-        !settingsDrawerOpen &&
-        !catalogModalOpen &&
-        !infoModalPlugin &&
-        !pendingGateCtx
-      ) {
-        e.preventDefault();
-        setDataLoaderOpen(false);
-        setSourceError(null);
-        setCorsRetrySpec(null);
-        setWtAuthPromptForError(false);
-        return;
-      }
-
-      if (
-        e.key === 'Escape' &&
-        layoutRef.current.maximizedPaneId &&
-        !settingsDrawerOpen &&
-        !dataLoaderOpen &&
-        !catalogModalOpen &&
-        !infoModalPlugin &&
-        !pendingGateCtx
-      ) {
-        e.preventDefault();
-        setLayout((prev) => {
-          if (!prev.maximizedPaneId) return prev;
-          const next = { ...prev, maximizedPaneId: null };
-          layoutRef.current = next;
-          return next;
-        });
-        return;
-      }
-
-      if (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && dataSourceRef.current) {
-        const idx = Number(e.key) - 1;
-        const leafIds = getLeafPaneIds(layoutRef.current.root);
-        if (idx >= 0 && idx < leafIds.length) {
-          const targetId = leafIds[idx]!;
-          e.preventDefault();
-          setLayout((prev) => {
-            if (prev.focusedPaneId === targetId) return prev;
-            const next = { ...prev, focusedPaneId: targetId };
-            layoutRef.current = next;
-            return next;
-          });
-        }
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [catalogModalOpen, dataLoaderOpen, infoModalPlugin, pendingGateCtx, settingsDrawerOpen]);
 
   // Sync URL permalinks + browser history (only while a dataset is loaded)
   const syncUrl = useCallback(
@@ -602,213 +395,9 @@ export function App() {
       ) {
         return;
       }
-      if (push && !skipHistoryPushRef.current) {
-        window.history.pushState(null, '', nextUrl);
-      } else {
-        window.history.replaceState(null, '', nextUrl);
-      }
+      safeHistoryUpdate(push && !skipHistoryPushRef.current, nextUrl);
     },
     [embed, isStaticMode, registryUrlParam],
-  );
-
-  // Refresh IndexedDB stored tree list
-  const refreshStoredTrees = useCallback(async () => {
-    try {
-      const list = await singletons.treeStore.listStoredTrees();
-      setStoredTrees(list);
-    } catch {
-      setStoredTrees([]);
-    }
-  }, [singletons]);
-
-  // Load a DataSource from SourceSpec with monotonic sequence guard
-  const activateSourceSpec = useCallback(
-    async (
-      spec: SourceSpec,
-      preferredRoot?: string | null,
-      preferredSelected?: string | null,
-      options?: {
-        openLoaderOnError?: boolean;
-        pushHistory?: boolean;
-        resetPluginState?: boolean;
-        fromUpload?: boolean;
-      },
-    ) => {
-      const seq = ++sourceSeqRef.current;
-      setSourceLoading(true);
-      setSourceError(null);
-      setCorsRetrySpec(null);
-      setWtAuthPromptForError(false);
-      setWorkspaceToastError(null);
-      try {
-        let ds: DataSource;
-        let wtRootProfile: WikiTreePerson | null = null;
-        if (spec.kind === 'invalid') {
-          throw new Error(i18n.t('errUnknownSource', { lng: localeRef.current, source: spec.raw }));
-        } else if (spec.kind === 'demo') {
-          ds = createDemoDataSource();
-        } else if (spec.kind === 'preset') {
-          const preset = getPredefinedDataset(spec.presetId);
-          if (!preset) {
-            throw new Error(
-              i18n.t('errUnknownPreset', { lng: localeRef.current, id: spec.presetId }),
-            );
-          }
-          ds = preset.createDataSource();
-        } else if (spec.kind === 'local') {
-          const loaded = await singletons.treeStore.loadTree(spec.treeId);
-          if (!loaded) {
-            throw new Error(i18n.t('errSavedTreeMissing', { lng: localeRef.current }));
-          }
-          ds = loaded.dataSource;
-        } else if (spec.kind === 'url') {
-          const loaded = await loadGedcomFromUrl({
-            url: resolveGedcomUrl(spec.url),
-            useCorsProxy: Boolean(spec.useCorsProxy),
-            allowCorsProxyFallback: false,
-            corsProxyUrl: CORS_PROXY_URL,
-          });
-          ds = loaded.dataSource;
-        } else {
-          const onWt = isWikiTreeAuthHost();
-          const wt = new WikiTreeDataSource({
-            rootWikiTreeId: spec.wikitreeId,
-            appId: 'topola-studio',
-            useCorsProxy: !onWt,
-            onWikiTreeDomain: onWt,
-            allowCorsProxyFallback: false,
-            corsProxyUrl: CORS_PROXY_URL,
-            ...(onWt ? { fetchImpl: createCredentialedWikiTreeFetch() } : {}),
-          });
-          wtRootProfile = await wt.validateRoot();
-          ds = wt;
-        }
-
-        if (seq !== sourceSeqRef.current) {
-          ds.dispose();
-          return null;
-        }
-
-        const info = ds.getSourceInfo();
-        const defaultRoot = await ds.getDefaultRootPersonId();
-        if (seq !== sourceSeqRef.current) {
-          ds.dispose();
-          return null;
-        }
-
-        if (info.personCount === 0 || (ds.isEager && defaultRoot === null)) {
-          ds.dispose();
-          throw new CodedError(
-            i18n.t('errNoIndividuals', { lng: localeRef.current }),
-            'NO_INDIVIDUALS',
-          );
-        }
-
-        let validRoot = preferredRoot ?? defaultRoot;
-        let validSelected = preferredSelected ?? validRoot;
-        if (ds.isEager && ds.getSearchablePeople && (preferredRoot || preferredSelected)) {
-          const people = await ds.getSearchablePeople();
-          if (seq !== sourceSeqRef.current) {
-            ds.dispose();
-            return null;
-          }
-          const knownIds = new Set(people.map((p) => p.id));
-          if (validRoot && !knownIds.has(validRoot)) {
-            validRoot = defaultRoot;
-          }
-          if (validSelected && !knownIds.has(validSelected)) {
-            validSelected = validRoot;
-          }
-        }
-
-        const nextRoot = validRoot;
-        const nextSelected = validSelected;
-
-        await singletons.searchEngine.indexFromDataSource(ds);
-        if (seq !== sourceSeqRef.current) {
-          ds.dispose();
-          return null;
-        }
-        if (wtRootProfile) {
-          singletons.searchEngine.indexWikiTreePeople([wtRootProfile]);
-        }
-        if (spec.kind === 'wikitree' && wtWatchlistRef.current.length > 0) {
-          singletons.searchEngine.upsert(watchlistToSearchCandidates(wtWatchlistRef.current));
-        }
-        ds = singletons.searchEngine.observeDataSource(ds);
-
-        if (!isStaticMode) {
-          setRecentDatasets(recordRecentDataset(spec, info.label, info.personCount));
-        }
-
-        if (options?.resetPluginState) {
-          setPanesById((prev) => {
-            const next: Record<PaneId, PaneRecord> = {};
-            for (const [id, rec] of Object.entries(prev)) {
-              next[id] = { ...rec, pluginState: null };
-            }
-            panesByIdRef.current = next;
-            return next;
-          });
-        }
-        if (options?.pushHistory) {
-          pendingHistoryPushRef.current = true;
-        }
-
-        const prevDs = dataSourceRef.current;
-        dataSourceRef.current = ds;
-        setDataSource(ds);
-        prevDs?.dispose();
-        singletons.resetQueryCache();
-        setSourceSpec(spec);
-        sourceSpecRef.current = spec;
-        setDismissedWikiTreeProxyBanner(false);
-        setRootPersonId(nextRoot);
-        rootPersonIdRef.current = nextRoot;
-        setSelectedPersonId(nextSelected);
-        selectedPersonIdRef.current = nextSelected;
-        setDataLoaderOpen(false);
-        const sourceCache: SourceCacheStatus =
-          spec.kind === 'url' || spec.kind === 'wikitree'
-            ? 'fetched'
-            : spec.kind === 'local'
-              ? options?.fromUpload
-                ? 'uploaded'
-                : 'cached'
-              : 'bundled';
-        trackSourceLoad(spec.kind, sourceCache);
-        return { ds, nextRoot, nextSelected };
-      } catch (err) {
-        if (seq !== sourceSeqRef.current) return null;
-        const msg = formatSourceError(spec, err, localeRef.current, Boolean(wtUserRef.current));
-        setSourceError(msg);
-        if (
-          spec.kind === 'wikitree' &&
-          (err as { code?: string })?.code === 'PRIVATE_PROFILE' &&
-          onWikiTreeAuthHost &&
-          !wtUserRef.current
-        ) {
-          setWtAuthPromptForError(true);
-        }
-        if (shouldOfferCorsProxy(spec, err) && spec.kind === 'url') {
-          setCorsRetrySpec({ ...spec, useCorsProxy: true });
-        }
-        if (
-          !isStaticMode &&
-          options?.openLoaderOnError !== false &&
-          dataSourceRef.current &&
-          spec.kind !== 'demo'
-        ) {
-          setDataLoaderOpen(true);
-        }
-        return null;
-      } finally {
-        if (seq === sourceSeqRef.current) {
-          setSourceLoading(false);
-        }
-      }
-    },
-    [isStaticMode, onWikiTreeAuthHost, singletons, wtUserRef, wtWatchlistRef],
   );
 
   // Broadcast selection/root changes across all mounted panes
@@ -847,641 +436,93 @@ export function App() {
     [getAllActivePaneSessions, syncUrl],
   );
 
-  const focusPane = useCallback((paneId: PaneId) => {
-    setLayout((prev) => {
-      if (prev.focusedPaneId === paneId) return prev;
-      const next = { ...prev, focusedPaneId: paneId };
-      layoutRef.current = next;
-      return next;
-    });
-  }, []);
+  const {
+    pendingGateCtx,
+    setPendingGateQueue,
+    approvals,
+    exportingByPane,
+    mountDevServerForPane,
+    requestPluginActivationForPane,
+    resolveAndRequestPluginForPane,
+    mountVisiblePanes,
+    handleApproveGate,
+    handleCancelGate,
+    handleRevokeApproval,
+    handleClearApprovals,
+    handleExport,
+    handleReloadPane,
+  } = usePluginLifecycle({
+    allowLocalHttpNet: ALLOW_LOCAL_HTTP_NET,
+    embed,
+    isStaticMode,
+    hasExplicitLayoutOrPlugin: initialUrl.hasExplicitLayoutOrPlugin,
+    singletons,
+    layoutRef,
+    panesByIdRef,
+    dataSourceRef,
+    localeRef,
+    effectiveThemeRef,
+    rootPersonIdRef,
+    selectedPersonIdRef,
+    registryPluginsRef,
+    allPluginsRef,
+    registryLoadPromiseRef,
+    settingsByPanePluginRef,
+    lastPluginTargetByPaneRef,
+    resolveSeqByPaneRef,
+    pendingHistoryPushRef,
+    paneContainersRef,
+    panePoolRef,
+    activePaneKeysRef,
+    devSessionsRef,
+    mountSeqByPaneRef,
+    getActiveSessionForPane,
+    getAllActivePaneSessions,
+    destroyDevPane,
+    evictWarmPane,
+    evictUnapprovedPanes,
+    setVisiblePaneWrapperForPane,
+    enforceWarmPoolLimit,
+    waitForPaneContainer,
+    updatePaneRecord,
+    focusPane,
+    broadcastSelectedPerson,
+    broadcastRootPerson,
+    setCustomPlugins,
+    setPopupToast,
+    setWorkspaceToastError,
+    onBackToDataLoader: () => backToDataLoaderRef.current(),
+    onBootstrapRetry: () => bootstrapRetryRef.current(),
+  });
 
-  // Mount verified manifest into a specific pane (reusing warm LRU iframe when available)
-  const mountVerifiedPluginForPane = useCallback(
-    async (
-      paneId: PaneId,
-      manifest: PluginManifest,
-      manifestBaseUrl: string,
-      ds: DataSource,
-      rootId: string | null,
-      selId: string | null,
-      mountSettings: SettingsValues,
-      mountPluginState: PluginState,
-      meta: { pluginParam: string; identity: string; isCustom: boolean },
-    ) => {
-      const container = await waitForPaneContainer(paneId);
-      if (!container) return;
+  // Document language/title sync
+  useEffect(() => {
+    document.documentElement.lang = locale;
+    document.title = i18n.t('appPageTitle', { lng: locale });
+  }, [locale]);
 
-      const paneKey = `${paneId}::${meta.pluginParam}::${manifest.sha256}`;
-      destroyDevPane(paneId);
-
-      // Evict previous entry in this pane if its approval was revoked
-      const prevKey = activePaneKeysRef.current.get(paneId);
-      if (prevKey && prevKey !== paneKey) {
-        const prevEntry = panePoolRef.current.get(prevKey);
-        if (
-          prevEntry &&
-          !hasPluginApproval(prevEntry.manifest, {
-            identity: prevEntry.identity,
-            isCustom: prevEntry.isCustom,
-          })
-        ) {
-          evictWarmPane(prevKey);
-        }
-      }
-
-      // Fast path: reuse an already-warm iframe attached to this pane's live container
-      const warm = panePoolRef.current.get(paneKey);
-      if (
-        warm &&
-        warm.dataSource === ds &&
-        warm.session.currentState === 'ready' &&
-        warm.wrapperEl.isConnected &&
-        warm.wrapperEl.parentElement === container
-      ) {
-        const nextSeq = (mountSeqByPaneRef.current.get(paneId) ?? 0) + 1;
-        mountSeqByPaneRef.current.set(paneId, nextSeq);
-        activePaneKeysRef.current.set(paneId, paneKey);
-        // Move to MRU position in Map
-        panePoolRef.current.delete(paneKey);
-        panePoolRef.current.set(paneKey, warm);
-
-        setVisiblePaneWrapperForPane(paneId, warm.wrapperEl);
-
-        updatePaneRecord(paneId, (rec) => ({
-          ...rec,
-          pluginParam: meta.pluginParam,
-          manifest,
-          manifestBaseUrl,
-          devModeUrl: null,
-          paneState: 'ready',
-          paneError: null,
-          settingsSchema: warm.settingsSchema,
-          supportedExports: warm.supportedExports,
-        }));
-
-        if (warm.locale !== localeRef.current) {
-          warm.locale = localeRef.current;
-          warm.session.setLocale(localeRef.current);
-        }
-        if (warm.theme !== effectiveThemeRef.current) {
-          warm.theme = effectiveThemeRef.current;
-          warm.session.setTheme(effectiveThemeRef.current);
-        }
-        if (warm.rootPersonId !== rootId) {
-          warm.rootPersonId = rootId;
-          warm.session.setRootPerson(rootId);
-        }
-        if (warm.selectedPersonId !== selId) {
-          warm.selectedPersonId = selId;
-          warm.session.setSelectedPerson(selId);
-        }
-        if (JSON.stringify(warm.settings) !== JSON.stringify(mountSettings)) {
-          warm.settings = { ...mountSettings };
-          warm.session.setSettings(mountSettings);
-        }
-        trackPluginLoad(meta.isCustom ? 'custom' : manifest.id, 'cached');
-        return;
-      }
-
-      if (warm) {
-        evictWarmPane(paneKey);
-      }
-
-      const seq = (mountSeqByPaneRef.current.get(paneId) ?? 0) + 1;
-      mountSeqByPaneRef.current.set(paneId, seq);
-      activePaneKeysRef.current.set(paneId, paneKey);
-
-      updatePaneRecord(paneId, (rec) => ({
-        ...rec,
-        pluginParam: meta.pluginParam,
-        manifest,
-        manifestBaseUrl,
-        devModeUrl: null,
-        paneState: 'booting',
-        paneError: null,
-        settingsSchema: null,
-        supportedExports: [],
-      }));
-
-      let createdEntry: WarmPaneEntry | null = null;
-      let wasBundleCached = false;
-      try {
-        const resolvedBundleUrl = new URL(manifest.bundleUrl, manifestBaseUrl).href;
-        wasBundleCached = singletons.bundleLoader.hasCached(resolvedBundleUrl, manifest.sha256);
-      } catch {
-        wasBundleCached = false;
-      }
-      try {
-        const verified = await singletons.bundleLoader.loadVerifiedBundle(
-          manifest,
-          manifestBaseUrl,
-        );
-        const liveContainer = paneContainersRef.current.get(paneId);
-        if (seq !== mountSeqByPaneRef.current.get(paneId) || !liveContainer) return;
-
-        const wrapperEl = document.createElement('div');
-        wrapperEl.className = 'h-full w-full';
-        liveContainer.appendChild(wrapperEl);
-
-        const isActiveEntry = () =>
-          activePaneKeysRef.current.get(paneId) === paneKey &&
-          panePoolRef.current.get(paneKey)?.session === session;
-
-        const session = new PaneSession({
-          paneId,
-          container: wrapperEl,
-          dataSource: ds,
-          locale: localeRef.current,
-          theme: effectiveThemeRef.current,
-          rootPersonId: rootId,
-          selectedPersonId: selId,
-          settings: mountSettings,
-          pluginState: mountPluginState,
-          mediaProxy: singletons.mediaProxy,
-          queryCache: singletons.queryCache,
-          allowLocalHttpNetworkAccess: ALLOW_LOCAL_HTTP_NET,
-          callbacks: {
-            onStateChange: (st, err) => {
-              if (!isActiveEntry()) return;
-              updatePaneRecord(paneId, (rec) => ({
-                ...rec,
-                paneState: st,
-                paneError: err ?? (st === 'ready' ? null : rec.paneError),
-              }));
-            },
-            onReady: (ready) => {
-              const entry = panePoolRef.current.get(paneKey);
-              if (entry && entry.session === session) {
-                entry.settingsSchema = ready.settingsSchema;
-                entry.supportedExports = ready.supportedExports;
-              }
-              if (!isActiveEntry()) return;
-              updatePaneRecord(paneId, (rec) => ({
-                ...rec,
-                settingsSchema: ready.settingsSchema,
-                supportedExports: ready.supportedExports,
-              }));
-            },
-            onSelectPerson: (pid) => {
-              if (!isActiveEntry()) return;
-              focusPane(paneId);
-              broadcastSelectedPerson(pid, paneId);
-            },
-            onRequestRootPerson: (pid) => {
-              if (!isActiveEntry()) return;
-              focusPane(paneId);
-              broadcastRootPerson(pid, true);
-            },
-            onUpdatePluginState: (ps) => {
-              if (!isActiveEntry()) return;
-              updatePaneRecord(paneId, (rec) => ({ ...rec, pluginState: ps }));
-            },
-            onUpdateSettingsSchema: (sc) => {
-              const entry = panePoolRef.current.get(paneKey);
-              if (entry && entry.session === session) {
-                entry.settingsSchema = sc;
-              }
-              if (!isActiveEntry()) return;
-              updatePaneRecord(paneId, (rec) => ({ ...rec, settingsSchema: sc }));
-            },
-            onPopupBlocked: (info) => {
-              if (!isActiveEntry()) return;
-              setPopupToast(info);
-            },
-            onFatalError: (err) => {
-              if (!isActiveEntry()) return;
-              updatePaneRecord(paneId, (rec) => ({ ...rec, paneError: err.message }));
-            },
-            onSubgraphLoaded: (people) => {
-              singletons.searchEngine.upsert(
-                people.map((p) => ({ ...p, source: 'local' as const })),
-              );
-            },
-          },
-        });
-
-        createdEntry = {
-          key: paneKey,
-          paneId,
-          pluginParam: meta.pluginParam,
-          wrapperEl,
-          session,
-          manifest,
-          manifestBaseUrl,
-          identity: meta.identity,
-          isCustom: meta.isCustom,
-          dataSource: ds,
-          settingsSchema: null,
-          supportedExports: [],
-          locale: localeRef.current,
-          theme: effectiveThemeRef.current,
-          rootPersonId: rootId,
-          selectedPersonId: selId,
-          settings: { ...mountSettings },
-        };
-        panePoolRef.current.set(paneKey, createdEntry);
-        enforceWarmPoolLimit();
-        setVisiblePaneWrapperForPane(paneId, wrapperEl);
-
-        await session.mountBundle(verified);
-        if (seq !== mountSeqByPaneRef.current.get(paneId)) {
-          evictWarmPane(paneKey);
-        } else {
-          trackPluginLoad(
-            meta.isCustom ? 'custom' : manifest.id,
-            wasBundleCached ? 'cached' : 'fetched',
-          );
-        }
-      } catch (err) {
-        if (createdEntry) {
-          evictWarmPane(paneKey);
-        }
-        if (seq !== mountSeqByPaneRef.current.get(paneId)) return;
-        const msg = err instanceof Error ? err.message : String(err);
-        updatePaneRecord(paneId, (rec) => ({
-          ...rec,
-          paneState: 'error',
-          paneError: msg,
-        }));
-      }
-    },
-    [
-      broadcastRootPerson,
-      broadcastSelectedPerson,
-      destroyDevPane,
-      enforceWarmPoolLimit,
-      evictWarmPane,
-      focusPane,
-      setVisiblePaneWrapperForPane,
-      updatePaneRecord,
-      waitForPaneContainer,
-    ],
-  );
-
-  // Mount Dev Mode iframe into a specific pane
-  const mountDevServerForPane = useCallback(
-    async (
-      paneId: PaneId,
-      localhostUrl: string,
-      ds: DataSource,
-      rId: string | null,
-      sId: string | null,
-    ) => {
-      const container = await waitForPaneContainer(paneId);
-      if (!container) return;
-      const seq = (mountSeqByPaneRef.current.get(paneId) ?? 0) + 1;
-      mountSeqByPaneRef.current.set(paneId, seq);
-
-      updatePaneRecord(paneId, (rec) => ({
-        ...rec,
-        devModeUrl: localhostUrl,
-        paneState: 'booting',
-        paneError: null,
-        settingsSchema: null,
-        supportedExports: [],
-      }));
-
-      let createdSession: PaneSession | null = null;
-      let createdWrapper: HTMLDivElement | null = null;
-      try {
-        // Hide existing warm entries for this pane
-        setVisiblePaneWrapperForPane(paneId, null);
-        activePaneKeysRef.current.delete(paneId);
-        destroyDevPane(paneId);
-
-        const wrapperEl = document.createElement('div');
-        wrapperEl.className = 'h-full w-full';
-        container.appendChild(wrapperEl);
-        createdWrapper = wrapperEl;
-
-        const rec = panesByIdRef.current[paneId];
-        const session = new PaneSession({
-          paneId,
-          container: wrapperEl,
-          dataSource: ds,
-          locale: localeRef.current,
-          theme: effectiveThemeRef.current,
-          rootPersonId: rId,
-          selectedPersonId: sId,
-          settings: rec?.settings ?? {},
-          pluginState: rec?.pluginState ?? null,
-          mediaProxy: singletons.mediaProxy,
-          queryCache: singletons.queryCache,
-          callbacks: {
-            onStateChange: (st, err) => {
-              if (seq !== mountSeqByPaneRef.current.get(paneId)) return;
-              updatePaneRecord(paneId, (prev) => ({
-                ...prev,
-                paneState: st,
-                paneError: err ?? (st === 'ready' ? null : prev.paneError),
-              }));
-            },
-            onReady: (ready) => {
-              if (seq !== mountSeqByPaneRef.current.get(paneId)) return;
-              updatePaneRecord(paneId, (prev) => ({
-                ...prev,
-                settingsSchema: ready.settingsSchema,
-                supportedExports: ready.supportedExports,
-              }));
-            },
-            onSelectPerson: (pid) => {
-              if (seq !== mountSeqByPaneRef.current.get(paneId)) return;
-              focusPane(paneId);
-              broadcastSelectedPerson(pid, paneId);
-            },
-            onRequestRootPerson: (pid) => {
-              if (seq !== mountSeqByPaneRef.current.get(paneId)) return;
-              focusPane(paneId);
-              broadcastRootPerson(pid, true);
-            },
-            onUpdatePluginState: (ps) => {
-              if (seq !== mountSeqByPaneRef.current.get(paneId)) return;
-              updatePaneRecord(paneId, (prev) => ({ ...prev, pluginState: ps }));
-            },
-            onUpdateSettingsSchema: (sc) => {
-              if (seq !== mountSeqByPaneRef.current.get(paneId)) return;
-              updatePaneRecord(paneId, (prev) => ({ ...prev, settingsSchema: sc }));
-            },
-            onPopupBlocked: (info) => {
-              if (seq !== mountSeqByPaneRef.current.get(paneId)) return;
-              setPopupToast(info);
-            },
-            onFatalError: (err) => {
-              if (seq !== mountSeqByPaneRef.current.get(paneId)) return;
-              updatePaneRecord(paneId, (prev) => ({ ...prev, paneError: err.message }));
-            },
-            onSubgraphLoaded: (people) => {
-              singletons.searchEngine.upsert(
-                people.map((p) => ({ ...p, source: 'local' as const })),
-              );
-            },
-          },
-        });
-        createdSession = session;
-        devSessionsRef.current.set(paneId, { paneId, url: localhostUrl, session, wrapperEl });
-        await session.mountDevMode({
-          url: localhostUrl,
-          supportedFormats: ['simple', 'hub', 'gedcom', 'wikitree'],
-        });
-        if (seq !== mountSeqByPaneRef.current.get(paneId)) {
-          session.destroy();
-          wrapperEl.remove();
-          if (devSessionsRef.current.get(paneId)?.session === session) {
-            devSessionsRef.current.delete(paneId);
-          }
-        }
-      } catch (err) {
-        if (createdSession) {
-          createdSession.destroy();
-          if (devSessionsRef.current.get(paneId)?.session === createdSession) {
-            devSessionsRef.current.delete(paneId);
-          }
-        }
-        createdWrapper?.remove();
-        if (seq !== mountSeqByPaneRef.current.get(paneId)) return;
-        updatePaneRecord(paneId, (prev) => ({
-          ...prev,
-          paneState: 'error',
-          paneError: err instanceof Error ? err.message : String(err),
-        }));
-      }
-    },
-    [
-      broadcastRootPerson,
-      broadcastSelectedPerson,
-      destroyDevPane,
-      focusPane,
-      setVisiblePaneWrapperForPane,
-      updatePaneRecord,
-      waitForPaneContainer,
-    ],
-  );
-
-  const upsertCustomPlugin = useCallback((manifest: PluginManifest, manifestUrl: string) => {
-    const entry: RegistryPluginEntry = {
-      ...manifest,
-      curated: false,
-      manifestBaseUrl: manifestUrl,
-      customManifestUrl: manifestUrl,
+  // Auto-collapse left rail on tablet (< 1024px) unless the user has explicitly toggled it
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.matchMedia) return;
+    const mq = window.matchMedia(`(max-width: ${RAIL_AUTO_COLLAPSE_BREAKPOINT_PX - 1}px)`);
+    const onChange = () => {
+      if (loadSavedRailCollapsed() !== null) return;
+      setRailCollapsed(mq.matches);
     };
-    setCustomPlugins((prev) => {
-      const idx = prev.findIndex((p) => p.customManifestUrl === manifestUrl);
-      const next = idx >= 0 ? prev.map((p, i) => (i === idx ? entry : p)) : [...prev, entry];
-      saveCustomPlugins(next);
-      return next;
-    });
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
   }, []);
 
-  // Request loading a plugin into a pane — NEVER destroys active session until SecurityGate is approved!
-  const requestPluginActivationForPane = useCallback(
-    async (
-      paneId: PaneId,
-      manifest: PluginManifest,
-      options: {
-        manifestBaseUrl: string;
-        identity: string;
-        isCustom: boolean;
-        pluginParam: string;
-        settings: SettingsValues;
-        pluginState: PluginState;
-        pushHistory?: boolean;
-      },
-      overrideSource?: { ds: DataSource; rootId: string | null; selId: string | null },
-    ) => {
-      if (
-        !hasPluginApproval(manifest, { identity: options.identity, isCustom: options.isCustom })
-      ) {
-        setPendingGateQueue((prev) => [
-          ...prev.filter((item) => item.targetPaneId !== paneId),
-          {
-            targetPaneId: paneId,
-            request: {
-              manifest,
-              manifestBaseUrl: options.manifestBaseUrl,
-              identity: options.identity,
-              isCustom: options.isCustom,
-            },
-            pluginParam: options.pluginParam,
-            settings: options.settings,
-            pluginState: options.pluginState,
-            overrideSource,
-          },
-        ]);
-        return;
-      }
-
-      setPendingGateQueue((prev) => prev.filter((item) => item.targetPaneId !== paneId));
-      if (isCustomManifestUrl(options.pluginParam)) {
-        upsertCustomPlugin(manifest, options.pluginParam);
-      }
-
-      if (options.pushHistory && dataSourceRef.current) {
-        pendingHistoryPushRef.current = true;
-      }
-
-      updatePaneRecord(paneId, (rec) => ({
-        ...rec,
-        pluginParam: options.pluginParam,
-        settings: options.settings,
-        pluginState: options.pluginState,
-      }));
-
-      const ds = overrideSource?.ds ?? dataSourceRef.current;
-      const rId = overrideSource ? overrideSource.rootId : rootPersonIdRef.current;
-      const sId = overrideSource ? overrideSource.selId : selectedPersonIdRef.current;
-      if (ds) {
-        await mountVerifiedPluginForPane(
-          paneId,
-          manifest,
-          options.manifestBaseUrl,
-          ds,
-          rId,
-          sId,
-          options.settings,
-          options.pluginState,
-          {
-            pluginParam: options.pluginParam,
-            identity: options.identity,
-            isCustom: options.isCustom,
-          },
-        );
-      }
-    },
-    [mountVerifiedPluginForPane, updatePaneRecord, upsertCustomPlugin],
-  );
-
-  // Resolve a plugin param (registry ID or custom manifest URL) for a specific pane
-  const resolveAndRequestPluginForPane = useCallback(
-    async (
-      paneId: PaneId,
-      pluginParam: string,
-      pluginsList: RegistryPluginEntry[],
-      options?: {
-        overrideSource?: { ds: DataSource; rootId: string | null; selId: string | null };
-        settings?: SettingsValues;
-        pluginState?: PluginState;
-        pushHistory?: boolean;
-      },
-    ) => {
-      const resolveSeq = (resolveSeqByPaneRef.current.get(paneId) ?? 0) + 1;
-      resolveSeqByPaneRef.current.set(paneId, resolveSeq);
-      lastPluginTargetByPaneRef.current.set(paneId, { pluginParam, pluginsList });
-      const remembered = settingsByPanePluginRef.current[`${paneId}::${pluginParam}`];
-      const targetSettings = options?.settings ?? remembered ?? {};
-      const targetPluginState = options?.pluginState ?? null;
-
-      if (isCustomManifestUrl(pluginParam)) {
-        try {
-          const manifest = await singletons.bundleLoader.fetchManifest(pluginParam);
-          if (resolveSeq !== resolveSeqByPaneRef.current.get(paneId)) return;
-          await requestPluginActivationForPane(
-            paneId,
-            manifest,
-            {
-              manifestBaseUrl: pluginParam,
-              identity: pluginParam,
-              isCustom: true,
-              pluginParam,
-              settings: targetSettings,
-              pluginState: targetPluginState,
-              pushHistory: options?.pushHistory,
-            },
-            options?.overrideSource,
-          );
-        } catch (err) {
-          if (resolveSeq !== resolveSeqByPaneRef.current.get(paneId)) return;
-          updatePaneRecord(paneId, (rec) => ({
-            ...rec,
-            paneState: 'error',
-            paneError: err instanceof Error ? err.message : String(err),
-          }));
-        }
-        return;
-      }
-
-      let effectivePlugins = pluginsList;
-      if (effectivePlugins.length === 0 && registryLoadPromiseRef.current) {
-        try {
-          effectivePlugins = await registryLoadPromiseRef.current;
-        } catch {
-          // fall through to not-found error below
-        }
-      }
-      if (resolveSeq !== resolveSeqByPaneRef.current.get(paneId)) return;
-      lastPluginTargetByPaneRef.current.set(paneId, { pluginParam, pluginsList: effectivePlugins });
-
-      const found = pluginParam
-        ? effectivePlugins.find((p) => p.id === pluginParam)
-        : effectivePlugins[0];
-      if (!found) {
-        updatePaneRecord(paneId, (rec) => ({
-          ...rec,
-          paneState: 'error',
-          paneError: i18n.t('errPluginNotFound', { lng: localeRef.current, id: pluginParam }),
-        }));
-        return;
-      }
-
-      await requestPluginActivationForPane(
-        paneId,
-        extractPluginManifest(found),
-        {
-          manifestBaseUrl: found.manifestBaseUrl,
-          identity: found.id,
-          isCustom: !found.curated,
-          pluginParam: found.id,
-          settings: targetSettings,
-          pluginState: targetPluginState,
-          pushHistory: options?.pushHistory,
-        },
-        options?.overrideSource,
-      );
-    },
-    [requestPluginActivationForPane, updatePaneRecord],
-  );
-
-  // Mount all visible panes for the active layout in parallel
-  const mountVisiblePanes = useCallback(
-    async (
-      ds: DataSource,
-      rootId: string | null,
-      selId: string | null,
-      pluginsList: RegistryPluginEntry[],
-      explicitPanes?: Record<
-        PaneId,
-        { pluginParam: string; settings?: SettingsValues; pluginState?: PluginState }
-      >,
-    ) => {
-      const visibleIds = getLeafPaneIds(layoutRef.current.root);
-      const used: string[] = [];
-      await Promise.all(
-        visibleIds.map((paneId, idx) => {
-          const explicit = explicitPanes?.[paneId];
-          const existing = panesByIdRef.current[paneId];
-          let pluginParam = explicit?.pluginParam ?? existing?.pluginParam;
-          if (!pluginParam) {
-            pluginParam = pickDefaultPluginForSlot(idx, pluginsList, used);
-          } else if (
-            !isCustomManifestUrl(pluginParam) &&
-            pluginsList.length > 0 &&
-            !pluginsList.some((p) => p.id === pluginParam) &&
-            !initialUrl.hasExplicitLayoutOrPlugin
-          ) {
-            // Graceful fallback if default slot plugin (e.g. person-info-oaks) isn't in a custom registry
-            pluginParam = pickDefaultPluginForSlot(idx, pluginsList, used);
-          }
-          used.push(pluginParam);
-          return resolveAndRequestPluginForPane(paneId, pluginParam, pluginsList, {
-            overrideSource: { ds, rootId, selId },
-            settings: explicit?.settings ?? existing?.settings,
-            pluginState: explicit?.pluginState ?? existing?.pluginState ?? null,
-          });
-        }),
-      );
-    },
-    [initialUrl.hasExplicitLayoutOrPlugin, resolveAndRequestPluginForPane],
-  );
+  const visiblePaneIds = useMemo(() => getLeafPaneIds(layout.root), [layout.root]);
+  useIframeFocusSync(visiblePaneIds.length, paneContainersRef, layoutRef, setLayout);
+  useWorkspaceShortcuts({
+    layoutRef,
+    setLayout,
+    dataSourceRef,
+    modalOpen: Boolean(
+      settingsDrawerOpen || dataLoaderOpen || catalogModalOpen || infoModalPlugin || pendingGateCtx,
+    ),
+  });
 
   const bootstrapApp = useCallback(async () => {
     try {
@@ -1503,9 +544,14 @@ export function App() {
                 status: err.status,
                 url: err.url,
               })
-            : err instanceof Error
-              ? err.message
-              : String(err);
+            : err instanceof RegistryUrlProtocolError
+              ? i18n.t('errUnsupportedRegistryProtocol', {
+                  lng: localeRef.current,
+                  protocol: err.protocol,
+                })
+              : err instanceof Error
+                ? err.message
+                : String(err);
         updatePaneRecord(layoutRef.current.focusedPaneId, (rec) => ({
           ...rec,
           paneState: 'error',
@@ -1514,7 +560,6 @@ export function App() {
         return;
       }
 
-      // Normalize initial slot defaults if the registry doesn't include one of the default plugins
       if (!initialUrl.hasExplicitLayoutOrPlugin && loadedPlugins.length > 0) {
         const visibleIds = getLeafPaneIds(layoutRef.current.root);
         const used: string[] = [];
@@ -1582,6 +627,7 @@ export function App() {
     registryUrlParam,
     updatePaneRecord,
   ]);
+  bootstrapRetryRef.current = () => void bootstrapApp();
 
   const bootedRef = useRef(false);
   useEffect(() => {
@@ -1648,6 +694,75 @@ export function App() {
     syncUrl,
   ]);
 
+  // Shared teardown for returning to empty start screen (used by both brand/delete reset and popstate)
+  const resetWorkspaceForEmpty = useCallback(
+    (nextPanesOverride?: Record<PaneId, PaneRecord>) => {
+      sourceSeqRef.current += 1;
+      for (const paneId of Array.from(mountSeqByPaneRef.current.keys())) {
+        mountSeqByPaneRef.current.set(paneId, (mountSeqByPaneRef.current.get(paneId) ?? 0) + 1);
+      }
+      for (const paneId of Array.from(resolveSeqByPaneRef.current.keys())) {
+        resolveSeqByPaneRef.current.set(paneId, (resolveSeqByPaneRef.current.get(paneId) ?? 0) + 1);
+      }
+      clearWarmPool();
+      destroyDevPane();
+      activePaneKeysRef.current.clear();
+      const prevDs = dataSourceRef.current;
+      dataSourceRef.current = null;
+      setDataSource(null);
+      prevDs?.dispose();
+      singletons.mediaProxy.clear();
+      singletons.searchEngine.clear();
+      singletons.resetQueryCache();
+      if (nextPanesOverride) {
+        panesByIdRef.current = nextPanesOverride;
+        setPanesById(nextPanesOverride);
+      } else {
+        setPanesById((prev) => {
+          const next: Record<PaneId, PaneRecord> = {};
+          for (const [paneId, rec] of Object.entries(prev)) {
+            next[paneId] = {
+              ...rec,
+              manifest: null,
+              devModeUrl: null,
+              paneState: 'idle',
+              paneError: null,
+              settingsSchema: null,
+              supportedExports: [],
+            };
+          }
+          panesByIdRef.current = next;
+          return next;
+        });
+      }
+      setSettingsDrawerOpen(false);
+      setDataLoaderOpen(false);
+      clearSourceErrors();
+      setWorkspaceToastError(null);
+      setPendingGateQueue([]);
+    },
+    [
+      activePaneKeysRef,
+      clearSourceErrors,
+      clearWarmPool,
+      destroyDevPane,
+      mountSeqByPaneRef,
+      setPendingGateQueue,
+      singletons,
+    ],
+  );
+
+  const handleBackToDataLoader = useCallback(() => {
+    if (isStaticMode) return;
+    resetWorkspaceForEmpty();
+    const params = new URLSearchParams();
+    if (localeRef.current !== 'en') params.set('locale', localeRef.current);
+    if (registryUrlParam) params.set('registry', registryUrlParam);
+    const qs = params.toString();
+    safeHistoryUpdate(true, qs ? `?${qs}` : window.location.pathname);
+  }, [isStaticMode, registryUrlParam, resetWorkspaceForEmpty]);
+  backToDataLoaderRef.current = handleBackToDataLoader;
+
   // Browser Back / Forward (`popstate`) restoration
   useEffect(() => {
     const onPopState = () => {
@@ -1682,15 +797,7 @@ export function App() {
       layoutRef.current = nextLayout;
 
       if (shouldBeEmpty) {
-        clearWarmPool();
-        destroyDevPane();
-        activePaneKeysRef.current.clear();
-        const prevDs = dataSourceRef.current;
-        dataSourceRef.current = null;
-        setDataSource(null);
-        prevDs?.dispose();
-        setPanesById(buildInitialPanesMap(parsed));
-        setSettingsDrawerOpen(false);
+        resetWorkspaceForEmpty(buildInitialPanesMap(parsed));
         queueMicrotask(finishPopState);
         return;
       }
@@ -1750,10 +857,17 @@ export function App() {
             setSelectedPersonId(targetSelected);
             selectedPersonIdRef.current = targetSelected;
 
-            // Evict sessions for panes no longer mounted so expanding back later boots cleanly
             const visibleSet = new Set(slotIds);
             for (const paneId of Array.from(activePaneKeysRef.current.keys())) {
               if (!visibleSet.has(paneId)) {
+                mountSeqByPaneRef.current.set(
+                  paneId,
+                  (mountSeqByPaneRef.current.get(paneId) ?? 0) + 1,
+                );
+                resolveSeqByPaneRef.current.set(
+                  paneId,
+                  (resolveSeqByPaneRef.current.get(paneId) ?? 0) + 1,
+                );
                 evictWarmPanesForPane(paneId);
                 destroyDevPane(paneId);
               }
@@ -1804,13 +918,17 @@ export function App() {
     return () => window.removeEventListener('popstate', onPopState);
   }, [
     activateSourceSpec,
+    activePaneKeysRef,
     clearWarmPool,
     destroyDevPane,
     evictWarmPanesForPane,
     getActiveSessionForPane,
     getAllActivePaneSessions,
     isStaticMode,
+    mountSeqByPaneRef,
     mountVisiblePanes,
+    panePoolRef,
+    resetWorkspaceForEmpty,
     resolveAndRequestPluginForPane,
     staticGedcomUrl,
     updatePaneRecord,
@@ -1822,13 +940,14 @@ export function App() {
       clearWarmPool();
       destroyDevPane();
       dataSourceRef.current?.dispose();
+      singletons.mediaProxy.clear();
       if (shareTimerRef.current) window.clearTimeout(shareTimerRef.current);
       if (infoToastTimerRef.current) window.clearTimeout(infoToastTimerRef.current);
     };
-  }, [clearWarmPool, destroyDevPane]);
+  }, [clearWarmPool, destroyDevPane, singletons]);
 
   // Handlers
-  const handleToggleRail = () => {
+  const handleToggleRail = useCallback(() => {
     setRailCollapsed((prev) => {
       const next = !prev;
       try {
@@ -1838,56 +957,22 @@ export function App() {
       }
       return next;
     });
-  };
-
-  const handleBackToDataLoader = () => {
-    if (isStaticMode) return;
-    for (const paneId of Array.from(mountSeqByPaneRef.current.keys())) {
-      mountSeqByPaneRef.current.set(paneId, (mountSeqByPaneRef.current.get(paneId) ?? 0) + 1);
-    }
-    clearWarmPool();
-    destroyDevPane();
-    activePaneKeysRef.current.clear();
-    const prevDs = dataSourceRef.current;
-    dataSourceRef.current = null;
-    setDataSource(null);
-    prevDs?.dispose();
-    setPanesById((prev) => {
-      const next: Record<PaneId, PaneRecord> = {};
-      for (const [paneId, rec] of Object.entries(prev)) {
-        next[paneId] = {
-          ...rec,
-          manifest: null,
-          devModeUrl: null,
-          paneState: 'idle',
-          paneError: null,
-          settingsSchema: null,
-          supportedExports: [],
-        };
-      }
-      panesByIdRef.current = next;
-      return next;
-    });
-    setSettingsDrawerOpen(false);
-    setDataLoaderOpen(false);
-    setSourceError(null);
-    setCorsRetrySpec(null);
-    setWorkspaceToastError(null);
-    setPendingGateQueue([]);
-
-    const params = new URLSearchParams();
-    if (locale !== 'en') params.set('locale', locale);
-    if (registryUrlParam) params.set('registry', registryUrlParam);
-    const qs = params.toString();
-    window.history.pushState(null, '', qs ? `?${qs}` : window.location.pathname);
-  };
+  }, []);
 
   const handleSwitchSource = useCallback(
-    async (spec: SourceSpec, options?: { openLoaderOnError?: boolean; fromUpload?: boolean }) => {
+    async (
+      spec: SourceSpec,
+      options?: {
+        openLoaderOnError?: boolean;
+        fromUpload?: boolean;
+        preloadedDataSource?: DataSource;
+      },
+    ) => {
       const res = await activateSourceSpec(spec, null, null, {
         ...options,
         pushHistory: true,
         resetPluginState: true,
+        deferPrevDispose: true,
       });
       if (!res) return;
 
@@ -1899,197 +984,115 @@ export function App() {
       }
       clearWarmPool(pinnedKeys);
 
-      await Promise.all(
-        visibleIds.map(async (paneId, idx) => {
-          const liveSession = getActiveSessionForPane(paneId);
-          const rec = panesByIdRef.current[paneId];
-          const pluginParam =
-            rec?.pluginParam ?? pickDefaultPluginForSlot(idx, allPluginsRef.current, []);
+      try {
+        await Promise.all(
+          visibleIds.map(async (paneId, idx) => {
+            const liveSession = getActiveSessionForPane(paneId);
+            const rec = panesByIdRef.current[paneId];
+            const pluginParam =
+              rec?.pluginParam ?? pickDefaultPluginForSlot(idx, allPluginsRef.current, []);
+            const activeKey = activePaneKeysRef.current.get(paneId);
+            const liveEntry = activeKey ? panePoolRef.current.get(activeKey) : undefined;
+            const isApprovedIfManaged =
+              Boolean(rec?.devModeUrl) ||
+              (Boolean(liveEntry) &&
+                hasPluginApproval(liveEntry!.manifest, {
+                  identity: liveEntry!.identity,
+                  isCustom: liveEntry!.isCustom,
+                }));
 
-          if (liveSession && (rec?.manifest || rec?.devModeUrl)) {
-            updatePaneRecord(paneId, (prev) => ({
-              ...prev,
-              paneState: 'booting',
-              paneError: null,
-            }));
-            try {
-              await liveSession.switchDataSource(res.ds, {
-                rootPersonId: res.nextRoot,
-                selectedPersonId: res.nextSelected,
-                pluginState: null,
-                queryCache: singletons.queryCache,
-              });
-              if (
-                dataSourceRef.current !== res.ds ||
-                getActiveSessionForPane(paneId) !== liveSession
-              ) {
-                return;
-              }
-              const activeKey = activePaneKeysRef.current.get(paneId);
-              if (activeKey) {
-                const entry = panePoolRef.current.get(activeKey);
-                if (entry) {
-                  entry.dataSource = res.ds;
-                  entry.rootPersonId = res.nextRoot;
-                  entry.selectedPersonId = res.nextSelected;
-                }
-              }
-            } catch (err) {
-              if (
-                dataSourceRef.current !== res.ds ||
-                getActiveSessionForPane(paneId) !== liveSession
-              ) {
-                return;
-              }
+            if (
+              liveSession &&
+              liveSession.currentState === 'ready' &&
+              (rec?.manifest || rec?.devModeUrl) &&
+              isApprovedIfManaged
+            ) {
               updatePaneRecord(paneId, (prev) => ({
                 ...prev,
-                paneState: 'error',
-                paneError: err instanceof Error ? err.message : String(err),
+                paneState: 'booting',
+                paneError: null,
               }));
+              try {
+                await liveSession.switchDataSource(res.ds, {
+                  rootPersonId: res.nextRoot,
+                  selectedPersonId: res.nextSelected,
+                  pluginState: null,
+                  queryCache: singletons.queryCache,
+                });
+                if (
+                  dataSourceRef.current !== res.ds ||
+                  getActiveSessionForPane(paneId) !== liveSession
+                ) {
+                  return;
+                }
+                if (liveEntry) {
+                  liveEntry.dataSource = res.ds;
+                  liveEntry.rootPersonId = res.nextRoot;
+                  liveEntry.selectedPersonId = res.nextSelected;
+                }
+              } catch (err) {
+                if (
+                  dataSourceRef.current !== res.ds ||
+                  getActiveSessionForPane(paneId) !== liveSession
+                ) {
+                  return;
+                }
+                updatePaneRecord(paneId, (prev) => ({
+                  ...prev,
+                  paneState: 'error',
+                  paneError: err instanceof Error ? err.message : String(err),
+                }));
+              }
+            } else {
+              // Evict booting or unapproved session before mounting cleanly with the new DataSource
+              if (liveEntry && activeKey) {
+                evictWarmPane(activeKey);
+              }
+              await resolveAndRequestPluginForPane(
+                paneId,
+                pluginParam,
+                registryPluginsRef.current,
+                {
+                  overrideSource: {
+                    ds: res.ds,
+                    rootId: res.nextRoot,
+                    selId: res.nextSelected,
+                  },
+                  settings:
+                    settingsByPanePluginRef.current[`${paneId}::${pluginParam}`] ??
+                    rec?.settings ??
+                    {},
+                  pluginState: null,
+                },
+              );
             }
-          } else {
-            await resolveAndRequestPluginForPane(paneId, pluginParam, registryPluginsRef.current, {
-              overrideSource: {
-                ds: res.ds,
-                rootId: res.nextRoot,
-                selId: res.nextSelected,
-              },
-              settings:
-                settingsByPanePluginRef.current[`${paneId}::${pluginParam}`] ?? rec?.settings ?? {},
-              pluginState: null,
-            });
-          }
-        }),
-      );
+          }),
+        );
+      } finally {
+        if (res.prevDs && res.prevDs !== res.ds) {
+          res.prevDs.dispose();
+        }
+      }
     },
     [
       activateSourceSpec,
+      activePaneKeysRef,
       clearWarmPool,
+      evictWarmPane,
       getActiveSessionForPane,
+      panePoolRef,
       resolveAndRequestPluginForPane,
+      singletons,
       updatePaneRecord,
     ],
   );
 
-  const handleUploadFileToStore = useCallback(
-    async (file: File) => {
-      const buf = await file.arrayBuffer();
-      if (buf.byteLength === 0) {
-        throw new CodedError(
-          i18n.t('errNoIndividuals', { lng: localeRef.current }),
-          'NO_INDIVIDUALS',
-        );
-      }
-      const previewDs = GedcomDataSource.fromBuffer('validate', file.name, buf);
-      const count = previewDs.individualCount;
-      previewDs.dispose();
-      if (count === 0) {
-        throw new CodedError(
-          i18n.t('errNoIndividuals', { lng: localeRef.current }),
-          'NO_INDIVIDUALS',
-        );
-      }
-      const existing = (await singletons.treeStore.listStoredTrees()).find(
-        (t) => t.filename === file.name,
-      );
-      const saved = await singletons.treeStore.saveFile(file.name, buf, existing?.id);
-      await refreshStoredTrees();
-      return {
-        id: saved.metadata.id,
-        filename: saved.metadata.filename,
-        count: saved.metadata.individualCount,
-      };
-    },
-    [refreshStoredTrees, singletons],
+  const handleUploadFile = useMemo(
+    () => createUploadHandler(handleSwitchSource),
+    [createUploadHandler, handleSwitchSource],
   );
-
-  const handleUploadFile = useCallback(
-    async (file: File, options?: { fromGlobalDrop?: boolean }) => {
-      const uploadSeq = ++sourceSeqRef.current;
-      dragDepthRef.current = 0;
-      setDraggingFile(false);
-      setSourceLoading(true);
-      setSourceError(null);
-      setWorkspaceToastError(null);
-      try {
-        const saved = await handleUploadFileToStore(file);
-        if (uploadSeq !== sourceSeqRef.current) return;
-        await handleSwitchSource(
-          { kind: 'local', treeId: saved.id },
-          { openLoaderOnError: Boolean(dataSourceRef.current), fromUpload: true },
-        );
-      } catch (err) {
-        if (uploadSeq !== sourceSeqRef.current) return;
-        const msg = err instanceof Error ? err.message : String(err);
-        setSourceError(msg);
-        if (options?.fromGlobalDrop && dataSourceRef.current) {
-          setWorkspaceToastError(
-            `${i18n.t('errUploadFailed', { lng: localeRef.current })}: ${msg}`,
-          );
-        }
-        setSourceLoading(false);
-      }
-    },
-    [handleSwitchSource, handleUploadFileToStore],
-  );
-
-  // Global window drag-and-drop
-  const globalDropHandlerRef = useRef<(file: File) => void>(() => {});
-  globalDropHandlerRef.current = (file: File) => {
+  globalDropRef.current = (file: File) => {
     void handleUploadFile(file, { fromGlobalDrop: true });
-  };
-
-  useEffect(() => {
-    if (embed || isStaticMode) return;
-    const onDragEnter = (e: DragEvent) => {
-      if (e.dataTransfer?.types.includes('Files')) {
-        dragDepthRef.current += 1;
-        setDraggingFile(true);
-      }
-    };
-    const onDragLeave = () => {
-      dragDepthRef.current = Math.max(0, dragDepthRef.current - 1);
-      if (dragDepthRef.current === 0) setDraggingFile(false);
-    };
-    const onDragOver = (e: DragEvent) => {
-      if (e.dataTransfer?.types.includes('Files')) {
-        e.preventDefault();
-      }
-    };
-    const onDrop = (e: DragEvent) => {
-      if (e.dataTransfer?.files && e.dataTransfer.files.length > 0) {
-        e.preventDefault();
-        dragDepthRef.current = 0;
-        setDraggingFile(false);
-        const file = e.dataTransfer.files[0];
-        if (file) globalDropHandlerRef.current(file);
-      }
-    };
-    window.addEventListener('dragenter', onDragEnter);
-    window.addEventListener('dragleave', onDragLeave);
-    window.addEventListener('dragover', onDragOver);
-    window.addEventListener('drop', onDrop);
-    return () => {
-      window.removeEventListener('dragenter', onDragEnter);
-      window.removeEventListener('dragleave', onDragLeave);
-      window.removeEventListener('dragover', onDragOver);
-      window.removeEventListener('drop', onDrop);
-    };
-  }, [embed, isStaticMode]);
-
-  const handleDeleteStoredTree = async (id: string) => {
-    try {
-      await singletons.treeStore.deleteTree(id);
-      await refreshStoredTrees();
-      setRecentDatasets(removeRecentDatasetByKey(sourceSpecKey({ kind: 'local', treeId: id })));
-      if (sourceSpecRef.current.kind === 'local' && sourceSpecRef.current.treeId === id) {
-        handleBackToDataLoader();
-      }
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      setSourceError(msg);
-      setWorkspaceToastError(msg);
-    }
   };
 
   const handleSelectPanePlugin = useCallback(
@@ -2112,11 +1115,6 @@ export function App() {
     [focusPane, requestPluginActivationForPane],
   );
 
-  // Rail 1-click handler:
-  // - Before data loads: if the clicked plugin is already assigned to another visible pane, swap them
-  //   so Pane 1 gets the clicked plugin without duplicating it across panes.
-  // - While data is loaded in multi-pane mode: clicking an already-open plugin focuses its pane;
-  //   otherwise loads the plugin into the currently focused pane.
   const handleSelectRegistryPlugin = useCallback(
     (entry: RegistryPluginEntry) => {
       setCatalogModalOpen(false);
@@ -2197,22 +1195,24 @@ export function App() {
           : rawNextLayout;
       const nextLeafSet = new Set(nextLeafIds);
 
-      // Evict sessions for panes being removed from the split tree (keeping their PaneRecord
-      // in panesById so expanding back restores the same plugin/settings cleanly).
-      for (const paneId of Array.from(activePaneKeysRef.current.keys())) {
+      // Evict sessions and cancel in-flight mounts/resolves/gates for removed panes
+      const removedPanes = new Set<PaneId>();
+      for (const paneId of prevLeafIds) {
         if (!nextLeafSet.has(paneId)) {
+          removedPanes.add(paneId);
+          mountSeqByPaneRef.current.set(paneId, (mountSeqByPaneRef.current.get(paneId) ?? 0) + 1);
+          resolveSeqByPaneRef.current.set(
+            paneId,
+            (resolveSeqByPaneRef.current.get(paneId) ?? 0) + 1,
+          );
           evictWarmPanesForPane(paneId);
           destroyDevPane(paneId);
         }
       }
-      for (const paneId of Array.from(devSessionsRef.current.keys())) {
-        if (!nextLeafSet.has(paneId)) {
-          destroyDevPane(paneId);
-        }
+      if (removedPanes.size > 0) {
+        setPendingGateQueue((prev) => prev.filter((item) => !removedPanes.has(item.targetPaneId)));
       }
 
-      // Ensure every newly visible pane has a PaneRecord; avoid accidental duplicate plugins
-      // when expanding reveals a previously hidden slot whose remembered plugin is now open elsewhere.
       const usedPlugins: string[] = [];
       const newlyVisibleToMount: Array<{
         paneId: PaneId;
@@ -2254,7 +1254,6 @@ export function App() {
       setLayout(nextLayout);
       layoutRef.current = nextLayout;
 
-      // Mount or re-sync visible panes if a dataset is loaded
       const ds = dataSourceRef.current;
       if (ds) {
         void Promise.all(
@@ -2332,10 +1331,16 @@ export function App() {
       }
     },
     [
+      activePaneKeysRef,
       destroyDevPane,
+      devSessionsRef,
+      effectiveThemeRef,
       evictWarmPanesForPane,
+      mountSeqByPaneRef,
+      panePoolRef,
       requestPluginActivationForPane,
       resolveAndRequestPluginForPane,
+      setPendingGateQueue,
     ],
   );
 
@@ -2358,6 +1363,7 @@ export function App() {
       const slotsToRemount: Array<{
         paneId: PaneId;
         pluginParam: string;
+        devModeUrl: string | null;
         settings: SettingsValues;
         pluginState: PluginState;
       }> = [];
@@ -2367,33 +1373,46 @@ export function App() {
         const sourceRec = panesByIdRef.current[oldPaneId];
         if (!sourceRec) return;
         if (oldPaneId === newPaneId) {
-          // Stays at the exact same slot -> keep its live iframe untouched!
           nextPanesMap[newPaneId] = sourceRec;
           return;
         }
-        // Shifted into a new slot -> copy its plugin/settings/state and mount cleanly
-        nextPanesMap[newPaneId] = createPaneRecord(
-          newPaneId,
-          sourceRec.pluginParam,
-          { ...sourceRec.settings },
-          sourceRec.pluginState,
-        );
+        nextPanesMap[newPaneId] = {
+          ...createPaneRecord(
+            newPaneId,
+            sourceRec.pluginParam,
+            { ...sourceRec.settings },
+            sourceRec.pluginState,
+          ),
+          devModeUrl: sourceRec.devModeUrl,
+        };
         slotsToRemount.push({
           paneId: newPaneId,
           pluginParam: sourceRec.pluginParam,
+          devModeUrl: sourceRec.devModeUrl,
           settings: { ...sourceRec.settings },
           pluginState: sourceRec.pluginState,
         });
       });
 
-      // Evict sessions for slots that were removed OR whose slot content shifted
       const shiftedSlotSet = new Set(slotsToRemount.map((s) => s.paneId));
       const nextLeafSet = new Set(nextLeafIds);
+      const invalidatedPanes = new Set<PaneId>();
       for (const paneId of currentLeafIds) {
         if (!nextLeafSet.has(paneId) || shiftedSlotSet.has(paneId)) {
+          invalidatedPanes.add(paneId);
+          mountSeqByPaneRef.current.set(paneId, (mountSeqByPaneRef.current.get(paneId) ?? 0) + 1);
+          resolveSeqByPaneRef.current.set(
+            paneId,
+            (resolveSeqByPaneRef.current.get(paneId) ?? 0) + 1,
+          );
           evictWarmPanesForPane(paneId);
           destroyDevPane(paneId);
         }
+      }
+      if (invalidatedPanes.size > 0) {
+        setPendingGateQueue((prev) =>
+          prev.filter((item) => !invalidatedPanes.has(item.targetPaneId)),
+        );
       }
 
       pendingHistoryPushRef.current = true;
@@ -2405,8 +1424,17 @@ export function App() {
       const ds = dataSourceRef.current;
       if (ds && slotsToRemount.length > 0) {
         void Promise.all(
-          slotsToRemount.map(({ paneId, pluginParam, settings, pluginState }) =>
-            resolveAndRequestPluginForPane(paneId, pluginParam, registryPluginsRef.current, {
+          slotsToRemount.map(({ paneId, pluginParam, devModeUrl, settings, pluginState }) => {
+            if (devModeUrl) {
+              return mountDevServerForPane(
+                paneId,
+                devModeUrl,
+                ds,
+                rootPersonIdRef.current,
+                selectedPersonIdRef.current,
+              );
+            }
+            return resolveAndRequestPluginForPane(paneId, pluginParam, registryPluginsRef.current, {
               overrideSource: {
                 ds,
                 rootId: rootPersonIdRef.current,
@@ -2414,12 +1442,19 @@ export function App() {
               },
               settings,
               pluginState,
-            }),
-          ),
+            });
+          }),
         );
       }
     },
-    [destroyDevPane, evictWarmPanesForPane, resolveAndRequestPluginForPane],
+    [
+      destroyDevPane,
+      evictWarmPanesForPane,
+      mountDevServerForPane,
+      mountSeqByPaneRef,
+      resolveAndRequestPluginForPane,
+      setPendingGateQueue,
+    ],
   );
 
   const handleResizeSplit = useCallback((splitId: string, ratio: number) => {
@@ -2455,62 +1490,41 @@ export function App() {
     });
   }, []);
 
-  const handleRemoveCustomPlugin = (manifestUrl: string) => {
-    setCustomPlugins((prev) => {
-      const next = prev.filter((p) => p.customManifestUrl !== manifestUrl);
-      saveCustomPlugins(next);
-      return next;
-    });
-    if (infoModalPlugin?.customManifestUrl === manifestUrl) {
-      setInfoModalPlugin(null);
-    }
-    const fallback = registryPlugins.find((p) => p.id === 'topola-oaks') ?? registryPlugins[0];
-    if (!fallback) return;
-    for (const paneId of getLeafPaneIds(layoutRef.current.root)) {
-      if (panesByIdRef.current[paneId]?.pluginParam === manifestUrl) {
-        handleSelectPanePlugin(paneId, fallback);
+  const handleRemoveCustomPlugin = useCallback(
+    (manifestUrl: string) => {
+      setCustomPlugins((prev) => {
+        const next = prev.filter((p) => p.customManifestUrl !== manifestUrl);
+        saveCustomPlugins(next);
+        return next;
+      });
+      setInfoModalPlugin((prev) => (prev?.customManifestUrl === manifestUrl ? null : prev));
+      const fallback =
+        registryPluginsRef.current.find((p) => p.id === 'topola-oaks') ??
+        registryPluginsRef.current[0];
+      if (!fallback) return;
+      for (const paneId of getLeafPaneIds(layoutRef.current.root)) {
+        if (panesByIdRef.current[paneId]?.pluginParam === manifestUrl) {
+          handleSelectPanePlugin(paneId, fallback);
+        }
       }
-    }
-  };
+    },
+    [handleSelectPanePlugin],
+  );
 
-  const handleLocaleChange = (nextLocale: StudioLocale) => {
-    setLocale(nextLocale);
-    localeRef.current = nextLocale;
-    void i18n.changeLanguage(nextLocale);
-    savePreferredLocale(nextLocale);
-    trackLocaleChange(nextLocale);
-    for (const active of getAllActivePaneSessions()) {
-      active.session.setLocale(nextLocale);
-      if (active.entry) active.entry.locale = nextLocale;
-    }
-  };
-
-  useEffect(() => {
-    const syncTheme = () => {
-      const effective = applyThemeToDocument(theme);
-      setEffectiveTheme(effective);
-      effectiveThemeRef.current = effective;
+  const handleLocaleChange = useCallback(
+    (nextLocale: StudioLocale) => {
+      setLocale(nextLocale);
+      localeRef.current = nextLocale;
+      void i18n.changeLanguage(nextLocale);
+      savePreferredLocale(nextLocale);
+      trackLocaleChange(nextLocale);
       for (const active of getAllActivePaneSessions()) {
-        active.session.setTheme(effective);
-        if (active.entry) active.entry.theme = effective;
+        active.session.setLocale(nextLocale);
+        if (active.entry) active.entry.locale = nextLocale;
       }
-    };
-    syncTheme();
-    if (theme !== 'system' || typeof window === 'undefined' || !window.matchMedia) return;
-    const mq = window.matchMedia('(prefers-color-scheme: dark)');
-    mq.addEventListener('change', syncTheme);
-    return () => mq.removeEventListener('change', syncTheme);
-  }, [getAllActivePaneSessions, theme]);
-
-  const handleThemeChange = useCallback((nextTheme: StudioTheme) => {
-    setTheme(nextTheme);
-    saveTheme(nextTheme);
-  }, []);
-
-  const handleToggleTheme = useCallback(() => {
-    const nextTheme: StudioTheme = effectiveThemeRef.current === 'dark' ? 'light' : 'dark';
-    handleThemeChange(nextTheme);
-  }, [handleThemeChange]);
+    },
+    [getAllActivePaneSessions],
+  );
 
   const handleAddPane = useCallback(() => {
     const preset = layoutRef.current.preset;
@@ -2541,167 +1555,73 @@ export function App() {
     [handleSelectPreset],
   );
 
-  const handleSettingsChangeForPane = (paneId: PaneId, next: SettingsValues) => {
-    const rec = panesByIdRef.current[paneId];
-    if (rec) {
-      settingsByPanePluginRef.current[`${paneId}::${rec.pluginParam}`] = next;
-    }
-    updatePaneRecord(paneId, (prev) => ({ ...prev, settings: next }));
-    const session = getActiveSessionForPane(paneId);
-    session?.setSettings(next);
-    const activeKey = activePaneKeysRef.current.get(paneId);
-    if (activeKey) {
-      const entry = panePoolRef.current.get(activeKey);
-      if (entry) entry.settings = { ...next };
-    }
-  };
+  const handleSettingsChangeForPane = useCallback(
+    (paneId: PaneId, next: SettingsValues) => {
+      const rec = panesByIdRef.current[paneId];
+      if (rec) {
+        settingsByPanePluginRef.current[`${paneId}::${rec.pluginParam}`] = next;
+      }
+      updatePaneRecord(paneId, (prev) => ({ ...prev, settings: next }));
+      const session = getActiveSessionForPane(paneId);
+      session?.setSettings(next);
+      const activeKey = activePaneKeysRef.current.get(paneId);
+      if (activeKey) {
+        const entry = panePoolRef.current.get(activeKey);
+        if (entry) entry.settings = { ...next };
+      }
+    },
+    [activePaneKeysRef, getActiveSessionForPane, panePoolRef, updatePaneRecord],
+  );
 
-  const handleResetSettingsForPane = (paneId: PaneId) => {
-    const schema = panesByIdRef.current[paneId]?.settingsSchema ?? null;
-    handleSettingsChangeForPane(paneId, extractSchemaDefaults(schema));
-  };
+  const handleResetSettingsForPane = useCallback(
+    (paneId: PaneId) => {
+      const schema = panesByIdRef.current[paneId]?.settingsSchema ?? null;
+      handleSettingsChangeForPane(paneId, extractSchemaDefaults(schema));
+    },
+    [handleSettingsChangeForPane],
+  );
 
-  const handleSetRootPerson = (personId: string) => {
-    broadcastRootPerson(personId, true);
-  };
+  const handleSetRootPerson = useCallback(
+    (personId: string) => {
+      broadcastRootPerson(personId, true);
+    },
+    [broadcastRootPerson],
+  );
 
-  const handleConnectDevMode = async (localhostUrl: string) => {
-    setCatalogModalOpen(false);
-    let ds = dataSourceRef.current;
-    let rId = rootPersonIdRef.current;
-    let sId = selectedPersonIdRef.current;
-    if (!ds) {
-      const loaded = await activateSourceSpec({ kind: 'demo' }, null, null, {
-        openLoaderOnError: false,
-      });
-      if (!loaded) return;
-      ds = loaded.ds;
-      rId = loaded.nextRoot;
-      sId = loaded.nextSelected;
-    }
-    await mountDevServerForPane(layoutRef.current.focusedPaneId, localhostUrl, ds, rId, sId);
-  };
-
-  const handleReloadPane = (paneId: PaneId) => {
-    const session = getActiveSessionForPane(paneId);
-    if (session) {
-      void session.reload();
-      return;
-    }
-    if (registryPluginsRef.current.length === 0) {
-      updatePaneRecord(paneId, (rec) => ({ ...rec, paneState: 'idle', paneError: null }));
-      void bootstrapApp();
-      return;
-    }
-    const lastTarget = lastPluginTargetByPaneRef.current.get(paneId);
-    if (lastTarget) {
-      void resolveAndRequestPluginForPane(paneId, lastTarget.pluginParam, lastTarget.pluginsList);
-      return;
-    }
-    const param = panesByIdRef.current[paneId]?.pluginParam;
-    if (registryPlugins.length > 0 && dataSourceRef.current && param) {
-      void resolveAndRequestPluginForPane(paneId, param, registryPlugins);
-    }
-  };
-
-  const handleApproveGate = (req: PendingGateRequest) => {
-    const updated = recordPluginApproval(req.manifest, {
-      identity: req.identity,
-      isCustom: req.isCustom,
-    });
-    setApprovals(updated);
-    const ctx = pendingGateCtx;
-    setPendingGateQueue((prev) => prev.slice(1));
-    if (!ctx) return;
-
-    const paneId = ctx.targetPaneId;
-    if (isCustomManifestUrl(ctx.pluginParam)) {
-      upsertCustomPlugin(req.manifest, ctx.pluginParam);
-    }
-
-    updatePaneRecord(paneId, (rec) => ({
-      ...rec,
-      pluginParam: ctx.pluginParam,
-      settings: ctx.settings,
-      pluginState: ctx.pluginState,
-    }));
-
-    // Prefer live dataSourceRef.current if the user switched datasets while SecurityGateModal was open
-    const overrideStillLive =
-      ctx.overrideSource &&
-      (!dataSourceRef.current || ctx.overrideSource.ds === dataSourceRef.current);
-    const ds = overrideStillLive ? ctx.overrideSource!.ds : dataSourceRef.current;
-    const rId = overrideStillLive ? ctx.overrideSource!.rootId : rootPersonIdRef.current;
-    const sId = overrideStillLive ? ctx.overrideSource!.selId : selectedPersonIdRef.current;
-
-    if (ds) {
-      pendingHistoryPushRef.current = true;
-      void mountVerifiedPluginForPane(
-        paneId,
-        req.manifest,
-        req.manifestBaseUrl,
-        ds,
-        rId,
-        sId,
-        ctx.settings,
-        ctx.pluginState,
-        {
-          pluginParam: ctx.pluginParam,
-          identity: req.identity,
-          isCustom: req.isCustom,
-        },
-      );
-    }
-  };
-
-  const handleCancelGate = () => {
-    const ctx = pendingGateCtx;
-    setPendingGateQueue((prev) => prev.slice(1));
-    if (!ctx) return;
-    const paneId = ctx.targetPaneId;
-    const hasSession = Boolean(getActiveSessionForPane(paneId));
-    if (!hasSession) {
-      const fallback = registryPlugins.find((p) => p.id === 'topola-oaks') ?? registryPlugins[0];
-      if (dataSourceRef.current && fallback) {
-        void requestPluginActivationForPane(paneId, extractPluginManifest(fallback), {
-          manifestBaseUrl: fallback.manifestBaseUrl,
-          identity: fallback.id,
-          isCustom: !fallback.curated,
-          pluginParam: fallback.id,
-          settings: settingsByPanePluginRef.current[`${paneId}::${fallback.id}`] ?? {},
-          pluginState: null,
+  const handleConnectDevMode = useCallback(
+    async (localhostUrl: string) => {
+      setCatalogModalOpen(false);
+      let ds = dataSourceRef.current;
+      let rId = rootPersonIdRef.current;
+      let sId = selectedPersonIdRef.current;
+      if (!ds) {
+        const loaded = await activateSourceSpec({ kind: 'demo' }, null, null, {
+          openLoaderOnError: false,
         });
-      } else if (!embed && getAllActivePaneSessions().length === 0) {
-        handleBackToDataLoader();
+        if (!loaded) return;
+        ds = loaded.ds;
+        rId = loaded.nextRoot;
+        sId = loaded.nextSelected;
       }
-    }
-  };
+      await mountDevServerForPane(layoutRef.current.focusedPaneId, localhostUrl, ds, rId, sId);
+    },
+    [activateSourceSpec, mountDevServerForPane],
+  );
 
-  const handleExport = async (paneId: PaneId, format: ExportFormat) => {
-    const session = getActiveSessionForPane(paneId);
-    if (!session || exportingByPane[paneId]) return;
-    setExportingByPane((prev) => ({ ...prev, [paneId]: format }));
-    setWorkspaceToastError(null);
-    try {
-      const result = await session.export(format);
-      if (format === 'print-html') {
-        const html =
-          typeof result.data === 'string' ? result.data : new TextDecoder().decode(result.data);
-        await printIsolatedHtml(html);
-      } else {
-        const { blob, filename } = exportResultToBlob(format, result);
-        triggerBlobDownload(blob, filename);
+  const handleDisconnectDevPane = useCallback(
+    (targetId: PaneId) => {
+      destroyDevPane(targetId);
+      updatePaneRecord(targetId, (rec) => ({ ...rec, devModeUrl: null }));
+      if (dataSourceRef.current) {
+        const param = panesByIdRef.current[targetId]?.pluginParam ?? 'topola-oaks';
+        void resolveAndRequestPluginForPane(targetId, param, registryPluginsRef.current);
       }
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      setWorkspaceToastError(`${i18n.t('errExportFailed', { lng: localeRef.current })}: ${msg}`);
-    } finally {
-      setExportingByPane((prev) => ({ ...prev, [paneId]: null }));
-    }
-  };
+    },
+    [destroyDevPane, resolveAndRequestPluginForPane, updatePaneRecord],
+  );
 
-  const handleShareLink = async () => {
-    if (sourceSpec.kind === 'local') {
+  const handleShareLink = useCallback(async () => {
+    if (sourceSpecRef.current.kind === 'local') {
       setWorkspaceToastInfo(i18n.t('shareLocalNotice', { lng: localeRef.current }));
       if (infoToastTimerRef.current) window.clearTimeout(infoToastTimerRef.current);
       infoToastTimerRef.current = window.setTimeout(() => setWorkspaceToastInfo(null), 5000);
@@ -2715,10 +1635,43 @@ export function App() {
     } catch {
       setWorkspaceToastInfo(window.location.href);
     }
-  };
+  }, []);
+
+  const handleBrandHomeClick = useCallback(() => {
+    if (dataSourceRef.current) {
+      setDataLoaderOpen(true);
+    } else {
+      handleBackToDataLoader();
+    }
+  }, [handleBackToDataLoader]);
+
+  const handleOpenDataLoader = useCallback(() => setDataLoaderOpen(true), []);
+  const handleOpenCatalog = useCallback(() => setCatalogModalOpen(true), []);
+  const handleShowPluginInfo = useCallback(
+    (entry: RegistryPluginEntry) => setInfoModalPlugin(entry),
+    [],
+  );
+  const handleDismissWikiTreeProxyBanner = useCallback(
+    () => setDismissedWikiTreeProxyBanner(true),
+    [],
+  );
+  const handleSwitchSourceDirect = useCallback(
+    (spec: SourceSpec) => {
+      void handleSwitchSource(spec);
+    },
+    [handleSwitchSource],
+  );
+  const handleExportPane = useCallback(
+    (id: PaneId, fmt: Parameters<typeof handleExport>[1]) => {
+      void handleExport(id, fmt);
+    },
+    [handleExport],
+  );
+  const handleRefreshWatchlist = useCallback(() => {
+    void loadWikiTreeWatchlist();
+  }, [loadWikiTreeWatchlist]);
 
   // Derived multi-pane view models
-  const visiblePaneIds = useMemo(() => getLeafPaneIds(layout.root), [layout.root]);
   const isMultiPane = visiblePaneIds.length > 1;
   const focusedPaneId = layout.focusedPaneId;
   const focusedPane =
@@ -2856,6 +1809,12 @@ export function App() {
   const settingsTargetPane = panesById[settingsTargetPaneId] ?? focusedPane;
   const settingsTargetSlotNumber = Math.max(1, visiblePaneIds.indexOf(settingsTargetPaneId) + 1);
   const settingsTargetHasSettings = hasData && paneHasConfigurableSettings(settingsTargetPane);
+  const settingsTargetTitle = paneTitles[settingsTargetPaneId] ?? settingsTargetPane.pluginParam;
+  const settingsTargetPaneBadge = useMemo(
+    () =>
+      isMultiPane ? { slotNumber: settingsTargetSlotNumber, title: settingsTargetTitle } : null,
+    [isMultiPane, settingsTargetSlotNumber, settingsTargetTitle],
+  );
 
   const focusedExportingFormat = exportingByPane[focusedPaneId] ?? null;
 
@@ -2873,325 +1832,75 @@ export function App() {
     ((!hasData && !initialBooting && !pendingGateCtx && !anyPaneInErrorBeforeData) ||
       (hasData && dataLoaderOpen));
   const showStaticSourceError =
-    isStaticMode && !hasData && !initialBooting && !sourceLoading && Boolean(sourceError);
+    (isStaticMode || embed) &&
+    !hasData &&
+    !initialBooting &&
+    !sourceLoading &&
+    Boolean(sourceError);
   const hideSplitWorkspace =
     showDataLoader || showStaticSourceError || (!hasData && !anyPaneInErrorBeforeData);
 
   return (
     <div className="relative flex h-full w-full flex-col overflow-hidden bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100">
-      {/* Developer Mode Banner */}
-      {activeDevPane && (
-        <div
-          data-testid="dev-mode-banner"
-          className="flex items-center justify-between gap-3 bg-amber-500 px-4 py-1.5 text-xs font-semibold text-amber-950"
-        >
-          <div className="flex items-center gap-2">
-            <Code2 className="h-4 w-4" />
-            <span>
-              {isMultiPane && `${t('devModeBannerPane', { number: activeDevPane.slotNumber })} · `}
-              {t('devModeBanner')} ({activeDevPane.url})
-            </span>
-          </div>
-          <button
-            type="button"
-            onClick={() => {
-              const targetId = activeDevPane.paneId;
-              destroyDevPane(targetId);
-              updatePaneRecord(targetId, (rec) => ({ ...rec, devModeUrl: null }));
-              const param = panesByIdRef.current[targetId]?.pluginParam ?? 'topola-oaks';
-              void resolveAndRequestPluginForPane(targetId, param, registryPlugins);
-            }}
-            className="rounded bg-amber-950 px-2.5 py-0.5 text-amber-50 hover:bg-amber-900"
-          >
-            {t('devModeDisconnectBtn')}
-          </button>
-        </div>
-      )}
-
-      {/* Unified Top Navigation Bar (hidden in Minimal / Embed Mode) */}
-      {!embed && (
-        <header
-          data-testid="studio-topbar"
-          className="flex min-h-14 shrink-0 flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-white px-3 py-2 shadow-2xs sm:h-14 sm:flex-nowrap sm:gap-3 sm:px-4 sm:py-0 dark:border-slate-800 dark:bg-slate-900"
-        >
-          <div className="flex min-w-0 flex-1 items-center gap-2 sm:flex-initial sm:gap-3">
-            {isStaticMode ? (
-              <div
-                data-testid="brand-home-static"
-                className="flex shrink-0 items-center gap-2 rounded-lg font-bold tracking-tight text-slate-900 dark:text-slate-100"
-              >
-                <BrandIcon className="h-8 w-8 shrink-0 rounded-lg shadow-xs" />
-                <span className={hasData ? 'hidden lg:inline' : 'inline'}>{t('appTitle')}</span>
-              </div>
-            ) : (
-              <button
-                type="button"
-                data-testid="btn-brand-home"
-                onClick={() => {
-                  if (hasData) {
-                    setDataLoaderOpen(true);
-                  } else {
-                    handleBackToDataLoader();
-                  }
-                }}
-                title={t('backToStartScreen')}
-                aria-label={t('backToStartScreen')}
-                className="flex shrink-0 cursor-pointer items-center gap-2 rounded-lg font-bold tracking-tight text-slate-900 hover:opacity-85 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none dark:text-slate-100"
-              >
-                <BrandIcon className="h-8 w-8 shrink-0 rounded-lg shadow-xs" />
-                <span className={hasData ? 'hidden lg:inline' : 'inline'}>{t('appTitle')}</span>
-              </button>
-            )}
-
-            {hasData && !isStaticMode && (
-              <DatasetSwitcherMenu
-                currentSpec={sourceSpec}
-                currentLabel={sourceInfo?.label ?? t('sourceBtn')}
-                usedCorsProxy={sourceInfo?.usedCorsProxy}
-                loading={sourceLoading}
-                recentDatasets={recentDatasets}
-                onSwitchSource={(spec) => void handleSwitchSource(spec)}
-                onOpenDataLoader={() => setDataLoaderOpen(true)}
-              />
-            )}
-          </div>
-
-          {hasData && (
-            <PersonSearch
-              searchEngine={singletons.searchEngine}
-              dataSource={dataSource}
-              rootPersonId={rootPersonId}
-              onSelectPerson={handleSetRootPerson}
-            />
-          )}
-
-          {/* Right: Layout Picker, Share, Export, Gear Menu */}
-          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
-            {hasData && (
-              <LayoutPicker
-                value={layout.preset}
-                maximized={Boolean(layout.maximizedPaneId)}
-                onChange={handleSelectPreset}
-              />
-            )}
-
-            {hasData && (
-              <button
-                type="button"
-                data-testid="btn-share-link"
-                onClick={() => void handleShareLink()}
-                title={
-                  shareCopied
-                    ? t('shareCopied')
-                    : sourceSpec.kind === 'local'
-                      ? t('shareLocalNotice')
-                      : t('shareTooltip')
-                }
-                aria-label={
-                  shareCopied
-                    ? t('shareCopied')
-                    : sourceSpec.kind === 'local'
-                      ? t('shareLocalNotice')
-                      : t('shareTooltip')
-                }
-                className={`flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none ${
-                  shareCopied
-                    ? 'border-emerald-300 bg-emerald-50 text-emerald-700 dark:border-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300'
-                    : sourceSpec.kind === 'local'
-                      ? 'border-slate-200 bg-slate-50/70 text-slate-500 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-400 dark:hover:bg-slate-800'
-                      : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700'
-                }`}
-              >
-                {shareCopied ? (
-                  <Check className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
-                ) : sourceSpec.kind === 'local' ? (
-                  <Lock className="h-3.5 w-3.5" />
-                ) : (
-                  <Share2 className="h-3.5 w-3.5" />
-                )}
-                <span className="hidden lg:inline">
-                  {shareCopied ? t('shareCopied') : t('shareBtn')}
-                </span>
-              </button>
-            )}
-
-            {hasData && (
-              <DropdownMenu.Root>
-                <DropdownMenu.Trigger asChild>
-                  <button
-                    type="button"
-                    data-testid="btn-export-menu"
-                    title={
-                      isMultiPane && focusedPane.supportedExports.length === 0
-                        ? t('exportNoFormatsForPane', { number: focusedSlotNumber })
-                        : isMultiPane
-                          ? t('exportPaneTooltip', { number: focusedSlotNumber })
-                          : t('exportTooltip')
-                    }
-                    aria-label={
-                      isMultiPane
-                        ? t('exportPaneTooltip', { number: focusedSlotNumber })
-                        : t('exportTooltip')
-                    }
-                    aria-busy={Boolean(focusedExportingFormat) || undefined}
-                    disabled={
-                      focusedPane.paneState !== 'ready' ||
-                      focusedPane.supportedExports.length === 0 ||
-                      Boolean(focusedExportingFormat)
-                    }
-                    className="flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none disabled:opacity-40 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
-                  >
-                    {focusedExportingFormat ? (
-                      <Loader2 className="h-3.5 w-3.5 animate-spin text-blue-600 dark:text-blue-400" />
-                    ) : (
-                      <Download className="h-3.5 w-3.5" />
-                    )}
-                    <span className="hidden md:inline">
-                      {focusedExportingFormat ? t('exportingBtn') : t('exportBtn')}
-                    </span>
-                    {isMultiPane && (
-                      <span
-                        className={`hidden h-4 min-w-4 items-center justify-center rounded px-1 text-[9.5px] font-bold md:inline-flex ${getPaneBadgeStyle(focusedSlotNumber).badgeBg} ${getPaneBadgeStyle(focusedSlotNumber).badgeText}`}
-                      >
-                        {focusedSlotNumber}
-                      </span>
-                    )}
-                  </button>
-                </DropdownMenu.Trigger>
-                <DropdownMenu.Portal>
-                  <DropdownMenu.Content
-                    align="end"
-                    sideOffset={6}
-                    className="z-50 min-w-[180px] rounded-xl border border-slate-200 bg-white p-1.5 shadow-xl dark:border-slate-700 dark:bg-slate-900 dark:shadow-black/50"
-                  >
-                    {isMultiPane && (
-                      <div className="mb-1 border-b border-slate-100 px-2.5 py-1 text-[10.5px] font-semibold text-slate-500 dark:border-slate-800 dark:text-slate-400">
-                        {t('exportPaneHeader', {
-                          number: focusedSlotNumber,
-                          title: paneTitles[focusedPaneId] ?? focusedPane.pluginParam,
-                        })}
-                      </div>
-                    )}
-                    {focusedPane.supportedExports.map((fmt) => (
-                      <DropdownMenu.Item
-                        key={fmt}
-                        data-testid={`export-option-${fmt}`}
-                        disabled={Boolean(focusedExportingFormat)}
-                        onSelect={() => void handleExport(focusedPaneId, fmt)}
-                        className="flex cursor-pointer items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium text-slate-800 outline-none data-[disabled]:pointer-events-none data-[disabled]:opacity-50 data-[highlighted]:bg-blue-50 data-[highlighted]:text-blue-700 dark:text-slate-200 dark:data-[highlighted]:bg-blue-950/60 dark:data-[highlighted]:text-blue-300"
-                      >
-                        {fmt === 'print-html' ? (
-                          <Printer className="h-3.5 w-3.5" />
-                        ) : (
-                          <Download className="h-3.5 w-3.5" />
-                        )}
-                        {fmt === 'svg'
-                          ? t('exportSvg')
-                          : fmt === 'png'
-                            ? t('exportPng')
-                            : fmt === 'pdf'
-                              ? t('exportPdf')
-                              : t('exportPrint')}
-                      </DropdownMenu.Item>
-                    ))}
-                  </DropdownMenu.Content>
-                </DropdownMenu.Portal>
-              </DropdownMenu.Root>
-            )}
-
-            {onWikiTreeAuthHost && !isStaticMode && (
-              <WikiTreeAccountMenu
-                user={wtUser}
-                authChecking={wtAuthChecking}
-                watchlist={wtWatchlist}
-                watchlistTotal={wtWatchlistTotal}
-                watchlistLoading={wtWatchlistLoading}
-                watchlistError={wtWatchlistError}
-                loadingSource={sourceLoading}
-                onLogin={handleWikiTreeLogin}
-                onLogout={handleWikiTreeLogout}
-                onOpenProfile={(wikitreeId) =>
-                  void handleSwitchSource({ kind: 'wikitree', wikitreeId })
-                }
-                onRefreshWatchlist={() => void loadWikiTreeWatchlist()}
-              />
-            )}
-
-            <button
-              type="button"
-              data-testid="btn-theme-toggle"
-              onClick={handleToggleTheme}
-              title={effectiveTheme === 'dark' ? t('themeToggleToLight') : t('themeToggleToDark')}
-              aria-label={
-                effectiveTheme === 'dark' ? t('themeToggleToLight') : t('themeToggleToDark')
-              }
-              aria-pressed={effectiveTheme === 'dark'}
-              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 transition hover:border-slate-300 hover:bg-slate-50 hover:text-slate-900 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:border-slate-600 dark:hover:bg-slate-700 dark:hover:text-slate-100"
-            >
-              {effectiveTheme === 'dark' ? (
-                <Sun className="h-4 w-4" />
-              ) : (
-                <Moon className="h-4 w-4" />
-              )}
-            </button>
-
-            <StudioSettingsMenu
-              onLocaleChange={handleLocaleChange}
-              theme={theme}
-              onThemeChange={handleThemeChange}
-              hasData={hasData}
-              layoutPreset={layout.preset}
-              onSelectPreset={handleSelectPreset}
-              onOpenCatalog={() => setCatalogModalOpen(true)}
-              approvals={approvals}
-              onRevokeApproval={(key) => {
-                setApprovals(revokePluginApproval(key));
-                evictInactiveUnapprovedPanes();
-              }}
-              onClearApprovals={() => {
-                setApprovals(clearAllPluginApprovals());
-                evictInactiveUnapprovedPanes();
-              }}
-            />
-          </div>
-        </header>
-      )}
-
-      {/* WikiTree CORS Proxy Info Banner (shown when viewing WikiTree via proxy off apps.wikitree.com) */}
-      {!embed &&
-        hasData &&
-        sourceSpec.kind === 'wikitree' &&
-        sourceInfo?.usedCorsProxy &&
-        !dismissedWikiTreeProxyBanner && (
-          <div
-            data-testid="wikitree-proxy-banner"
-            role="status"
-            className="flex items-center justify-between gap-3 border-b border-amber-200 bg-amber-50 px-4 py-1.5 text-xs text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/60 dark:text-amber-200"
-          >
-            <p className="leading-snug">
-              {t('wikitreeCorsProxyBannerPrefix')}{' '}
-              <a
-                href={buildWikiTreeStudioHref(sourceSpec.wikitreeId)}
-                target="_blank"
-                rel="noopener noreferrer"
-                data-testid="wikitree-proxy-banner-link"
-                className="inline-flex items-center gap-1 font-semibold text-amber-950 underline decoration-amber-600/60 underline-offset-2 hover:text-blue-700 dark:text-amber-100 dark:decoration-amber-400/60 dark:hover:text-blue-300"
-              >
-                {t('wikitreeCorsProxyLinkLabel')}
-                <ExternalLink className="h-3 w-3 shrink-0" />
-              </a>
-              .
-            </p>
-            <button
-              type="button"
-              onClick={() => setDismissedWikiTreeProxyBanner(true)}
-              aria-label={t('dismiss')}
-              className="shrink-0 rounded p-0.5 text-amber-700 hover:bg-amber-100 hover:text-amber-950 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none dark:text-amber-300 dark:hover:bg-amber-900/50 dark:hover:text-amber-100"
-            >
-              <X className="h-3.5 w-3.5" />
-            </button>
-          </div>
-        )}
+      <StudioTopBar
+        embed={embed}
+        isStaticMode={isStaticMode}
+        hasData={hasData}
+        isMultiPane={isMultiPane}
+        sourceSpec={sourceSpec}
+        sourceLabel={sourceInfo?.label ?? t('sourceBtn')}
+        usedCorsProxy={sourceInfo?.usedCorsProxy}
+        sourceLoading={sourceLoading}
+        recentDatasets={recentDatasets}
+        searchEngine={singletons.searchEngine}
+        dataSource={dataSource}
+        rootPersonId={rootPersonId}
+        layoutPreset={layout.preset}
+        maximized={Boolean(layout.maximizedPaneId)}
+        shareCopied={shareCopied}
+        focusedPaneId={focusedPaneId}
+        focusedSlotNumber={focusedSlotNumber}
+        focusedPaneTitle={paneTitles[focusedPaneId] ?? focusedPane.pluginParam}
+        focusedPaneReady={focusedPane.paneState === 'ready'}
+        focusedSupportedExports={focusedPane.supportedExports}
+        focusedExportingFormat={focusedExportingFormat}
+        onWikiTreeAuthHost={onWikiTreeAuthHost}
+        wtUser={wtUser}
+        wtAuthChecking={wtAuthChecking}
+        wtWatchlist={wtWatchlist}
+        wtWatchlistTotal={wtWatchlistTotal}
+        wtWatchlistLoading={wtWatchlistLoading}
+        wtWatchlistError={wtWatchlistError}
+        theme={theme}
+        effectiveTheme={effectiveTheme}
+        approvals={approvals}
+        activeDevPane={activeDevPane}
+        showWikiTreeProxyBanner={
+          !embed &&
+          hasData &&
+          sourceSpec.kind === 'wikitree' &&
+          Boolean(sourceInfo?.usedCorsProxy) &&
+          !dismissedWikiTreeProxyBanner
+        }
+        onDisconnectDevPane={handleDisconnectDevPane}
+        onBrandHomeClick={handleBrandHomeClick}
+        onSwitchSource={handleSwitchSourceDirect}
+        onOpenDataLoader={handleOpenDataLoader}
+        onSetRootPerson={handleSetRootPerson}
+        onSelectPreset={handleSelectPreset}
+        onShareLink={() => void handleShareLink()}
+        onExport={handleExportPane}
+        onWikiTreeLogin={handleWikiTreeLogin}
+        onWikiTreeLogout={handleWikiTreeLogout}
+        onRefreshWatchlist={handleRefreshWatchlist}
+        onToggleTheme={handleToggleTheme}
+        onLocaleChange={handleLocaleChange}
+        onThemeChange={handleThemeChange}
+        onOpenCatalog={handleOpenCatalog}
+        onRevokeApproval={handleRevokeApproval}
+        onClearApprovals={handleClearApprovals}
+        onDismissWikiTreeProxyBanner={handleDismissWikiTreeProxyBanner}
+      />
 
       {/* Mobile / Narrow Viewport 1-Click Visualization Bar (< md) */}
       {!embed && allPlugins.length > 0 && (
@@ -3203,8 +1912,8 @@ export function App() {
           hasData={hasData}
           devModeActive={Boolean(focusedPane.devModeUrl)}
           onSelectPlugin={handleSelectRegistryPlugin}
-          onShowPluginInfo={(entry) => setInfoModalPlugin(entry)}
-          onOpenCatalog={() => setCatalogModalOpen(true)}
+          onShowPluginInfo={handleShowPluginInfo}
+          onOpenCatalog={handleOpenCatalog}
         />
       )}
 
@@ -3223,64 +1932,25 @@ export function App() {
             onToggleCollapse={handleToggleRail}
             onSelectPlugin={handleSelectRegistryPlugin}
             onOpenInSplit={handleOpenPluginInSplit}
-            onShowPluginInfo={(entry) => setInfoModalPlugin(entry)}
-            onOpenCatalog={() => setCatalogModalOpen(true)}
+            onShowPluginInfo={handleShowPluginInfo}
+            onOpenCatalog={handleOpenCatalog}
             onRemoveCustomPlugin={handleRemoveCustomPlugin}
           />
         )}
 
-        {/* Embed Mode Compact Overlay */}
         {embed && (
-          <div
-            data-testid="embed-overlay"
-            className="absolute top-3 left-3 z-30 flex items-center gap-2 rounded-xl border border-slate-200/90 bg-white/95 p-1.5 shadow-md backdrop-blur-xs dark:border-slate-700/90 dark:bg-slate-900/95"
-          >
-            <PersonSearch
-              compact
-              searchEngine={singletons.searchEngine}
-              dataSource={dataSource}
-              rootPersonId={rootPersonId}
-              onSelectPerson={handleSetRootPerson}
-            />
-            {focusedPane.supportedExports.length > 0 && (
-              <button
-                type="button"
-                disabled={focusedPane.paneState !== 'ready' || Boolean(focusedExportingFormat)}
-                onClick={() =>
-                  void handleExport(
-                    focusedPaneId,
-                    focusedPane.supportedExports.includes('svg')
-                      ? 'svg'
-                      : focusedPane.supportedExports[0]!,
-                  )
-                }
-                title={
-                  focusedPane.supportedExports.includes('svg') ? t('exportSvg') : t('exportTooltip')
-                }
-                aria-label={
-                  focusedPane.supportedExports.includes('svg') ? t('exportSvg') : t('exportTooltip')
-                }
-                className="rounded-lg border border-slate-200 p-1.5 text-slate-600 hover:bg-slate-100 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none disabled:opacity-40 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
-              >
-                {focusedExportingFormat ? (
-                  <Loader2 className="h-4 w-4 animate-spin text-blue-600 dark:text-blue-400" />
-                ) : (
-                  <Download className="h-4 w-4" />
-                )}
-              </button>
-            )}
-            <a
-              href={fullStudioHref}
-              target="_blank"
-              rel="noopener noreferrer"
-              data-testid="embed-open-full"
-              title={t('embedOpenFull')}
-              aria-label={t('embedOpenFull')}
-              className="rounded-lg border border-slate-200 p-1.5 text-slate-600 hover:bg-slate-100 hover:text-blue-700 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-blue-300"
-            >
-              <ExternalLink className="h-4 w-4" />
-            </a>
-          </div>
+          <EmbedModeOverlay
+            searchEngine={singletons.searchEngine}
+            dataSource={dataSource}
+            rootPersonId={rootPersonId}
+            focusedPaneId={focusedPaneId}
+            focusedPaneReady={focusedPane.paneState === 'ready'}
+            focusedSupportedExports={focusedPane.supportedExports}
+            focusedExportingFormat={focusedExportingFormat}
+            fullStudioHref={fullStudioHref}
+            onSelectPerson={handleSetRootPerson}
+            onExport={handleExportPane}
+          />
         )}
 
         {/* Center Column: Contextual Quick-Config Bar + SplitLayout / Data Loader */}
@@ -3290,14 +1960,7 @@ export function App() {
               schema={settingsTargetPane.settingsSchema}
               values={settingsTargetPane.settings}
               drawerOpen={settingsDrawerOpen}
-              paneBadge={
-                isMultiPane
-                  ? {
-                      slotNumber: settingsTargetSlotNumber,
-                      title: paneTitles[settingsTargetPaneId] ?? settingsTargetPane.pluginParam,
-                    }
-                  : null
-              }
+              paneBadge={settingsTargetPaneBadge}
               onChange={(next) => handleSettingsChangeForPane(settingsTargetPaneId, next)}
               onResetDefaults={() => handleResetSettingsForPane(settingsTargetPaneId)}
               onToggleDrawer={() => setSettingsDrawerOpen((v) => !v)}
@@ -3342,7 +2005,7 @@ export function App() {
                       onRegisterContainer={registerPaneContainer}
                       onFocus={focusPane}
                       onSelectPlugin={handleSelectPanePlugin}
-                      onExport={(id, fmt) => void handleExport(id, fmt)}
+                      onExport={handleExportPane}
                       onToggleMaximize={handleToggleMaximize}
                       onClose={handleClosePane}
                       onReload={handleReloadPane}
@@ -3372,23 +2035,17 @@ export function App() {
                 onWikiTreeLogin={handleWikiTreeLogin}
                 loading={sourceLoading}
                 error={sourceError}
-                onClearError={() => {
-                  setSourceError(null);
-                  setCorsRetrySpec(null);
-                  setWtAuthPromptForError(false);
-                }}
+                onClearError={clearSourceErrors}
                 onUploadFile={(f) => handleUploadFile(f)}
                 onSelectSource={(spec) =>
                   void handleSwitchSource(spec, { openLoaderOnError: false })
                 }
-                onDeleteStoredTree={(id) => void handleDeleteStoredTree(id)}
+                onDeleteStoredTree={(id) => void handleDeleteStoredTree(id, handleBackToDataLoader)}
                 onCancel={
                   hasData
                     ? () => {
                         setDataLoaderOpen(false);
-                        setSourceError(null);
-                        setCorsRetrySpec(null);
-                        setWtAuthPromptForError(false);
+                        clearSourceErrors();
                       }
                     : undefined
                 }
@@ -3404,8 +2061,10 @@ export function App() {
               />
             )}
 
-            {((sourceLoading && (hasData || isStaticMode)) ||
-              (isStaticMode && initialBooting && !hasData)) && <WorkspaceLoadingOverlay />}
+            {((sourceLoading && (hasData || isStaticMode || embed)) ||
+              ((isStaticMode || embed) && initialBooting && !hasData)) && (
+              <WorkspaceLoadingOverlay />
+            )}
           </div>
         </div>
 
@@ -3418,14 +2077,7 @@ export function App() {
               schema={settingsTargetPane.settingsSchema}
               values={settingsTargetPane.settings}
               isMultiPane={isMultiPane}
-              paneBadge={
-                isMultiPane
-                  ? {
-                      slotNumber: settingsTargetSlotNumber,
-                      title: paneTitles[settingsTargetPaneId] ?? settingsTargetPane.pluginParam,
-                    }
-                  : null
-              }
+              paneBadge={settingsTargetPaneBadge}
               onChange={(next) => handleSettingsChangeForPane(settingsTargetPaneId, next)}
               onResetDefaults={() => handleResetSettingsForPane(settingsTargetPaneId)}
             />
@@ -3435,11 +2087,8 @@ export function App() {
 
       <WorkspaceOverlays
         draggingFile={draggingFile}
-        onDragLeaveBackdrop={() => {
-          dragDepthRef.current = 0;
-          setDraggingFile(false);
-        }}
-        onDropFile={(file) => globalDropHandlerRef.current(file)}
+        onDragLeaveBackdrop={resetDrag}
+        onDropFile={(file) => globalDropRef.current(file)}
         workspaceToastError={workspaceToastError}
         onDismissToastError={() => setWorkspaceToastError(null)}
         workspaceToastInfo={workspaceToastInfo}
@@ -3463,7 +2112,7 @@ export function App() {
                 ? (entry) => handleSelectPanePlugin(focusedPaneId, entry)
                 : handleSelectRegistryPlugin
             }
-            onShowPluginInfo={(entry) => setInfoModalPlugin(entry)}
+            onShowPluginInfo={handleShowPluginInfo}
             onRemoveCustomPlugin={handleRemoveCustomPlugin}
             onLoadCustomManifest={async (manifestUrl) => {
               setCatalogModalOpen(false);
@@ -3483,7 +2132,7 @@ export function App() {
               void resolveAndRequestPluginForPane(
                 layoutRef.current.focusedPaneId,
                 manifestUrl,
-                registryPlugins,
+                registryPluginsRef.current,
                 {
                   overrideSource,
                   settings: {},
@@ -3494,14 +2143,8 @@ export function App() {
             }}
             onConnectDevMode={(url) => void handleConnectDevMode(url)}
             onDisconnectDevMode={() => {
-              const targetId = focusedPaneId;
-              destroyDevPane(targetId);
-              updatePaneRecord(targetId, (rec) => ({ ...rec, devModeUrl: null }));
               setCatalogModalOpen(false);
-              if (dataSourceRef.current) {
-                const param = panesByIdRef.current[targetId]?.pluginParam ?? 'topola-oaks';
-                void resolveAndRequestPluginForPane(targetId, param, registryPlugins);
-              }
+              handleDisconnectDevPane(focusedPaneId);
             }}
           />
         )}

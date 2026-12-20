@@ -1,0 +1,219 @@
+import type { ThemeMode } from '@oaksjs/plugin/types';
+import type { DataSource, PaneSession } from '@oaksjs/shell';
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type Dispatch,
+  type MutableRefObject,
+  type SetStateAction,
+} from 'react';
+import { getLeafPaneIds, type PaneId, type WorkspaceLayout } from '../lib/layout.js';
+import {
+  applyThemeToDocument,
+  loadSavedTheme,
+  resolveEffectiveTheme,
+  saveTheme,
+  type StudioTheme,
+} from '../lib/theme.js';
+import type { WarmPaneEntry } from './usePanePool.js';
+
+/** Manages Studio theme preference (`system` / `light` / `dark`) and propagates changes to mounted panes. */
+export function useStudioTheme(
+  getAllActivePaneSessions: () => Array<{
+    paneId: PaneId;
+    session: PaneSession;
+    entry?: WarmPaneEntry;
+  }>,
+) {
+  const [theme, setTheme] = useState<StudioTheme>(() => loadSavedTheme());
+  const [effectiveTheme, setEffectiveTheme] = useState<ThemeMode>(() =>
+    resolveEffectiveTheme(loadSavedTheme()),
+  );
+  const effectiveThemeRef = useRef<ThemeMode>(effectiveTheme);
+  effectiveThemeRef.current = effectiveTheme;
+
+  useEffect(() => {
+    const syncTheme = () => {
+      const effective = applyThemeToDocument(theme);
+      setEffectiveTheme(effective);
+      effectiveThemeRef.current = effective;
+      for (const active of getAllActivePaneSessions()) {
+        active.session.setTheme(effective);
+        if (active.entry) active.entry.theme = effective;
+      }
+    };
+    syncTheme();
+    if (theme !== 'system' || typeof window === 'undefined' || !window.matchMedia) return;
+    const mq = window.matchMedia('(prefers-color-scheme: dark)');
+    mq.addEventListener('change', syncTheme);
+    return () => mq.removeEventListener('change', syncTheme);
+  }, [getAllActivePaneSessions, theme]);
+
+  const handleThemeChange = useCallback((nextTheme: StudioTheme) => {
+    setTheme(nextTheme);
+    saveTheme(nextTheme);
+  }, []);
+
+  const handleToggleTheme = useCallback(() => {
+    const nextTheme: StudioTheme = effectiveThemeRef.current === 'dark' ? 'light' : 'dark';
+    handleThemeChange(nextTheme);
+  }, [handleThemeChange]);
+
+  return { theme, effectiveTheme, effectiveThemeRef, handleThemeChange, handleToggleTheme };
+}
+
+/** Tracks global window file drag-and-drop and invokes `onDropFile` when a file is dropped anywhere. */
+export function useGlobalFileDrop(disabled: boolean, onDropFile: (file: File) => void) {
+  const [draggingFile, setDraggingFile] = useState(false);
+  const dragDepthRef = useRef(0);
+  const handlerRef = useRef(onDropFile);
+  handlerRef.current = onDropFile;
+
+  const resetDrag = useCallback(() => {
+    dragDepthRef.current = 0;
+    setDraggingFile(false);
+  }, []);
+
+  useEffect(() => {
+    if (disabled) return;
+    const onDragEnter = (e: DragEvent) => {
+      if (e.dataTransfer?.types.includes('Files')) {
+        dragDepthRef.current += 1;
+        setDraggingFile(true);
+      }
+    };
+    const onDragLeave = () => {
+      dragDepthRef.current = Math.max(0, dragDepthRef.current - 1);
+      if (dragDepthRef.current === 0) setDraggingFile(false);
+    };
+    const onDragOver = (e: DragEvent) => {
+      if (e.dataTransfer?.types.includes('Files')) {
+        e.preventDefault();
+      }
+    };
+    const onDrop = (e: DragEvent) => {
+      if (e.dataTransfer?.files && e.dataTransfer.files.length > 0) {
+        e.preventDefault();
+        dragDepthRef.current = 0;
+        setDraggingFile(false);
+        const file = e.dataTransfer.files[0];
+        if (file) handlerRef.current(file);
+      }
+    };
+    window.addEventListener('dragenter', onDragEnter);
+    window.addEventListener('dragleave', onDragLeave);
+    window.addEventListener('dragover', onDragOver);
+    window.addEventListener('drop', onDrop);
+    return () => {
+      window.removeEventListener('dragenter', onDragEnter);
+      window.removeEventListener('dragleave', onDragLeave);
+      window.removeEventListener('dragover', onDragOver);
+      window.removeEventListener('drop', onDrop);
+    };
+  }, [disabled]);
+
+  return { draggingFile, resetDrag };
+}
+
+/**
+ * Detects clicks inside sandboxed plugin iframes (including direct iframe-to-iframe switches),
+ * pausing the fallback check while the browser tab is hidden to avoid background wakeups.
+ */
+export function useIframeFocusSync(
+  visiblePaneCount: number,
+  paneContainersRef: MutableRefObject<Map<PaneId, HTMLDivElement>>,
+  layoutRef: MutableRefObject<WorkspaceLayout>,
+  setLayout: Dispatch<SetStateAction<WorkspaceLayout>>,
+) {
+  useEffect(() => {
+    if (visiblePaneCount <= 1) return;
+    const syncFocusFromActiveIframe = () => {
+      if (document.hidden) return;
+      const activeEl = document.activeElement;
+      if (!(activeEl instanceof HTMLIFrameElement)) return;
+      for (const [paneId, container] of paneContainersRef.current.entries()) {
+        if (container.contains(activeEl)) {
+          setLayout((prev) => {
+            if (prev.focusedPaneId === paneId) return prev;
+            const next = { ...prev, focusedPaneId: paneId };
+            layoutRef.current = next;
+            return next;
+          });
+          break;
+        }
+      }
+    };
+    let interval: number | null = null;
+    const startPolling = () => {
+      if (interval === null && !document.hidden) {
+        interval = window.setInterval(syncFocusFromActiveIframe, 200);
+      }
+    };
+    const stopPolling = () => {
+      if (interval !== null) {
+        window.clearInterval(interval);
+        interval = null;
+      }
+    };
+    const onVisibilityChange = () => {
+      if (document.hidden) {
+        stopPolling();
+      } else {
+        syncFocusFromActiveIframe();
+        startPolling();
+      }
+    };
+    window.addEventListener('blur', syncFocusFromActiveIframe);
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    startPolling();
+    return () => {
+      window.removeEventListener('blur', syncFocusFromActiveIframe);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      stopPolling();
+    };
+  }, [layoutRef, paneContainersRef, setLayout, visiblePaneCount]);
+}
+
+/** Handles workspace-level keyboard shortcuts: Escape restores a maximized pane; Alt+1/2/3 focuses panes. */
+export function useWorkspaceShortcuts(options: {
+  layoutRef: MutableRefObject<WorkspaceLayout>;
+  setLayout: Dispatch<SetStateAction<WorkspaceLayout>>;
+  dataSourceRef: MutableRefObject<DataSource | null>;
+  modalOpen: boolean;
+}) {
+  const { layoutRef, setLayout, dataSourceRef, modalOpen } = options;
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && layoutRef.current.maximizedPaneId && !modalOpen) {
+        e.preventDefault();
+        setLayout((prev) => {
+          if (!prev.maximizedPaneId) return prev;
+          const next = { ...prev, maximizedPaneId: null };
+          layoutRef.current = next;
+          return next;
+        });
+        return;
+      }
+
+      if (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && dataSourceRef.current) {
+        const idx = Number(e.key) - 1;
+        const leafIds = getLeafPaneIds(layoutRef.current.root);
+        if (idx >= 0 && idx < leafIds.length) {
+          const targetId = leafIds[idx]!;
+          e.preventDefault();
+          setLayout((prev) => {
+            if (prev.focusedPaneId === targetId) return prev;
+            const next = { ...prev, focusedPaneId: targetId };
+            layoutRef.current = next;
+            return next;
+          });
+        }
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [dataSourceRef, layoutRef, modalOpen, setLayout]);
+}

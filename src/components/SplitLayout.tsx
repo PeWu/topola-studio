@@ -13,6 +13,7 @@ import {
   clampRatio,
   getLeafPaneIds,
   getPaneBadgeStyle,
+  updateSplitRatio,
   type LayoutNode,
   type PaneId,
   type WorkspaceLayout,
@@ -238,7 +239,14 @@ export function SplitLayout({
 }: Props) {
   const { t } = useTranslation();
   const isNarrowViewport = useIsNarrowViewport();
-  const [dragState, setDragState] = useState<DragState | null>(null);
+  const dragRef = useRef<(DragState & { lastRatio: number | null }) | null>(null);
+  const rafRef = useRef<number | null>(null);
+  const [activeDrag, setActiveDrag] = useState<{
+    splitId: string;
+    direction: 'horizontal' | 'vertical';
+  } | null>(null);
+  const [showDragShield, setShowDragShield] = useState(false);
+  const [draftSplit, setDraftSplit] = useState<{ splitId: string; ratio: number } | null>(null);
   const [canvasSize, setCanvasSize] = useState<{ width: number; height: number }>({
     width: 0,
     height: 0,
@@ -273,11 +281,19 @@ export function SplitLayout({
     leafIds.length > 1 &&
     (isNarrowViewport || (canvasSize.width > 0 && canvasSize.width < COMPACT_TABS_CANVAS_MIN_PX));
 
+  const effectiveRoot = useMemo(
+    () =>
+      draftSplit
+        ? updateSplitRatio(layout.root, draftSplit.splitId, draftSplit.ratio)
+        : layout.root,
+    [draftSplit, layout.root],
+  );
+
   const { leafRects, handles } = useMemo(() => {
     const rects = new Map<PaneId, LeafBox>();
     const splitHandles: HandleGeometry[] = [];
     computeLayoutGeometry(
-      layout.root,
+      effectiveRoot,
       {
         left: 0,
         top: 0,
@@ -293,7 +309,7 @@ export function SplitLayout({
       splitHandles,
     );
     return { leafRects: rects, handles: splitHandles };
-  }, [canvasSize, layout.root]);
+  }, [canvasSize, effectiveRoot]);
 
   const handleStartDrag = useCallback(
     (
@@ -305,7 +321,12 @@ export function SplitLayout({
       if (e.button !== 0) return;
       const canvasRect = canvasRef.current?.getBoundingClientRect();
       if (!canvasRect) return;
-      setDragState({
+      try {
+        (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+      } catch {
+        // ignore synthetic pointer events without an active pointerId
+      }
+      dragRef.current = {
         splitId,
         direction,
         containerRect: {
@@ -317,7 +338,9 @@ export function SplitLayout({
         startX: e.clientX,
         startY: e.clientY,
         active: false,
-      });
+        lastRatio: null,
+      };
+      setActiveDrag({ splitId, direction });
     },
     [],
   );
@@ -348,22 +371,47 @@ export function SplitLayout({
   );
 
   useEffect(() => {
-    if (!dragState) return;
+    if (!activeDrag) return;
     const onPointerMove = (e: PointerEvent) => {
-      const { containerRect, direction, splitId, startX, startY, active } = dragState;
-      if (!active) {
-        if (Math.hypot(e.clientX - startX, e.clientY - startY) < 3) return;
-        setDragState((prev) => (prev ? { ...prev, active: true } : null));
+      const drag = dragRef.current;
+      if (!drag) return;
+      if (!drag.active) {
+        if (Math.hypot(e.clientX - drag.startX, e.clientY - drag.startY) < 3) return;
+        drag.active = true;
+        setShowDragShield(true);
       }
-      const total = direction === 'horizontal' ? containerRect.width : containerRect.height;
+      const total =
+        drag.direction === 'horizontal' ? drag.containerRect.width : drag.containerRect.height;
       if (total <= 0) return;
       const offset =
-        direction === 'horizontal' ? e.clientX - containerRect.left : e.clientY - containerRect.top;
-      const rawRatio = offset / total;
-      onResizeSplit(splitId, clampSplitRatioForCanvas(rawRatio, direction, total));
+        drag.direction === 'horizontal'
+          ? e.clientX - drag.containerRect.left
+          : e.clientY - drag.containerRect.top;
+      const clamped = clampSplitRatioForCanvas(offset / total, drag.direction, total);
+      drag.lastRatio = clamped;
+      if (rafRef.current === null) {
+        rafRef.current = window.requestAnimationFrame(() => {
+          rafRef.current = null;
+          const current = dragRef.current;
+          if (current && current.lastRatio !== null) {
+            setDraftSplit({ splitId: current.splitId, ratio: current.lastRatio });
+          }
+        });
+      }
     };
     const onPointerUp = () => {
-      setDragState(null);
+      if (rafRef.current !== null) {
+        window.cancelAnimationFrame(rafRef.current);
+        rafRef.current = null;
+      }
+      const drag = dragRef.current;
+      dragRef.current = null;
+      setActiveDrag(null);
+      setShowDragShield(false);
+      setDraftSplit(null);
+      if (drag && drag.lastRatio !== null) {
+        onResizeSplit(drag.splitId, drag.lastRatio);
+      }
     };
     window.addEventListener('pointermove', onPointerMove);
     window.addEventListener('pointerup', onPointerUp);
@@ -372,15 +420,18 @@ export function SplitLayout({
       window.removeEventListener('pointermove', onPointerMove);
       window.removeEventListener('pointerup', onPointerUp);
       window.removeEventListener('pointercancel', onPointerUp);
+      if (rafRef.current !== null) {
+        window.cancelAnimationFrame(rafRef.current);
+        rafRef.current = null;
+      }
     };
-  }, [dragState, onResizeSplit]);
+  }, [activeDrag, onResizeSplit]);
 
-  const singleVisiblePaneId: PaneId | null =
-    layout.maximizedPaneId && leafIds.includes(layout.maximizedPaneId)
+  const singleVisiblePaneId: PaneId | null = isCompactTabs
+    ? layout.focusedPaneId
+    : layout.maximizedPaneId && leafIds.includes(layout.maximizedPaneId)
       ? layout.maximizedPaneId
-      : isCompactTabs
-        ? layout.focusedPaneId
-        : null;
+      : null;
 
   return (
     <div className="relative flex h-full min-h-0 w-full min-w-0 flex-col">
@@ -401,7 +452,7 @@ export function SplitLayout({
                   role="presentation"
                   className={`inline-flex shrink-0 items-center overflow-hidden rounded-lg border transition ${
                     active
-                      ? `${badge.focusTabBorder} bg-white ${badge.focusTabText} shadow-2xs dark:bg-slate-800 dark:text-blue-200`
+                      ? `${badge.focusTabBorder} bg-white ${badge.focusTabText} shadow-2xs dark:bg-slate-800`
                       : 'border-slate-200 bg-slate-100/70 text-slate-600 hover:bg-white dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-300 dark:hover:bg-slate-800'
                   }`}
                 >
@@ -525,25 +576,25 @@ export function SplitLayout({
                 handle.direction === 'horizontal'
                   ? 'cursor-col-resize before:-inset-x-1 before:inset-y-0'
                   : 'cursor-row-resize before:inset-x-0 before:-inset-y-1'
-              } ${dragState?.splitId === handle.splitId ? 'bg-blue-500 dark:bg-blue-500' : ''}`}
+              } ${activeDrag?.splitId === handle.splitId ? 'bg-blue-500 dark:bg-blue-500' : ''}`}
             >
               <span
                 aria-hidden="true"
                 className={`rounded-full bg-slate-400 transition-colors group-hover:bg-white group-focus-visible:bg-white dark:bg-slate-600 ${
                   handle.direction === 'horizontal' ? 'h-7 w-0.5' : 'h-0.5 w-7'
-                } ${dragState?.splitId === handle.splitId ? 'bg-white dark:bg-white' : ''}`}
+                } ${activeDrag?.splitId === handle.splitId ? 'bg-white dark:bg-white' : ''}`}
               />
             </div>
           ))}
       </div>
 
       {/* Full-screen pointer shield while dragging a splitter so iframes never steal pointer events */}
-      {dragState?.active && (
+      {showDragShield && activeDrag && (
         <div
           aria-hidden="true"
           data-testid="split-drag-shield"
           className={`fixed inset-0 z-50 ${
-            dragState.direction === 'horizontal' ? 'cursor-col-resize' : 'cursor-row-resize'
+            activeDrag.direction === 'horizontal' ? 'cursor-col-resize' : 'cursor-row-resize'
           }`}
         />
       )}

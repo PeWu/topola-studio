@@ -100,7 +100,7 @@ export function PluginCatalogModal({
               <button
                 type="button"
                 aria-label={t('closeLabel')}
-                className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+                className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none dark:hover:bg-slate-800 dark:hover:text-slate-200"
               >
                 <X className="h-5 w-5" />
               </button>
@@ -237,7 +237,7 @@ export function PluginCatalogModal({
                             title={t('removeCustomPlugin')}
                             aria-label={`${t('removeCustomPlugin')}: ${localized.title}`}
                             onClick={() => onRemoveCustomPlugin(plugin.customManifestUrl!)}
-                            className="rounded-lg p-1 text-slate-400 hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-950/60 dark:hover:text-red-400"
+                            className="rounded-lg p-1 text-slate-400 hover:bg-red-50 hover:text-red-600 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none dark:hover:bg-red-950/60 dark:hover:text-red-400"
                           >
                             <X className="h-3.5 w-3.5" />
                           </button>
@@ -246,7 +246,7 @@ export function PluginCatalogModal({
                           type="button"
                           data-testid={`select-plugin-${plugin.id}`}
                           onClick={() => onSelectRegistryPlugin(plugin)}
-                          className={`rounded-lg px-3 py-1 text-xs font-semibold ${
+                          className={`rounded-lg px-3 py-1 text-xs font-semibold focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none ${
                             isActive
                               ? 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-200'
                               : 'bg-blue-600 text-white hover:bg-blue-700'
@@ -264,6 +264,14 @@ export function PluginCatalogModal({
                 </div>
               );
             })}
+            {filteredPlugins.length === 0 && filter.trim() && (
+              <p
+                data-testid="catalog-no-matches"
+                className="col-span-full rounded-xl border border-dashed border-slate-200 px-4 py-6 text-center text-xs text-slate-500 dark:border-slate-700 dark:text-slate-400"
+              >
+                {t('catalogNoMatches')}
+              </p>
+            )}
           </div>
 
           {/* Custom Manifest URL */}
@@ -294,7 +302,7 @@ export function PluginCatalogModal({
                 type="submit"
                 data-testid="btn-load-custom-manifest"
                 disabled={!customUrl.trim()}
-                className="rounded-lg bg-slate-900 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-50 dark:bg-slate-100 dark:text-slate-900 dark:hover:bg-slate-200"
+                className="rounded-lg bg-slate-900 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none disabled:opacity-50 dark:bg-slate-100 dark:text-slate-900 dark:hover:bg-slate-200"
               >
                 {t('customManifestBtn')}
               </button>
@@ -332,7 +340,7 @@ export function PluginCatalogModal({
                 <button
                   type="button"
                   onClick={onDisconnectDevMode}
-                  className="rounded-lg bg-amber-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-amber-800"
+                  className="rounded-lg bg-amber-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-amber-800 focus-visible:ring-2 focus-visible:ring-amber-500 focus-visible:outline-none"
                 >
                   {t('devModeDisconnectBtn')}
                 </button>
@@ -340,7 +348,7 @@ export function PluginCatalogModal({
                 <button
                   type="submit"
                   data-testid="btn-connect-dev-mode"
-                  className="rounded-lg bg-amber-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-amber-800"
+                  className="rounded-lg bg-amber-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-amber-800 focus-visible:ring-2 focus-visible:ring-amber-500 focus-visible:outline-none"
                 >
                   {t('devModeConnectBtn')}
                 </button>

@@ -172,7 +172,11 @@ export function WikiTreeAccountMenu({
                   data-testid="wikitree-watchlist-filter"
                   value={watchlistFilter}
                   onChange={(e) => setWatchlistFilter(e.target.value)}
-                  onKeyDown={(e) => e.stopPropagation()}
+                  onKeyDown={(e) => {
+                    if (e.key !== 'Escape' && e.key !== 'Tab') {
+                      e.stopPropagation();
+                    }
+                  }}
                   placeholder={t('wikitreeWatchlistFilterPlaceholder')}
                   aria-label={t('wikitreeWatchlistFilterPlaceholder')}
                   className="w-full rounded-md border border-slate-200 bg-slate-50 py-1 pr-2 pl-6.5 text-xs text-slate-800 placeholder:text-slate-400 focus:border-blue-500 focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:focus:bg-slate-800"

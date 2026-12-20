@@ -197,5 +197,11 @@
   "searchCurrentPersonBadge": "Bieżąca",
   "searchRemoteError": "Wyszukiwanie zdalne jest chwilowo niedostępne. Wyświetlono wyniki lokalne.",
   "wikitreeWatchlistFilterPlaceholder": "Filtruj listę obserwowanych…",
-  "catalogFilterPlaceholder": "Filtruj wizualizacje…"
+  "catalogFilterPlaceholder": "Filtruj wizualizacje…",
+  "catalogNoMatches": "Brak wizualizacji pasujących do filtra.",
+  "errProtocolRelativeUrl": "Nieobsługiwany protokół URL: adresy względne bez protokołu są niedozwolone.",
+  "errInvalidGedcomUrl": "Nieprawidłowy adres URL pliku GEDCOM: {{url}}",
+  "errUnsupportedUrlProtocol": "Nieobsługiwany protokół URL: {{protocol}}",
+  "errUnsupportedRegistryProtocol": "Nieobsługiwany protokół URL rejestru: {{protocol}}",
+  "errUnsupportedManifestUrl": "Adresy manifestów własnych wtyczek muszą używać HTTPS (lub localhost w trybie deweloperskim)."
 }

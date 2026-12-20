@@ -52,18 +52,26 @@ export function useWikiTreeAuth({
   const wtWatchlistRef = useRef<WikiTreeWatchlistItem[]>(wtWatchlist);
   const onAuthConfirmedRef = useRef(onAuthConfirmed);
   onAuthConfirmedRef.current = onAuthConfirmed;
+  const manualWatchlistAbortRef = useRef<AbortController | null>(null);
 
   const loadWikiTreeWatchlist = useCallback(
     async (signal?: AbortSignal) => {
+      let effectiveSignal = signal;
+      if (!effectiveSignal) {
+        manualWatchlistAbortRef.current?.abort();
+        const ac = new AbortController();
+        manualWatchlistAbortRef.current = ac;
+        effectiveSignal = ac.signal;
+      }
       setWtWatchlistLoading(true);
       setWtWatchlistError(null);
       try {
         const { items, totalCount } = await fetchWikiTreeWatchlist({
           limit: 25,
           order: 'page_touched',
-          signal,
+          signal: effectiveSignal,
         });
-        if (signal?.aborted) return;
+        if (effectiveSignal.aborted) return;
         setWtWatchlist(items);
         setWtWatchlistTotal(totalCount);
         wtWatchlistRef.current = items;
@@ -71,7 +79,7 @@ export function useWikiTreeAuth({
           searchEngine.upsert(watchlistToSearchCandidates(items));
         }
       } catch (err) {
-        if (signal?.aborted) return;
+        if (effectiveSignal.aborted) return;
         const msg =
           err instanceof WikiTreeApiError
             ? i18n.t('errWikiTreeApiError', { lng: localeRef.current, status: err.status })
@@ -80,13 +88,19 @@ export function useWikiTreeAuth({
               : String(err);
         setWtWatchlistError(msg);
       } finally {
-        if (!signal?.aborted) {
+        if (!effectiveSignal.aborted) {
           setWtWatchlistLoading(false);
         }
       }
     },
     [localeRef, searchEngine, sourceSpecRef],
   );
+
+  useEffect(() => {
+    return () => {
+      manualWatchlistAbortRef.current?.abort();
+    };
+  }, []);
 
   useEffect(() => {
     if (!onWikiTreeAuthHost || isStaticMode) return;

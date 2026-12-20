@@ -253,6 +253,7 @@ export function StudioSettingsMenu({
                           {rec.title}
                         </span>
                         <DropdownMenu.Item
+                          aria-label={`${t('revokeApproval')}: ${rec.title}`}
                           onSelect={(e) => {
                             e.preventDefault();
                             onRevokeApproval(rec.approvalKey);

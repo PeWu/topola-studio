@@ -56,7 +56,7 @@ export interface WarmPaneEntry {
   settings: SettingsValues;
 }
 
-export interface DevPaneEntry {
+interface DevPaneEntry {
   paneId: PaneId;
   url: string;
   session: PaneSession;
@@ -203,16 +203,24 @@ export function usePanePool(layoutRef: MutableRefObject<WorkspaceLayout>) {
     [evictWarmPane],
   );
 
-  const evictInactiveUnapprovedPanes = useCallback(() => {
-    const pinned = new Set(activePaneKeysRef.current.values());
+  /**
+   * Evicts all warm panes (active AND inactive) whose plugin no longer has approval.
+   * Returns the list of active `PaneId`s that were evicted so the caller can fall back cleanly.
+   */
+  const evictUnapprovedPanes = useCallback((): PaneId[] => {
+    const evictedActivePaneIds: PaneId[] = [];
     for (const [key, entry] of Array.from(panePoolRef.current.entries())) {
-      if (pinned.has(key)) continue;
       if (
         !hasPluginApproval(entry.manifest, { identity: entry.identity, isCustom: entry.isCustom })
       ) {
+        const wasActive = activePaneKeysRef.current.get(entry.paneId) === key;
         evictWarmPane(key);
+        if (wasActive && !evictedActivePaneIds.includes(entry.paneId)) {
+          evictedActivePaneIds.push(entry.paneId);
+        }
       }
     }
+    return evictedActivePaneIds;
   }, [evictWarmPane]);
 
   const setVisiblePaneWrapperForPane = useCallback(
@@ -289,7 +297,7 @@ export function usePanePool(layoutRef: MutableRefObject<WorkspaceLayout>) {
     evictWarmPane,
     evictWarmPanesForPane,
     clearWarmPool,
-    evictInactiveUnapprovedPanes,
+    evictUnapprovedPanes,
     setVisiblePaneWrapperForPane,
     enforceWarmPoolLimit,
     registerPaneContainer,

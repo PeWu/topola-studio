@@ -1,6 +1,6 @@
 import type { DataSource, SearchCandidate } from '@oaksjs/shell';
 import { AlertCircle, Loader2, Search, X } from 'lucide-react';
-import { useEffect, useId, useRef, useState } from 'react';
+import { memo, useDeferredValue, useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { PersonSearchEngine } from '../lib/person-search.js';
 
@@ -13,7 +13,7 @@ interface Props {
 }
 
 /** Hybrid local/remote person search combobox with keyboard navigation to focus a person in the tree. */
-export function PersonSearch({
+export const PersonSearch = memo(function PersonSearch({
   searchEngine,
   dataSource,
   rootPersonId = null,
@@ -23,11 +23,13 @@ export function PersonSearch({
   const { t } = useTranslation();
   const listboxId = useId();
   const [query, setQuery] = useState('');
+  const deferredQuery = useDeferredValue(query);
   const [open, setOpen] = useState(false);
   const [mobileExpanded, setMobileExpanded] = useState(false);
   const [results, setResults] = useState<SearchCandidate[]>([]);
   const [loadingRemote, setLoadingRemote] = useState(false);
   const [remoteError, setRemoteError] = useState(false);
+  const mobileToggleRef = useRef<HTMLButtonElement>(null);
   const [activeIndex, setActiveIndex] = useState(-1);
   const containerRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -125,16 +127,17 @@ export function PersonSearch({
     if (!dataSource || !open) return;
     searchEngine.setRootPersonId(rootPersonId);
     const ac = new AbortController();
-    const local = searchEngine.searchLocal(query, 20);
+    const local = searchEngine.searchLocal(deferredQuery, 20);
     setResults(local);
     setRemoteError(false);
 
-    if (dataSource.searchRemote && query.trim().length >= 2) {
+    if (dataSource.searchRemote && deferredQuery.trim().length >= 2) {
       setLoadingRemote(true);
       const timer = setTimeout(() => {
-        const { remotePromise } = searchEngine.searchHybrid(query, dataSource, {
+        const { remotePromise } = searchEngine.searchHybrid(deferredQuery, dataSource, {
           limit: 20,
           signal: ac.signal,
+          localResults: local,
         });
         remotePromise
           ?.then((merged) => {
@@ -159,7 +162,7 @@ export function PersonSearch({
       setLoadingRemote(false);
     }
     return () => ac.abort();
-  }, [query, dataSource, rootPersonId, open, searchEngine]);
+  }, [deferredQuery, dataSource, rootPersonId, open, searchEngine]);
 
   const showNearbyHeader = query.trim().length === 0 && results.length > 0 && Boolean(rootPersonId);
 
@@ -177,6 +180,7 @@ export function PersonSearch({
       {/* Compact search icon trigger on mobile (< sm) when collapsed so topbar stays a single row */}
       {!compact && !mobileExpanded && (
         <button
+          ref={mobileToggleRef}
           type="button"
           data-testid="btn-mobile-search-toggle"
           onClick={() => {
@@ -217,9 +221,13 @@ export function PersonSearch({
           }}
           onKeyDown={(e) => {
             if (e.key === 'Escape') {
+              const wasMobileExpanded = mobileExpanded;
               setOpen(false);
               setMobileExpanded(false);
               setActiveIndex(-1);
+              if (wasMobileExpanded) {
+                window.setTimeout(() => mobileToggleRef.current?.focus(), 0);
+              }
               return;
             }
             if (e.key === 'ArrowDown') {
@@ -405,4 +413,4 @@ export function PersonSearch({
       )}
     </div>
   );
-}
+});

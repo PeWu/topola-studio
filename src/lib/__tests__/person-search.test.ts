@@ -81,4 +81,56 @@ describe('PersonSearchEngine', () => {
     const results = engine.searchLocal('Anna @Home');
     expect(results[0]?.id).toBe('I1');
   });
+
+  it('ranks nearby relatives first via BFS distance and supports WikiTree indexing', () => {
+    const engine = new PersonSearchEngine();
+    engine.upsert([
+      { id: 'P1', name: 'Root Person', birthYear: 1980, source: 'local' },
+      { id: 'P2', name: 'Jan Kowalski', birthYear: 1950, source: 'local' },
+      { id: 'P3', name: 'Jan Kowalski', birthYear: 1920, source: 'local' },
+      { id: 'P4', name: 'Jan Kowalski', birthYear: 1890, source: 'local' },
+    ]);
+    engine.indexWikiTreePeople([
+      {
+        Id: 1,
+        Name: 'P1',
+        Parents: { '2': { Id: 2, Name: 'P2' } },
+      },
+      {
+        Id: 2,
+        Name: 'P2',
+        Parents: { '3': { Id: 3, Name: 'P3' } },
+      },
+    ]);
+    engine.setRootPersonId('P1');
+
+    // Empty query returns nearby relatives ordered by graph distance
+    const nearby = engine.searchLocal('', 10);
+    expect(nearby.map((c) => c.id).slice(0, 3)).toEqual(['P1', 'P2', 'P3']);
+
+    // Query matching multiple people prioritizes closer graph distance
+    const janMatches = engine.searchLocal('Jan Kowalski', 10);
+    expect(janMatches.map((c) => c.id)).toEqual(['P2', 'P3', 'P4']);
+  });
+
+  it('merges and deduplicates remote hits in searchHybrid while reusing precomputed localResults', async () => {
+    const engine = new PersonSearchEngine();
+    engine.upsert([{ id: 'Smith-1', name: 'John Smith', birthYear: 1900, source: 'local' }]);
+    const precomputed = engine.searchLocal('Smith', 10);
+    const fakeDs = {
+      searchRemote: async () => [
+        { id: 'Smith-1', name: 'John Smith (dup)', source: 'remote' as const },
+        { id: 'Smith-2', name: 'Jane Smith', source: 'remote' as const },
+      ],
+    } as unknown as Parameters<PersonSearchEngine['searchHybrid']>[1];
+
+    const { local, remotePromise } = engine.searchHybrid('Smith', fakeDs, {
+      limit: 10,
+      localResults: precomputed,
+    });
+    expect(local).toBe(precomputed);
+    const merged = await remotePromise;
+    expect(merged?.map((c) => c.id)).toEqual(['Smith-1', 'Smith-2']);
+    expect(merged?.[1]?.source).toBe('remote');
+  });
 });

@@ -6,15 +6,15 @@ declare global {
   }
 }
 
-export type SourceAnalyticsType = 'url' | 'local' | 'wikitree' | 'preset' | 'demo';
+type SourceAnalyticsType = 'url' | 'local' | 'wikitree' | 'preset' | 'demo';
 export type SourceCacheStatus = 'fetched' | 'cached' | 'uploaded' | 'bundled';
-export type PluginCacheStatus = 'fetched' | 'cached';
+type PluginCacheStatus = 'fetched' | 'cached';
 
 /**
  * Sends a privacy-safe custom event to Umami if the tracker is loaded.
  * Never pass PII (filenames, remote URLs, person names, or WikiTree IDs).
  */
-export function trackEvent(
+function trackEvent(
   eventName: string,
   eventData?: Record<string, string | number | boolean>,
 ): void {

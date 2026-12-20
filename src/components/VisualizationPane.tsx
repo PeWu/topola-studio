@@ -15,7 +15,7 @@ import {
   RefreshCw,
   X,
 } from 'lucide-react';
-import { useCallback, useEffect, useState } from 'react';
+import { memo, useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getPaneBadgeStyle, type PaneId } from '../lib/layout.js';
 import { pluginEntryKey, type RegistryPluginEntry } from '../lib/registry.js';
@@ -49,7 +49,7 @@ interface Props {
  * Self-contained workspace pane wrapping an OAKS plugin iframe container, optional multi-pane
  * header (slot badge, plugin switcher, export, maximize/restore, close), delayed booting spinner, and error UI.
  */
-export function VisualizationPane({
+export const VisualizationPane = memo(function VisualizationPane({
   paneId,
   slotNumber,
   showHeader,
@@ -315,4 +315,4 @@ export function VisualizationPane({
       </div>
     </section>
   );
-}
+});

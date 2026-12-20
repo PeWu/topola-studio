@@ -15,8 +15,10 @@
 	file_server
 
 	# Robust Security Headers
+	# Note: Do NOT add `script-src 'self'` here — OAKS plugins run inside `<iframe srcdoc>`
+	# which inherits the parent HTTP CSP and intersects it with its own nonce + `blob:` CSP.
 	header {
-		Content-Security-Policy "script-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-src 'none'; frame-ancestors 'self'"
+		Content-Security-Policy "object-src 'none'; base-uri 'self'; form-action 'self'; frame-src 'none'; frame-ancestors 'self'"
 		X-Frame-Options "SAMEORIGIN"
 		X-Content-Type-Options "nosniff"
 		Referrer-Policy "strict-origin-when-cross-origin"

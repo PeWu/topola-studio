@@ -1,10 +1,15 @@
-import { GedcomDataSource, LocalTreeStore, type StoredTreeMetadata } from '@oaksjs/datasource';
+import {
+  extractGedcomOrGedzip,
+  GedcomDataSource,
+  LocalTreeStore,
+  type StoredTreeMetadata,
+} from '@oaksjs/datasource';
 import { MediaProxy, PluginBundleLoader, QueryCache } from '@oaksjs/shell';
 import { useRef } from 'react';
 import { PersonSearchEngine } from '../lib/person-search.js';
 import { isWikiTreeAuthHost } from '../lib/wikitree-auth.js';
 
-export interface StudioTreeStore {
+interface StudioTreeStore {
   listStoredTrees(): Promise<StoredTreeMetadata[]>;
   saveFile(
     filename: string,
@@ -21,7 +26,7 @@ export interface StudioTreeStore {
  * Ephemeral in-memory tree store used on shared-origin `apps.wikitree.com` so uploaded
  * local GEDCOM/GEDZIP files are never persisted in origin-shared IndexedDB.
  */
-class MemoryTreeStore implements StudioTreeStore {
+export class MemoryTreeStore implements StudioTreeStore {
   private readonly trees = new Map<string, { metadata: StoredTreeMetadata; buffer: ArrayBuffer }>();
 
   async listStoredTrees(): Promise<StoredTreeMetadata[]> {
@@ -43,13 +48,19 @@ class MemoryTreeStore implements StudioTreeStore {
           : new Uint8Array(payload);
     const buffer = bytes.slice().buffer;
     const id = customId ?? `mem-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-    const dataSource = GedcomDataSource.fromBuffer(id, filename, buffer);
+    const extracted = extractGedcomOrGedzip(buffer);
+    const dataSource = new GedcomDataSource({
+      id,
+      label: filename,
+      gedcomText: extracted.gedcomText,
+      mediaFiles: extracted.mediaFiles,
+    });
     const metadata: StoredTreeMetadata = {
       id,
       filename,
       byteSize: buffer.byteLength,
       individualCount: dataSource.individualCount,
-      mediaCount: 0,
+      mediaCount: extracted.mediaFiles.size,
       updatedAt: Date.now(),
     };
     this.trees.set(id, { metadata, buffer });

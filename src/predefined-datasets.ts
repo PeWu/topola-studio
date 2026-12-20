@@ -8,7 +8,7 @@ import { makeAvatarSvg } from './lib/avatar.js';
 import type { SourceSpec } from './lib/url-state.js';
 
 /** Descriptor for a built-in sample family tree bundled with Topola Studio. */
-export interface PredefinedDataset {
+interface PredefinedDataset {
   id: string;
   title: { en: string; pl: string };
   subtitle: { en: string; pl: string };

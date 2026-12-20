@@ -6,6 +6,7 @@ services:
     image: topola-studio
     pull_policy: build
     container_name: topola-studio
+    read_only: true
     ports:
       - '${PORT:-8080}:8080'
     environment:

@@ -65,10 +65,17 @@ export function isWikiTreeAuthHost(): boolean {
   return isOnWikiTreeHost();
 }
 
-/** Loads the cached WikiTree user from `localStorage`, if present and valid. */
+function getWikiTreeUserStorage(): Storage | null {
+  if (typeof window === 'undefined') return null;
+  // On shared-origin apps.wikitree.com, isolate cached WikiTree user metadata to sessionStorage so
+  // other third-party WikiTree apps on the same origin cannot read or tamper with the user ID/name.
+  return isWikiTreeAuthHost() ? window.sessionStorage : window.localStorage;
+}
+
+/** Loads the cached WikiTree user from browser storage, if present and valid. */
 export function loadStoredWikiTreeUser(): WikiTreeUser | null {
   try {
-    const raw = window.localStorage.getItem(USER_STORAGE_KEY);
+    const raw = getWikiTreeUserStorage()?.getItem(USER_STORAGE_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as Partial<WikiTreeUser> | null;
     if (
@@ -93,19 +100,19 @@ export function loadStoredWikiTreeUser(): WikiTreeUser | null {
   return null;
 }
 
-/** Persists the authenticated WikiTree user in `localStorage`. */
+/** Persists the authenticated WikiTree user in browser storage. */
 export function saveStoredWikiTreeUser(user: WikiTreeUser): void {
   try {
-    window.localStorage.setItem(USER_STORAGE_KEY, JSON.stringify(user));
+    getWikiTreeUserStorage()?.setItem(USER_STORAGE_KEY, JSON.stringify(user));
   } catch {
     // ignore storage errors
   }
 }
 
-/** Removes the cached WikiTree user from `localStorage`. */
+/** Removes the cached WikiTree user from browser storage. */
 export function clearStoredWikiTreeUser(): void {
   try {
-    window.localStorage.removeItem(USER_STORAGE_KEY);
+    getWikiTreeUserStorage()?.removeItem(USER_STORAGE_KEY);
   } catch {
     // ignore storage errors
   }

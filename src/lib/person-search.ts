@@ -383,10 +383,15 @@ export class PersonSearchEngine {
     }
   }
 
-  async indexFromDataSource(dataSource: DataSource): Promise<void> {
+  async indexFromDataSource(
+    dataSource: DataSource,
+    preloadedPeople?: readonly SearchCandidate[],
+  ): Promise<void> {
     this.clear();
     const gen = this.generation;
-    if (dataSource.getSearchablePeople) {
+    if (preloadedPeople) {
+      this.upsert(preloadedPeople);
+    } else if (dataSource.getSearchablePeople) {
       const list = await dataSource.getSearchablePeople();
       if (gen !== this.generation) return;
       this.upsert(list);
@@ -571,10 +576,10 @@ export class PersonSearchEngine {
   searchHybrid(
     rawQuery: string,
     dataSource: DataSource,
-    options?: { limit?: number; signal?: AbortSignal },
+    options?: { limit?: number; signal?: AbortSignal; localResults?: SearchCandidate[] },
   ): HybridSearchResult {
     const limit = options?.limit ?? 25;
-    const local = this.searchLocal(rawQuery, limit);
+    const local = options?.localResults ?? this.searchLocal(rawQuery, limit);
     if (!dataSource.searchRemote || rawQuery.trim().length < 2) {
       return { local };
     }

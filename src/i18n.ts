@@ -19,7 +19,7 @@ void _enParityCheck;
 
 /** Normalizes any BCP-47 language tag (e.g. `pl-PL`) to a supported `StudioLocale`. */
 export function toStudioLocale(language: string | undefined): StudioLocale {
-  return language?.startsWith('pl') ? 'pl' : 'en';
+  return language?.toLowerCase().startsWith('pl') ? 'pl' : 'en';
 }
 
 declare module 'i18next' {

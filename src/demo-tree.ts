@@ -7,7 +7,7 @@ import { makeAvatarSvg } from './lib/avatar.js';
  * portraits (embedded SVG avatars), `PLAC.MAP` coordinates, `WWW` links, notes,
  * occupations, and sources/citations for zero-friction onboarding & E2E tests.
  */
-export const DEMO_GEDCOM_TEXT: string = demoGedcomText;
+const DEMO_GEDCOM_TEXT: string = demoGedcomText;
 
 /** Creates an in-memory `GedcomDataSource` for the bundled Kowalski–Nowak demo tree with embedded SVG avatars. */
 export function createDemoDataSource(): GedcomDataSource {

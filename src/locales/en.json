@@ -193,5 +193,11 @@
   "searchCurrentPersonBadge": "Current",
   "searchRemoteError": "Remote search unavailable right now. Showing local results.",
   "wikitreeWatchlistFilterPlaceholder": "Filter Watchlist…",
-  "catalogFilterPlaceholder": "Filter visualizations…"
+  "catalogFilterPlaceholder": "Filter visualizations…",
+  "catalogNoMatches": "No visualizations match your filter.",
+  "errProtocolRelativeUrl": "Unsupported URL protocol: protocol-relative URLs are not allowed.",
+  "errInvalidGedcomUrl": "Invalid GEDCOM URL: {{url}}",
+  "errUnsupportedUrlProtocol": "Unsupported URL protocol: {{protocol}}",
+  "errUnsupportedRegistryProtocol": "Unsupported registry URL protocol: {{protocol}}",
+  "errUnsupportedManifestUrl": "Custom plugin manifest URLs must use HTTPS (or localhost in developer mode)."
 }

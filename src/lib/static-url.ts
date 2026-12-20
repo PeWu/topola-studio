@@ -27,6 +27,21 @@ export function getConfiguredStaticUrl(): string | null {
   return fromEnv;
 }
 
+export type GedcomUrlValidationCode = 'PROTOCOL_RELATIVE' | 'INVALID_URL' | 'UNSUPPORTED_PROTOCOL';
+
+/** Coded error thrown when a GEDCOM URL fails protocol or syntax validation. */
+export class GedcomUrlValidationError extends Error {
+  readonly code: GedcomUrlValidationCode;
+  readonly detail: string;
+
+  constructor(code: GedcomUrlValidationCode, detail: string, message: string) {
+    super(message);
+    this.name = 'GedcomUrlValidationError';
+    this.code = code;
+    this.detail = detail;
+  }
+}
+
 /**
  * Resolves a GEDCOM URL that may be relative (e.g. `family.ged` or `./data/family.gdz`)
  * against the current page URL so `@oaksjs/datasource`'s `loadGedcomFromUrl` receives
@@ -36,17 +51,25 @@ export function resolveGedcomUrl(rawUrl: string): string {
   const trimmed = rawUrl.trim();
   if (!trimmed) return trimmed;
   if (trimmed.startsWith('//')) {
-    throw new Error('Unsupported URL protocol: protocol-relative URLs are not allowed');
+    throw new GedcomUrlValidationError(
+      'PROTOCOL_RELATIVE',
+      trimmed,
+      'Unsupported URL protocol: protocol-relative URLs are not allowed',
+    );
   }
   const base = typeof window !== 'undefined' ? window.location.href : 'https://localhost/';
   let parsed: URL;
   try {
     parsed = new URL(trimmed, base);
   } catch {
-    throw new Error(`Invalid GEDCOM URL: ${trimmed}`);
+    throw new GedcomUrlValidationError('INVALID_URL', trimmed, `Invalid GEDCOM URL: ${trimmed}`);
   }
   if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
-    throw new Error(`Unsupported URL protocol: ${parsed.protocol}`);
+    throw new GedcomUrlValidationError(
+      'UNSUPPORTED_PROTOCOL',
+      parsed.protocol,
+      `Unsupported URL protocol: ${parsed.protocol}`,
+    );
   }
   return parsed.href;
 }

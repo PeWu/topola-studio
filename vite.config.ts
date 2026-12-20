@@ -3,18 +3,21 @@ import react from '@vitejs/plugin-react';
 import { defineConfig, type Plugin } from 'vite';
 
 /**
- * Injects the normative host-page `frame-src` CSP meta tag:
+ * Injects the host-page CSP meta tag:
  * - Strict production builds (`VITE_STRICT_FRAME_SRC=1`): `frame-src 'none'`
  * - Dev / Developer-Mode-enabled builds: `frame-src http://localhost:* http://127.0.0.1:*`
+ * Always includes `object-src 'none'; base-uri 'self';` (omitting `script-src` because
+ * OAKS `<iframe srcdoc>` plugins inherit host CSP and require their own nonce + `blob:` scripts).
  */
 function hostFrameSrcCspPlugin(strictFrameSrc: boolean): Plugin {
   const frameSrc = strictFrameSrc
     ? "frame-src 'none';"
     : 'frame-src http://localhost:* http://127.0.0.1:*;';
+  const csp = `object-src 'none'; base-uri 'self'; ${frameSrc}`;
   return {
     name: 'oaks-host-frame-src-csp',
     transformIndexHtml(html) {
-      return html.replace('__OAKS_HOST_CSP__', frameSrc);
+      return html.replace('__OAKS_HOST_CSP__', csp);
     },
   };
 }
@@ -87,7 +90,9 @@ export default defineConfig(() => {
             if (id.includes('/react/') || id.includes('/react-dom/')) return 'vendor-react';
             if (id.includes('/@radix-ui/')) return 'vendor-radix';
             if (id.includes('/i18next') || id.includes('/react-i18next')) return 'vendor-i18n';
-            if (id.includes('/@oaksjs/')) return 'vendor-oaks';
+            if (id.includes('/@oaksjs/') || id.includes('/fflate/') || id.includes('/zod/')) {
+              return 'vendor-oaks';
+            }
             if (id.includes('/lucide-react/')) return 'vendor-icons';
             return undefined;
           },

@@ -7,8 +7,18 @@ import {
   recordPluginApproval,
   revokePluginApproval,
 } from '../approvals.js';
-import { loadPluginRegistry, resolvePluginAssetUrl } from '../registry.js';
-import { resolveGedcomUrl } from '../static-url.js';
+import {
+  isAllowedPluginUrl,
+  loadPluginRegistry,
+  loadSavedCustomPlugins,
+  resolvePluginAssetUrl,
+} from '../registry.js';
+import {
+  GedcomUrlValidationError,
+  getConfiguredStaticUrl,
+  resolveGedcomUrl,
+} from '../static-url.js';
+import { loadStoredWikiTreeUser, saveStoredWikiTreeUser } from '../wikitree-auth.js';
 
 function createMemoryStorage(): Storage {
   const store = new Map<string, string>();
@@ -203,6 +213,91 @@ describe('security, registry, approvals, and static URL resolution', () => {
 
       recordPluginApproval(m1, { identity: 'custom', isCustom: true });
       expect(clearAllPluginApprovals()).toHaveLength(0);
+    });
+
+    it('isolates approvals and WikiTree user metadata to sessionStorage on apps.wikitree.com', () => {
+      Object.defineProperty(window, 'location', {
+        configurable: true,
+        writable: true,
+        value: {
+          href: 'https://apps.wikitree.com/apps/wiech13/topola-studio/',
+          hostname: 'apps.wikitree.com',
+          pathname: '/apps/wiech13/topola-studio/',
+        },
+      });
+      const m1 = makeManifest({ sha256: 'c'.repeat(64) });
+      recordPluginApproval(m1, { identity: 'custom', isCustom: true });
+      expect(window.sessionStorage.getItem('topola-studio:plugin-approvals:v1')).toBeTruthy();
+      expect(window.localStorage.getItem('topola-studio:plugin-approvals:v1')).toBeNull();
+
+      saveStoredWikiTreeUser({ userId: 42, userName: 'Smith-1' });
+      expect(loadStoredWikiTreeUser()?.userName).toBe('Smith-1');
+      expect(window.sessionStorage.getItem('topola-studio:wikitree-user:v1')).toBeTruthy();
+      expect(window.localStorage.getItem('topola-studio:wikitree-user:v1')).toBeNull();
+    });
+  });
+
+  describe('custom manifest URL validation & static meta URL', () => {
+    it('enforces https (or loopback http when allowed) for custom manifest URLs', () => {
+      expect(isAllowedPluginUrl('https://example.org/manifest.json')).toBe(true);
+      expect(
+        isAllowedPluginUrl('http://attacker.example/manifest.json', { allowLocalHttp: true }),
+      ).toBe(false);
+      expect(
+        isAllowedPluginUrl('http://127.0.0.1:4173/manifest.json', { allowLocalHttp: false }),
+      ).toBe(false);
+      expect(
+        isAllowedPluginUrl('http://127.0.0.1:4173/manifest.json', { allowLocalHttp: true }),
+      ).toBe(true);
+      expect(isAllowedPluginUrl('javascript:alert(1)')).toBe(false);
+
+      window.localStorage.setItem(
+        'topola-studio:custom-plugins:v1',
+        JSON.stringify([
+          { ...makeManifest(), customManifestUrl: 'http://insecure.example/manifest.json' },
+          { ...makeManifest(), customManifestUrl: 'https://safe.example/manifest.json' },
+        ]),
+      );
+      const saved = loadSavedCustomPlugins({ allowLocalHttpNetworkAccess: false });
+      expect(saved).toHaveLength(1);
+      expect(saved[0]!.customManifestUrl).toBe('https://safe.example/manifest.json');
+    });
+
+    it('throws typed GedcomUrlValidationError and ignores unexpanded Caddy template placeholders', () => {
+      try {
+        resolveGedcomUrl('//evil.example/tree.ged');
+        expect.unreachable();
+      } catch (err) {
+        expect(err).toBeInstanceOf(GedcomUrlValidationError);
+        expect((err as GedcomUrlValidationError).code).toBe('PROTOCOL_RELATIVE');
+      }
+
+      const origDocument = globalThis.document;
+      try {
+        Object.defineProperty(globalThis, 'document', {
+          configurable: true,
+          writable: true,
+          value: {
+            querySelector: () => ({ getAttribute: () => '{{ env `STATIC_URL` | html }}' }),
+          },
+        });
+        expect(getConfiguredStaticUrl()).toBeNull();
+
+        Object.defineProperty(globalThis, 'document', {
+          configurable: true,
+          writable: true,
+          value: {
+            querySelector: () => ({ getAttribute: () => ' ./data/family.gdz ' }),
+          },
+        });
+        expect(getConfiguredStaticUrl()).toBe('./data/family.gdz');
+      } finally {
+        Object.defineProperty(globalThis, 'document', {
+          configurable: true,
+          writable: true,
+          value: origDocument,
+        });
+      }
     });
   });
 });

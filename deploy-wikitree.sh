@@ -8,24 +8,20 @@ fi
 : "${LFTP_PASSWORD:?LFTP_PASSWORD must be set}"
 
 echo Copying files...
-# Remove previous backup if present (best-effort so first-time deploys still succeed)
-lftp --env-password sftp://wiech13@apps-sftp.wikitree.com << 'EOF' || true
-  rm -r www/topola-studio.old
-EOF
-
+# Upload staged build first; if mirror fails, live deployment is untouched.
 lftp --env-password sftp://wiech13@apps-sftp.wikitree.com << 'EOF'
   set cmd:fail-exit yes
   mkdir -p -f www/topola-studio.new
   mirror -R --delete -p dist/ www/topola-studio.new/
 EOF
 
-# Move previous live deployment aside (best-effort so first-time deploys still succeed)
-lftp --env-password sftp://wiech13@apps-sftp.wikitree.com << 'EOF' || true
-  mv www/topola-studio www/topola-studio.old
-EOF
-
+# Perform the backup removal + live directory swap in a single SFTP session to minimize the swap window.
+# On first-time deploy when www/topola-studio does not exist yet, promote www/topola-studio.new directly.
 lftp --env-password sftp://wiech13@apps-sftp.wikitree.com << 'EOF'
+  set cmd:fail-exit no
+  rm -r www/topola-studio.old
   set cmd:fail-exit yes
+  ls www/topola-studio >/dev/null 2>&1 && mv www/topola-studio www/topola-studio.old || true
   mv www/topola-studio.new www/topola-studio
 EOF
 echo Done.

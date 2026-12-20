@@ -75,7 +75,7 @@ export function QuickSettingsBar({
     const ro = new ResizeObserver(updateScrollCue);
     ro.observe(el);
     return () => ro.disconnect();
-  }, [updateScrollCue, schema, paneBadge]);
+  }, [updateScrollCue, schema, paneBadge?.slotNumber, paneBadge?.title]);
 
   if (!schema) return null;
 
@@ -330,6 +330,7 @@ export function QuickSettingsBar({
               data-testid="btn-quick-reset"
               onClick={onResetDefaults}
               title={t('resetDefaultsBtn')}
+              aria-label={t('resetDefaultsBtn')}
               className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs font-medium text-slate-600 transition hover:border-slate-300 hover:bg-slate-50 hover:text-slate-900 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:border-slate-600 dark:hover:bg-slate-700 dark:hover:text-slate-100"
             >
               <RotateCcw className="h-3 w-3" />

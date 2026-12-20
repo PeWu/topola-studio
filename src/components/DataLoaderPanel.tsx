@@ -111,7 +111,8 @@ export function DataLoaderPanel({
         e.key === 'Escape' &&
         !e.defaultPrevented &&
         !busy &&
-        !document.querySelector('[role="dialog"]:not([data-testid="data-loader-panel"])')
+        !document.querySelector('[role="dialog"]:not([data-testid="data-loader-panel"])') &&
+        !document.querySelector('[role="menu"]')
       ) {
         e.preventDefault();
         onCancel();
@@ -179,8 +180,7 @@ export function DataLoaderPanel({
   return (
     <div
       data-testid="data-loader-panel"
-      role={onCancel ? 'dialog' : undefined}
-      aria-modal={onCancel ? true : undefined}
+      role={onCancel ? 'region' : undefined}
       aria-label={onCancel ? t('launcherHeadline') : undefined}
       className="absolute inset-0 z-20 flex items-center justify-center overflow-y-auto bg-slate-50 bg-gradient-to-b from-slate-50 via-slate-50 to-blue-50/40 p-4 sm:p-6 dark:bg-slate-950 dark:from-slate-950 dark:via-slate-950 dark:to-slate-900"
     >

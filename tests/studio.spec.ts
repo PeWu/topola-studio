@@ -1807,3 +1807,80 @@ test('toggles light/dark theme in host UI, persists across reload, and propagate
   await expect(page.locator('html')).not.toHaveClass(/dark/);
   await expect(infoFrame.locator('html')).toHaveAttribute('data-theme', 'light');
 });
+
+test('docker/Caddyfile Content-Security-Policy header permits OAKS srcdoc plugins to boot', async ({
+  page,
+}) => {
+  const caddyfile = fs.readFileSync(path.join(studioRoot, 'docker', 'Caddyfile'), 'utf8');
+  const cspMatch = /Content-Security-Policy\s+"([^"]+)"/.exec(caddyfile);
+  expect(cspMatch?.[1]).toBeTruthy();
+  const caddyCsp = cspMatch![1]!;
+
+  // Inject the exact Caddyfile CSP header on the SPA HTML response
+  await page.route('http://127.0.0.1:4174/**', async (route) => {
+    if (route.request().resourceType() === 'document') {
+      const resp = await route.fetch();
+      const headers = { ...resp.headers(), 'content-security-policy': caddyCsp };
+      await route.fulfill({ response: resp, headers });
+      return;
+    }
+    await route.continue();
+  });
+
+  await page.goto('/?source=demo&plugin=topola-oaks');
+  const frame = page.frameLocator('iframe[data-oaks-plugin="topola-oaks"]');
+  await expect(frame.locator('svg')).toBeVisible({ timeout: 10_000 });
+});
+
+test('revoking plugin approval immediately evicts active unapproved pane', async ({ page }) => {
+  const manifestUrl = `${fixtureOrigin}/custom-manifest.json`;
+  await page.goto(`/?source=demo&plugin=${encodeURIComponent(manifestUrl)}`);
+  await expect(page.getByTestId('security-gate-modal')).toBeVisible();
+  await page.getByTestId('gate-approve-btn').click();
+
+  const refIframe = page.locator('iframe[data-oaks-plugin="custom-ref-plugin"]');
+  await expect(refIframe).toHaveCount(1);
+
+  // Revoke approval via Studio Settings Menu -> active unapproved iframe must be evicted immediately
+  await page.getByTestId('btn-studio-menu').click();
+  await page.getByRole('menuitem', { name: /Revoke/i }).click();
+  await expect(refIframe).toHaveCount(0);
+});
+
+test('embed mode displays error overlay instead of blank canvas when source fails to load', async ({
+  page,
+}) => {
+  await page.route('https://broken-embed.example/missing.ged', (route) =>
+    route.fulfill({ status: 404, body: 'Not Found' }),
+  );
+  await page.goto(
+    '/?embed=1&source=url:https%3A%2F%2Fbroken-embed.example%2Fmissing.ged&plugin=topola-oaks',
+  );
+  await expect(page.getByTestId('static-source-error')).toBeVisible();
+  await expect(page.getByTestId('btn-static-source-retry')).toBeVisible();
+});
+
+test('SettingsDrawer boolean per-field reset button resets switch without toggling it back', async ({
+  page,
+}) => {
+  await page.goto('/?source=demo&plugin=topola-oaks');
+  await expect(page.getByTestId('quick-settings-bar')).toBeVisible();
+  await page.getByTestId('btn-quick-customize').click();
+  await expect(page.getByTestId('settings-drawer')).toBeVisible();
+
+  const toggle = page.locator('[data-testid^="setting-toggle-"]').first();
+  await expect(toggle).toBeVisible();
+  const toggleTestId = await toggle.getAttribute('data-testid');
+  const fieldKey = toggleTestId!.replace('setting-toggle-', '');
+  const initialChecked = await toggle.getAttribute('aria-checked');
+  await toggle.click();
+  await expect(toggle).toHaveAttribute(
+    'aria-checked',
+    initialChecked === 'true' ? 'false' : 'true',
+  );
+
+  // Clicking the per-field reset button must restore the default without bubbling back into the switch
+  await page.getByTestId(`setting-reset-${fieldKey}`).click();
+  await expect(toggle).toHaveAttribute('aria-checked', initialChecked!);
+  await expect(page.getByTestId(`setting-reset-${fieldKey}`)).toHaveCount(0);
+});

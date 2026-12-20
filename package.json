@@ -16,7 +16,7 @@
     "build:wikitree": "VITE_BASE_URL=./ VITE_STRICT_FRAME_SRC=1 pnpm build",
     "deploy-wikitree": "./deploy-wikitree.sh",
     "preview": "vite preview",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.test.json --noEmit",
     "test:unit": "vitest run",
     "test:e2e": "playwright test",
     "format": "prettier --write .",
