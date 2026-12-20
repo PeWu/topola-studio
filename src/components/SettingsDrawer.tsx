@@ -1,6 +1,6 @@
 import type { SettingsField, SettingsSchema, SettingsValues } from '@oaksjs/plugin/types';
 import { Minus, Plus, RotateCcw, X } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getPaneBadgeStyle } from '../lib/layout.js';
 import { countModifiedSettings } from './QuickSettingsBar.js';
@@ -152,6 +152,19 @@ export function SettingsDrawer({
   onResetDefaults,
 }: Props) {
   const { t } = useTranslation();
+  const closeBtnRef = useRef<HTMLButtonElement>(null);
+
+  // Move focus into the drawer on open and restore focus to the previous trigger on close
+  useEffect(() => {
+    if (!open) return;
+    const previouslyFocused = document.activeElement as HTMLElement | null;
+    closeBtnRef.current?.focus();
+    return () => {
+      if (previouslyFocused && previouslyFocused.isConnected) {
+        previouslyFocused.focus();
+      }
+    };
+  }, [open]);
 
   // Escape closes drawer (only when not already handled by an open dialog or menu)
   useEffect(() => {
@@ -421,6 +434,7 @@ export function SettingsDrawer({
               </button>
             )}
             <button
+              ref={closeBtnRef}
               type="button"
               onClick={onClose}
               aria-label={t('closeSettingsLabel')}

@@ -106,6 +106,24 @@ describe('security, registry, approvals, and static URL resolution', () => {
         resolvePluginAssetUrl('file:///etc/passwd', 'https://reg.example/reg.json'),
       ).toBeUndefined();
     });
+
+    it('gates http://localhost and http://127.0.0.1 asset URLs on allowLocalHttp', () => {
+      expect(
+        resolvePluginAssetUrl('http://127.0.0.1:8080/thumb.png', 'https://reg.example/reg.json', {
+          allowLocalHttp: false,
+        }),
+      ).toBeUndefined();
+      expect(
+        resolvePluginAssetUrl('http://localhost:8080/thumb.png', 'https://reg.example/reg.json', {
+          allowLocalHttp: false,
+        }),
+      ).toBeUndefined();
+      expect(
+        resolvePluginAssetUrl('http://127.0.0.1:8080/thumb.png', 'https://reg.example/reg.json', {
+          allowLocalHttp: true,
+        }),
+      ).toBe('http://127.0.0.1:8080/thumb.png');
+    });
   });
 
   describe('loadPluginRegistry', () => {

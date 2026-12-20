@@ -4,6 +4,7 @@ import CURIE_GEDCOM from './data/curie.ged?raw';
 import TUDOR_GEDCOM from './data/tudor.ged?raw';
 import { createDemoDataSource } from './demo-tree.js';
 import type { StudioLocale } from './i18n.js';
+import { makeAvatarSvg } from './lib/avatar.js';
 import type { SourceSpec } from './lib/url-state.js';
 
 /** Descriptor for a built-in sample family tree bundled with Topola Studio. */
@@ -15,16 +16,6 @@ export interface PredefinedDataset {
   generations: number;
   tag: { en: string; pl: string };
   createDataSource: () => GedcomDataSource;
-}
-
-function makeAvatarSvg(initials: string, bg: string, fg: string): Uint8Array {
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
-  <rect width="128" height="128" rx="24" fill="${bg}"/>
-  <circle cx="64" cy="48" r="22" fill="${fg}" fill-opacity="0.2"/>
-  <path d="M26 112 C26 86 102 86 102 112" fill="${fg}" fill-opacity="0.2"/>
-  <text x="64" y="72" text-anchor="middle" font-family="system-ui,sans-serif" font-size="38" font-weight="700" fill="${fg}">${initials}</text>
-</svg>`;
-  return new TextEncoder().encode(svg);
 }
 
 /** Catalog of built-in sample family trees available without uploading a file. */

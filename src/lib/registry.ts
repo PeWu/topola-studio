@@ -1,5 +1,6 @@
 import { validatePluginManifest } from '@oaksjs/plugin/manifest';
 import type { PluginManifest } from '@oaksjs/plugin/types';
+import { isWikiTreeAuthHost } from './wikitree-auth.js';
 
 /**
  * App-level display order for featured plugins in Topola Studio, overriding the
@@ -49,6 +50,20 @@ function isLoopbackHost(hostname: string): boolean {
   return hostname === 'localhost' || hostname === '127.0.0.1';
 }
 
+function isLocalHttpAllowedByHost(): boolean {
+  return (
+    Boolean(import.meta.env.DEV) ||
+    (typeof window !== 'undefined' && isLoopbackHost(window.location.hostname))
+  );
+}
+
+function getCustomPluginStorage(): Storage | null {
+  if (typeof window === 'undefined') return null;
+  // On shared-origin apps.wikitree.com, isolate custom plugin entries to sessionStorage so
+  // other third-party WikiTree apps on the same origin cannot inject catalog entries.
+  return isWikiTreeAuthHost() ? window.sessionStorage : window.localStorage;
+}
+
 function isAllowedRegistryUrl(url: URL, allowLocalHttp: boolean): boolean {
   if (url.protocol === 'https:') return true;
   if (allowLocalHttp && url.protocol === 'http:' && isLoopbackHost(url.hostname)) return true;
@@ -64,6 +79,7 @@ export function pluginEntryKey(entry: RegistryPluginEntry): string {
 export function resolvePluginAssetUrl(
   rawUrl: string | undefined,
   manifestBaseUrl: string,
+  options?: { allowLocalHttp?: boolean },
 ): string | undefined {
   if (!rawUrl) return undefined;
   const trimmed = rawUrl.trim();
@@ -71,12 +87,13 @@ export function resolvePluginAssetUrl(
   if (SAFE_RASTER_DATA_IMAGE_RE.test(trimmed)) {
     return trimmed;
   }
+  const allowLocalHttp = options?.allowLocalHttp ?? isLocalHttpAllowedByHost();
   try {
     const resolved = new URL(trimmed, manifestBaseUrl);
     if (resolved.protocol === 'https:') {
       return resolved.href;
     }
-    if (resolved.protocol === 'http:' && isLoopbackHost(resolved.hostname)) {
+    if (allowLocalHttp && resolved.protocol === 'http:' && isLoopbackHost(resolved.hostname)) {
       return resolved.href;
     }
     return undefined;
@@ -97,12 +114,14 @@ export function extractPluginManifest(entry: RegistryPluginEntry): PluginManifes
   return manifest;
 }
 
-/** Loads and re-validates saved custom plugin entries from `localStorage`. */
+/** Loads and re-validates saved custom plugin entries from browser storage. */
 export function loadSavedCustomPlugins(options?: {
   allowLocalHttpNetworkAccess?: boolean;
 }): RegistryPluginEntry[] {
   try {
-    const raw = window.localStorage.getItem(CUSTOM_PLUGINS_STORAGE_KEY);
+    const storage = getCustomPluginStorage();
+    if (!storage) return [];
+    const raw = storage.getItem(CUSTOM_PLUGINS_STORAGE_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
@@ -139,10 +158,10 @@ export function loadSavedCustomPlugins(options?: {
   }
 }
 
-/** Persists custom plugin entries to `localStorage`. */
+/** Persists custom plugin entries to browser storage. */
 export function saveCustomPlugins(entries: RegistryPluginEntry[]): void {
   try {
-    window.localStorage.setItem(CUSTOM_PLUGINS_STORAGE_KEY, JSON.stringify(entries));
+    getCustomPluginStorage()?.setItem(CUSTOM_PLUGINS_STORAGE_KEY, JSON.stringify(entries));
   } catch {
     // ignore storage quota / privacy mode errors
   }

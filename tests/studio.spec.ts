@@ -1218,6 +1218,7 @@ test('direct dataset switch clears search query & pluginState; invalid URL param
     page.frameLocator('iframe[data-oaks-plugin="topola-oaks"]').locator('#topola-chart'),
   ).toBeVisible();
   await page.getByTestId('btn-brand-home').click();
+  await expect(page.getByTestId('data-loader-panel')).toBeVisible();
   await page.getByTestId('launcher-file-input').setInputFiles({
     name: 'tree-b.ged',
     mimeType: 'text/plain',
@@ -1226,6 +1227,8 @@ test('direct dataset switch clears search query & pluginState; invalid URL param
       'utf8',
     ),
   });
+  await expect(page.getByTestId('data-loader-panel')).toHaveCount(0);
+  await expect(page.getByTestId('btn-dataset-switcher')).toContainText('tree-b.ged');
   await expect(
     page.frameLocator('iframe[data-oaks-plugin="topola-oaks"]').locator('#topola-chart'),
   ).toBeVisible();

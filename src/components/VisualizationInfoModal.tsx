@@ -75,7 +75,20 @@ export function VisualizationInfoModal({
     }
   }, [lightboxIdx, open]);
 
-  const screenshotsCount = plugin?.screenshots?.length ?? 0;
+  const localized = plugin ? resolveLocalizedManifestMetadata(plugin, i18n.language) : null;
+  const isOffline = plugin ? plugin.networkAccess.length === 0 : true;
+  const previewUrl = plugin
+    ? resolvePluginAssetUrl(plugin.previewImage, plugin.manifestBaseUrl)
+    : undefined;
+  const screenshots = plugin
+    ? (plugin.screenshots ?? [])
+        .map((shot) => ({
+          url: resolvePluginAssetUrl(shot.url, plugin.manifestBaseUrl),
+          caption: shot.caption,
+        }))
+        .filter((shot): shot is { url: string; caption: string | undefined } => Boolean(shot.url))
+    : [];
+  const screenshotsCount = screenshots.length;
 
   useEffect(() => {
     if (!open || lightboxIdx === null || screenshotsCount <= 1) return;
@@ -94,19 +107,6 @@ export function VisualizationInfoModal({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [open, lightboxIdx, screenshotsCount]);
 
-  const localized = plugin ? resolveLocalizedManifestMetadata(plugin, i18n.language) : null;
-  const isOffline = plugin ? plugin.networkAccess.length === 0 : true;
-  const previewUrl = plugin
-    ? resolvePluginAssetUrl(plugin.previewImage, plugin.manifestBaseUrl)
-    : undefined;
-  const screenshots = plugin
-    ? (plugin.screenshots ?? [])
-        .map((shot) => ({
-          url: resolvePluginAssetUrl(shot.url, plugin.manifestBaseUrl),
-          caption: shot.caption,
-        }))
-        .filter((shot): shot is { url: string; caption: string | undefined } => Boolean(shot.url))
-    : [];
   const changelog = plugin?.changelog ?? [];
   const activeShot =
     lightboxIdx !== null && screenshots[lightboxIdx] ? screenshots[lightboxIdx] : null;

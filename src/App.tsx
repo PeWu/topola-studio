@@ -22,7 +22,6 @@ import {
 } from '@oaksjs/shell';
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
 import {
-  AlertCircle,
   Check,
   Code2,
   Download,
@@ -33,7 +32,6 @@ import {
   Printer,
   Share2,
   Sun,
-  Upload,
   X,
 } from 'lucide-react';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -50,6 +48,11 @@ import { StudioSettingsMenu } from './components/StudioSettingsMenu.js';
 import { VisualizationPane } from './components/VisualizationPane.js';
 import { MobileVisualizationBar, VisualizationRail } from './components/VisualizationRail.js';
 import { WikiTreeAccountMenu } from './components/WikiTreeAccountMenu.js';
+import {
+  StaticSourceErrorOverlay,
+  WorkspaceLoadingOverlay,
+  WorkspaceOverlays,
+} from './components/WorkspaceOverlays.js';
 import { createDemoDataSource } from './demo-tree.js';
 import {
   buildInitialPanesMap,
@@ -148,15 +151,6 @@ const SecurityGateModal = lazy(() =>
 const SettingsDrawer = lazy(() =>
   import('./components/SettingsDrawer.js').then((m) => ({ default: m.SettingsDrawer })),
 );
-
-function isSafeExternalHttpUrl(rawUrl: string): boolean {
-  try {
-    const parsed = new URL(rawUrl);
-    return parsed.protocol === 'https:' || parsed.protocol === 'http:';
-  } catch {
-    return false;
-  }
-}
 
 const DEFAULT_STUDIO_CORS_PROXY_URL = 'https://topolaproxy.bieda.it/';
 const CORS_PROXY_URL =
@@ -355,6 +349,8 @@ export function App() {
   );
 
   const sourceSeqRef = useRef(0);
+  const popStateSeqRef = useRef(0);
+  const resolveSeqByPaneRef = useRef<Map<PaneId, number>>(new Map());
   const dragDepthRef = useRef(0);
   const skipHistoryPushRef = useRef(false);
   const pendingHistoryPushRef = useRef(false);
@@ -448,11 +444,13 @@ export function App() {
     return () => mq.removeEventListener('change', onChange);
   }, []);
 
-  // Detect clicks inside sandboxed plugin iframes (including direct iframe-to-iframe switches)
+  // Detect clicks inside sandboxed plugin iframes (including direct iframe-to-iframe switches),
+  // pausing the fallback check while the browser tab is hidden to avoid background wakeups.
   const visiblePaneCount = getLeafPaneIds(layout.root).length;
   useEffect(() => {
     if (visiblePaneCount <= 1) return;
     const syncFocusFromActiveIframe = () => {
+      if (document.hidden) return;
       const activeEl = document.activeElement;
       if (!(activeEl instanceof HTMLIFrameElement)) return;
       for (const [paneId, container] of paneContainersRef.current.entries()) {
@@ -467,11 +465,33 @@ export function App() {
         }
       }
     };
+    let interval: number | null = null;
+    const startPolling = () => {
+      if (interval === null && !document.hidden) {
+        interval = window.setInterval(syncFocusFromActiveIframe, 200);
+      }
+    };
+    const stopPolling = () => {
+      if (interval !== null) {
+        window.clearInterval(interval);
+        interval = null;
+      }
+    };
+    const onVisibilityChange = () => {
+      if (document.hidden) {
+        stopPolling();
+      } else {
+        syncFocusFromActiveIframe();
+        startPolling();
+      }
+    };
     window.addEventListener('blur', syncFocusFromActiveIframe);
-    const interval = window.setInterval(syncFocusFromActiveIframe, 200);
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    startPolling();
     return () => {
       window.removeEventListener('blur', syncFocusFromActiveIframe);
-      window.clearInterval(interval);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      stopPolling();
     };
   }, [paneContainersRef, visiblePaneCount]);
 
@@ -1122,6 +1142,8 @@ export function App() {
         supportedExports: [],
       }));
 
+      let createdSession: PaneSession | null = null;
+      let createdWrapper: HTMLDivElement | null = null;
       try {
         // Hide existing warm entries for this pane
         setVisiblePaneWrapperForPane(paneId, null);
@@ -1131,6 +1153,7 @@ export function App() {
         const wrapperEl = document.createElement('div');
         wrapperEl.className = 'h-full w-full';
         container.appendChild(wrapperEl);
+        createdWrapper = wrapperEl;
 
         const rec = panesByIdRef.current[paneId];
         const session = new PaneSession({
@@ -1195,6 +1218,7 @@ export function App() {
             },
           },
         });
+        createdSession = session;
         devSessionsRef.current.set(paneId, { paneId, url: localhostUrl, session, wrapperEl });
         await session.mountDevMode({
           url: localhostUrl,
@@ -1203,8 +1227,18 @@ export function App() {
         if (seq !== mountSeqByPaneRef.current.get(paneId)) {
           session.destroy();
           wrapperEl.remove();
+          if (devSessionsRef.current.get(paneId)?.session === session) {
+            devSessionsRef.current.delete(paneId);
+          }
         }
       } catch (err) {
+        if (createdSession) {
+          createdSession.destroy();
+          if (devSessionsRef.current.get(paneId)?.session === createdSession) {
+            devSessionsRef.current.delete(paneId);
+          }
+        }
+        createdWrapper?.remove();
         if (seq !== mountSeqByPaneRef.current.get(paneId)) return;
         updatePaneRecord(paneId, (prev) => ({
           ...prev,
@@ -1330,6 +1364,8 @@ export function App() {
         pushHistory?: boolean;
       },
     ) => {
+      const resolveSeq = (resolveSeqByPaneRef.current.get(paneId) ?? 0) + 1;
+      resolveSeqByPaneRef.current.set(paneId, resolveSeq);
       lastPluginTargetByPaneRef.current.set(paneId, { pluginParam, pluginsList });
       const remembered = settingsByPanePluginRef.current[`${paneId}::${pluginParam}`];
       const targetSettings = options?.settings ?? remembered ?? {};
@@ -1338,6 +1374,7 @@ export function App() {
       if (isCustomManifestUrl(pluginParam)) {
         try {
           const manifest = await singletons.bundleLoader.fetchManifest(pluginParam);
+          if (resolveSeq !== resolveSeqByPaneRef.current.get(paneId)) return;
           await requestPluginActivationForPane(
             paneId,
             manifest,
@@ -1353,6 +1390,7 @@ export function App() {
             options?.overrideSource,
           );
         } catch (err) {
+          if (resolveSeq !== resolveSeqByPaneRef.current.get(paneId)) return;
           updatePaneRecord(paneId, (rec) => ({
             ...rec,
             paneState: 'error',
@@ -1370,6 +1408,7 @@ export function App() {
           // fall through to not-found error below
         }
       }
+      if (resolveSeq !== resolveSeqByPaneRef.current.get(paneId)) return;
       lastPluginTargetByPaneRef.current.set(paneId, { pluginParam, pluginsList: effectivePlugins });
 
       const found = pluginParam
@@ -1575,18 +1614,51 @@ export function App() {
     return () => window.clearTimeout(timer);
   }, [registryPlugins, singletons]);
 
-  // Keep URL updated while a dataset is loaded
+  // Keep URL updated while a dataset is loaded (only when URL-relevant fields change)
+  const paneUrlSignature = useMemo(() => {
+    const slotIds = PRESET_PANE_IDS[layout.preset];
+    return JSON.stringify(
+      slotIds.map((paneId) => {
+        const rec = panesById[paneId];
+        return rec
+          ? [
+              rec.pluginParam,
+              rec.settings,
+              rec.pluginState,
+              extractSchemaDefaults(rec.settingsSchema),
+            ]
+          : null;
+      }),
+    );
+  }, [layout.preset, panesById]);
+
   useEffect(() => {
     if (!dataSource) return;
     const push = pendingHistoryPushRef.current;
     pendingHistoryPushRef.current = false;
     syncUrl(push);
-  }, [dataSource, locale, rootPersonId, selectedPersonId, layout, panesById, sourceSpec, syncUrl]);
+  }, [
+    dataSource,
+    locale,
+    rootPersonId,
+    selectedPersonId,
+    layout,
+    paneUrlSignature,
+    sourceSpec,
+    syncUrl,
+  ]);
 
   // Browser Back / Forward (`popstate`) restoration
   useEffect(() => {
     const onPopState = () => {
+      const popSeq = ++popStateSeqRef.current;
       skipHistoryPushRef.current = true;
+      const finishPopState = () => {
+        if (popStateSeqRef.current === popSeq) {
+          skipHistoryPushRef.current = false;
+        }
+      };
+
       const parsed = parseStudioUrl(window.location.search, { staticUrl: staticGedcomUrl });
       const shouldBeEmpty =
         !isStaticMode &&
@@ -1619,9 +1691,7 @@ export function App() {
         prevDs?.dispose();
         setPanesById(buildInitialPanesMap(parsed));
         setSettingsDrawerOpen(false);
-        setTimeout(() => {
-          skipHistoryPushRef.current = false;
-        }, 0);
+        queueMicrotask(finishPopState);
         return;
       }
 
@@ -1644,84 +1714,91 @@ export function App() {
 
       if (sourceChanged) {
         void (async () => {
-          const res = await activateSourceSpec(
-            parsed.source,
-            parsed.rootPersonId,
-            parsed.selectedPersonId,
-            { openLoaderOnError: false },
-          );
-          if (!res) return;
-          clearWarmPool();
-          destroyDevPane();
-          activePaneKeysRef.current.clear();
-          await mountVisiblePanes(
-            res.ds,
-            res.nextRoot,
-            res.nextSelected,
-            registryPluginsRef.current,
-            explicitPanes,
-          );
+          try {
+            const res = await activateSourceSpec(
+              parsed.source,
+              parsed.rootPersonId,
+              parsed.selectedPersonId,
+              { openLoaderOnError: false },
+            );
+            if (!res || popSeq !== popStateSeqRef.current) return;
+            clearWarmPool();
+            destroyDevPane();
+            activePaneKeysRef.current.clear();
+            await mountVisiblePanes(
+              res.ds,
+              res.nextRoot,
+              res.nextSelected,
+              registryPluginsRef.current,
+              explicitPanes,
+            );
+          } finally {
+            finishPopState();
+          }
         })();
       } else {
         void (async () => {
-          const targetRoot =
-            parsed.rootPersonId ?? (await dataSourceRef.current?.getDefaultRootPersonId()) ?? null;
-          const targetSelected = parsed.selectedPersonId ?? targetRoot;
-          setRootPersonId(targetRoot);
-          rootPersonIdRef.current = targetRoot;
-          setSelectedPersonId(targetSelected);
-          selectedPersonIdRef.current = targetSelected;
+          try {
+            const targetRoot =
+              parsed.rootPersonId ??
+              (await dataSourceRef.current?.getDefaultRootPersonId()) ??
+              null;
+            if (popSeq !== popStateSeqRef.current) return;
+            const targetSelected = parsed.selectedPersonId ?? targetRoot;
+            setRootPersonId(targetRoot);
+            rootPersonIdRef.current = targetRoot;
+            setSelectedPersonId(targetSelected);
+            selectedPersonIdRef.current = targetSelected;
 
-          // Evict sessions for panes no longer mounted so expanding back later boots cleanly
-          const visibleSet = new Set(slotIds);
-          for (const paneId of Array.from(activePaneKeysRef.current.keys())) {
-            if (!visibleSet.has(paneId)) {
-              evictWarmPanesForPane(paneId);
-              destroyDevPane(paneId);
-            }
-          }
-
-          await Promise.all(
-            slotIds.map((paneId) => {
-              const target = explicitPanes[paneId]!;
-              const prevRec = panesByIdRef.current[paneId];
-              const activeKey = activePaneKeysRef.current.get(paneId);
-              const liveEntry = activeKey ? panePoolRef.current.get(activeKey) : undefined;
-              const liveSession = getActiveSessionForPane(paneId);
-              if (
-                liveSession &&
-                liveEntry?.wrapperEl.isConnected &&
-                prevRec?.pluginParam === target.pluginParam &&
-                !prevRec.devModeUrl
-              ) {
-                const nextSettings = target.settings ?? {};
-                liveSession.setSettings(nextSettings);
-                liveSession.setRootPerson(targetRoot);
-                liveSession.setSelectedPerson(targetSelected);
-                updatePaneRecord(paneId, (rec) => ({
-                  ...rec,
-                  settings: nextSettings,
-                  pluginState: target.pluginState ?? null,
-                }));
-                return Promise.resolve();
+            // Evict sessions for panes no longer mounted so expanding back later boots cleanly
+            const visibleSet = new Set(slotIds);
+            for (const paneId of Array.from(activePaneKeysRef.current.keys())) {
+              if (!visibleSet.has(paneId)) {
+                evictWarmPanesForPane(paneId);
+                destroyDevPane(paneId);
               }
-              return resolveAndRequestPluginForPane(
-                paneId,
-                target.pluginParam,
-                registryPluginsRef.current,
-                {
-                  settings: target.settings ?? {},
-                  pluginState: target.pluginState ?? null,
-                },
-              );
-            }),
-          );
+            }
+
+            await Promise.all(
+              slotIds.map((paneId) => {
+                const target = explicitPanes[paneId]!;
+                const prevRec = panesByIdRef.current[paneId];
+                const activeKey = activePaneKeysRef.current.get(paneId);
+                const liveEntry = activeKey ? panePoolRef.current.get(activeKey) : undefined;
+                const liveSession = getActiveSessionForPane(paneId);
+                if (
+                  liveSession &&
+                  liveEntry?.wrapperEl.isConnected &&
+                  prevRec?.pluginParam === target.pluginParam &&
+                  !prevRec.devModeUrl
+                ) {
+                  const nextSettings = target.settings ?? {};
+                  liveSession.setSettings(nextSettings);
+                  liveSession.setRootPerson(targetRoot);
+                  liveSession.setSelectedPerson(targetSelected);
+                  updatePaneRecord(paneId, (rec) => ({
+                    ...rec,
+                    settings: nextSettings,
+                    pluginState: target.pluginState ?? null,
+                  }));
+                  return Promise.resolve();
+                }
+                return resolveAndRequestPluginForPane(
+                  paneId,
+                  target.pluginParam,
+                  registryPluginsRef.current,
+                  {
+                    settings: target.settings ?? {},
+                    pluginState: target.pluginState ?? null,
+                  },
+                );
+              }),
+            );
+          } finally {
+            finishPopState();
+          }
         })();
       }
-
-      setTimeout(() => {
-        skipHistoryPushRef.current = false;
-      }, 0);
     };
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
@@ -2001,16 +2078,23 @@ export function App() {
   }, [embed, isStaticMode]);
 
   const handleDeleteStoredTree = async (id: string) => {
-    await singletons.treeStore.deleteTree(id);
-    await refreshStoredTrees();
-    setRecentDatasets(removeRecentDatasetByKey(sourceSpecKey({ kind: 'local', treeId: id })));
-    if (sourceSpecRef.current.kind === 'local' && sourceSpecRef.current.treeId === id) {
-      handleBackToDataLoader();
+    try {
+      await singletons.treeStore.deleteTree(id);
+      await refreshStoredTrees();
+      setRecentDatasets(removeRecentDatasetByKey(sourceSpecKey({ kind: 'local', treeId: id })));
+      if (sourceSpecRef.current.kind === 'local' && sourceSpecRef.current.treeId === id) {
+        handleBackToDataLoader();
+      }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      setSourceError(msg);
+      setWorkspaceToastError(msg);
     }
   };
 
   const handleSelectPanePlugin = useCallback(
     (paneId: PaneId, entry: RegistryPluginEntry) => {
+      resolveSeqByPaneRef.current.set(paneId, (resolveSeqByPaneRef.current.get(paneId) ?? 0) + 1);
       setCatalogModalOpen(false);
       focusPane(paneId);
       const param = pluginEntryKey(entry);
@@ -2090,14 +2174,27 @@ export function App() {
   );
 
   const handleSelectPreset = useCallback(
-    (nextPreset: PresetLayoutId) => {
+    (
+      nextPreset: PresetLayoutId,
+      options?: {
+        overrideSlotPlugins?: Partial<Record<PaneId, RegistryPluginEntry>>;
+        focusPaneId?: PaneId;
+      },
+    ) => {
       const current = layoutRef.current;
-      if (current.preset === nextPreset && !current.maximizedPaneId) return;
+      const hasOverride = Boolean(
+        options?.overrideSlotPlugins && Object.keys(options.overrideSlotPlugins).length > 0,
+      );
+      if (current.preset === nextPreset && !current.maximizedPaneId && !hasOverride) return;
 
       const prevLeafIds = getLeafPaneIds(current.root);
       const prevLeafSet = new Set(prevLeafIds);
-      const nextLayout = switchWorkspacePreset(current, nextPreset);
-      const nextLeafIds = getLeafPaneIds(nextLayout.root);
+      const rawNextLayout = switchWorkspacePreset(current, nextPreset);
+      const nextLeafIds = getLeafPaneIds(rawNextLayout.root);
+      const nextLayout: WorkspaceLayout =
+        options?.focusPaneId && nextLeafIds.includes(options.focusPaneId)
+          ? { ...rawNextLayout, focusedPaneId: options.focusPaneId }
+          : rawNextLayout;
       const nextLeafSet = new Set(nextLeafIds);
 
       // Evict sessions for panes being removed from the split tree (keeping their PaneRecord
@@ -2117,10 +2214,27 @@ export function App() {
       // Ensure every newly visible pane has a PaneRecord; avoid accidental duplicate plugins
       // when expanding reveals a previously hidden slot whose remembered plugin is now open elsewhere.
       const usedPlugins: string[] = [];
-      const newlyVisibleToMount: Array<{ paneId: PaneId; pluginParam: string }> = [];
+      const newlyVisibleToMount: Array<{
+        paneId: PaneId;
+        pluginParam: string;
+        overrideEntry?: RegistryPluginEntry;
+      }> = [];
 
       const nextPanesMap: Record<PaneId, PaneRecord> = { ...panesByIdRef.current };
       nextLeafIds.forEach((paneId, idx) => {
+        const overrideEntry = options?.overrideSlotPlugins?.[paneId];
+        if (overrideEntry) {
+          const overrideParam = pluginEntryKey(overrideEntry);
+          const remembered = settingsByPanePluginRef.current[`${paneId}::${overrideParam}`] ?? {};
+          usedPlugins.push(overrideParam);
+          nextPanesMap[paneId] = createPaneRecord(paneId, overrideParam, remembered, null);
+          newlyVisibleToMount.push({
+            paneId,
+            pluginParam: overrideParam,
+            overrideEntry,
+          });
+          return;
+        }
         const existing = nextPanesMap[paneId];
         const wasVisible = prevLeafSet.has(paneId);
         if (existing && (wasVisible || !usedPlugins.includes(existing.pluginParam))) {
@@ -2144,7 +2258,32 @@ export function App() {
       const ds = dataSourceRef.current;
       if (ds) {
         void Promise.all(
-          newlyVisibleToMount.map(({ paneId, pluginParam }) => {
+          newlyVisibleToMount.map(({ paneId, pluginParam, overrideEntry }) => {
+            if (overrideEntry) {
+              resolveSeqByPaneRef.current.set(
+                paneId,
+                (resolveSeqByPaneRef.current.get(paneId) ?? 0) + 1,
+              );
+              const remembered = settingsByPanePluginRef.current[`${paneId}::${pluginParam}`] ?? {};
+              return requestPluginActivationForPane(
+                paneId,
+                extractPluginManifest(overrideEntry),
+                {
+                  manifestBaseUrl: overrideEntry.manifestBaseUrl,
+                  identity: overrideEntry.customManifestUrl ?? overrideEntry.id,
+                  isCustom: !overrideEntry.curated,
+                  pluginParam,
+                  settings: remembered,
+                  pluginState: null,
+                  pushHistory: true,
+                },
+                {
+                  ds,
+                  rootId: rootPersonIdRef.current,
+                  selId: selectedPersonIdRef.current,
+                },
+              );
+            }
             const dev = devSessionsRef.current.get(paneId);
             if (dev && dev.wrapperEl.isConnected) {
               dev.wrapperEl.style.display = 'block';
@@ -2192,7 +2331,12 @@ export function App() {
         );
       }
     },
-    [destroyDevPane, evictWarmPanesForPane, resolveAndRequestPluginForPane],
+    [
+      destroyDevPane,
+      evictWarmPanesForPane,
+      requestPluginActivationForPane,
+      resolveAndRequestPluginForPane,
+    ],
   );
 
   // Close a specific pane in multi-pane mode, shifting remaining panes smoothly into slots 1..M
@@ -2388,10 +2532,13 @@ export function App() {
             : null;
       if (!nextPreset) return;
       const targetPaneId: PaneId = nextPreset === 'main-side' ? 'pane-2' : 'pane-3';
-      handleSelectPreset(nextPreset);
-      handleSelectPanePlugin(targetPaneId, entry);
+      setCatalogModalOpen(false);
+      handleSelectPreset(nextPreset, {
+        overrideSlotPlugins: { [targetPaneId]: entry },
+        focusPaneId: targetPaneId,
+      });
     },
-    [handleSelectPanePlugin, handleSelectPreset],
+    [handleSelectPreset],
   );
 
   const handleSettingsChangeForPane = (paneId: PaneId, next: SettingsValues) => {
@@ -2892,10 +3039,10 @@ export function App() {
                       focusedPane.supportedExports.length === 0 ||
                       Boolean(focusedExportingFormat)
                     }
-                    className="flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none disabled:opacity-40"
+                    className="flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none disabled:opacity-40 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
                   >
                     {focusedExportingFormat ? (
-                      <Loader2 className="h-3.5 w-3.5 animate-spin text-blue-600" />
+                      <Loader2 className="h-3.5 w-3.5 animate-spin text-blue-600 dark:text-blue-400" />
                     ) : (
                       <Download className="h-3.5 w-3.5" />
                     )}
@@ -2915,10 +3062,10 @@ export function App() {
                   <DropdownMenu.Content
                     align="end"
                     sideOffset={6}
-                    className="z-50 min-w-[180px] rounded-xl border border-slate-200 bg-white p-1.5 shadow-xl"
+                    className="z-50 min-w-[180px] rounded-xl border border-slate-200 bg-white p-1.5 shadow-xl dark:border-slate-700 dark:bg-slate-900 dark:shadow-black/50"
                   >
                     {isMultiPane && (
-                      <div className="mb-1 border-b border-slate-100 px-2.5 py-1 text-[10.5px] font-semibold text-slate-500">
+                      <div className="mb-1 border-b border-slate-100 px-2.5 py-1 text-[10.5px] font-semibold text-slate-500 dark:border-slate-800 dark:text-slate-400">
                         {t('exportPaneHeader', {
                           number: focusedSlotNumber,
                           title: paneTitles[focusedPaneId] ?? focusedPane.pluginParam,
@@ -2931,7 +3078,7 @@ export function App() {
                         data-testid={`export-option-${fmt}`}
                         disabled={Boolean(focusedExportingFormat)}
                         onSelect={() => void handleExport(focusedPaneId, fmt)}
-                        className="flex cursor-pointer items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium text-slate-800 outline-none data-[disabled]:pointer-events-none data-[disabled]:opacity-50 data-[highlighted]:bg-blue-50 data-[highlighted]:text-blue-700"
+                        className="flex cursor-pointer items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium text-slate-800 outline-none data-[disabled]:pointer-events-none data-[disabled]:opacity-50 data-[highlighted]:bg-blue-50 data-[highlighted]:text-blue-700 dark:text-slate-200 dark:data-[highlighted]:bg-blue-950/60 dark:data-[highlighted]:text-blue-300"
                       >
                         {fmt === 'print-html' ? (
                           <Printer className="h-3.5 w-3.5" />
@@ -3019,7 +3166,7 @@ export function App() {
           <div
             data-testid="wikitree-proxy-banner"
             role="status"
-            className="flex items-center justify-between gap-3 border-b border-amber-200 bg-amber-50 px-4 py-1.5 text-xs text-amber-900"
+            className="flex items-center justify-between gap-3 border-b border-amber-200 bg-amber-50 px-4 py-1.5 text-xs text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/60 dark:text-amber-200"
           >
             <p className="leading-snug">
               {t('wikitreeCorsProxyBannerPrefix')}{' '}
@@ -3028,7 +3175,7 @@ export function App() {
                 target="_blank"
                 rel="noopener noreferrer"
                 data-testid="wikitree-proxy-banner-link"
-                className="inline-flex items-center gap-1 font-semibold text-amber-950 underline decoration-amber-600/60 underline-offset-2 hover:text-blue-700"
+                className="inline-flex items-center gap-1 font-semibold text-amber-950 underline decoration-amber-600/60 underline-offset-2 hover:text-blue-700 dark:text-amber-100 dark:decoration-amber-400/60 dark:hover:text-blue-300"
               >
                 {t('wikitreeCorsProxyLinkLabel')}
                 <ExternalLink className="h-3 w-3 shrink-0" />
@@ -3039,7 +3186,7 @@ export function App() {
               type="button"
               onClick={() => setDismissedWikiTreeProxyBanner(true)}
               aria-label={t('dismiss')}
-              className="shrink-0 rounded p-0.5 text-amber-700 hover:bg-amber-100 hover:text-amber-950 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none"
+              className="shrink-0 rounded p-0.5 text-amber-700 hover:bg-amber-100 hover:text-amber-950 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none dark:text-amber-300 dark:hover:bg-amber-900/50 dark:hover:text-amber-100"
             >
               <X className="h-3.5 w-3.5" />
             </button>
@@ -3086,7 +3233,7 @@ export function App() {
         {embed && (
           <div
             data-testid="embed-overlay"
-            className="absolute top-3 left-3 z-30 flex items-center gap-2 rounded-xl border border-slate-200/90 bg-white/95 p-1.5 shadow-md backdrop-blur-xs"
+            className="absolute top-3 left-3 z-30 flex items-center gap-2 rounded-xl border border-slate-200/90 bg-white/95 p-1.5 shadow-md backdrop-blur-xs dark:border-slate-700/90 dark:bg-slate-900/95"
           >
             <PersonSearch
               compact
@@ -3113,10 +3260,10 @@ export function App() {
                 aria-label={
                   focusedPane.supportedExports.includes('svg') ? t('exportSvg') : t('exportTooltip')
                 }
-                className="rounded-lg border border-slate-200 p-1.5 text-slate-600 hover:bg-slate-100 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none disabled:opacity-40"
+                className="rounded-lg border border-slate-200 p-1.5 text-slate-600 hover:bg-slate-100 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none disabled:opacity-40 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
               >
                 {focusedExportingFormat ? (
-                  <Loader2 className="h-4 w-4 animate-spin text-blue-600" />
+                  <Loader2 className="h-4 w-4 animate-spin text-blue-600 dark:text-blue-400" />
                 ) : (
                   <Download className="h-4 w-4" />
                 )}
@@ -3129,7 +3276,7 @@ export function App() {
               data-testid="embed-open-full"
               title={t('embedOpenFull')}
               aria-label={t('embedOpenFull')}
-              className="rounded-lg border border-slate-200 p-1.5 text-slate-600 hover:bg-slate-100 hover:text-blue-700 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none"
+              className="rounded-lg border border-slate-200 p-1.5 text-slate-600 hover:bg-slate-100 hover:text-blue-700 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-blue-300"
             >
               <ExternalLink className="h-4 w-4" />
             </a>
@@ -3248,61 +3395,17 @@ export function App() {
               />
             )}
 
-            {showStaticSourceError && (
-              <div
-                data-testid="static-source-error"
-                className="absolute inset-0 z-10 flex items-center justify-center p-6"
-              >
-                <div className="w-full max-w-md rounded-2xl border border-red-200 bg-white p-6 shadow-sm">
-                  <div className="flex items-start gap-3">
-                    <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-red-600" />
-                    <div className="min-w-0 flex-1">
-                      <h2 className="text-sm font-semibold text-slate-900">
-                        {t('staticSourceErrorTitle')}
-                      </h2>
-                      <p className="mt-1 text-xs break-words text-slate-600">{sourceError}</p>
-                      <div className="mt-4 flex flex-wrap gap-2">
-                        <button
-                          type="button"
-                          data-testid="btn-static-source-retry"
-                          onClick={() =>
-                            void handleSwitchSource(sourceSpec, { openLoaderOnError: false })
-                          }
-                          className="rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-700"
-                        >
-                          {t('retryLoadBtn')}
-                        </button>
-                        {corsRetrySpec && (
-                          <button
-                            type="button"
-                            data-testid="btn-static-source-cors-retry"
-                            onClick={() =>
-                              void handleSwitchSource(corsRetrySpec, { openLoaderOnError: false })
-                            }
-                            className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-900 hover:bg-amber-100"
-                          >
-                            {t('corsProxyRetryBtn')}
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              </div>
+            {showStaticSourceError && sourceError && (
+              <StaticSourceErrorOverlay
+                sourceError={sourceError}
+                sourceSpec={sourceSpec}
+                corsRetrySpec={corsRetrySpec}
+                onRetry={(spec) => void handleSwitchSource(spec, { openLoaderOnError: false })}
+              />
             )}
 
             {((sourceLoading && (hasData || isStaticMode)) ||
-              (isStaticMode && initialBooting && !hasData)) && (
-              <div
-                data-testid="workspace-loading-overlay"
-                className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center bg-slate-50/80"
-              >
-                <div className="flex items-center gap-2.5 rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm font-medium text-slate-700 shadow-sm">
-                  <Loader2 className="h-4 w-4 animate-spin text-blue-600" />
-                  {t('loadingDataset')}
-                </div>
-              </div>
-            )}
+              (isStaticMode && initialBooting && !hasData)) && <WorkspaceLoadingOverlay />}
           </div>
         </div>
 
@@ -3330,111 +3433,20 @@ export function App() {
         )}
       </main>
 
-      {/* Window-Wide Drag & Drop Overlay */}
-      {draggingFile && (
-        <div
-          data-testid="global-drop-overlay"
-          onDragOver={(e) => e.preventDefault()}
-          onDragLeave={(e) => {
-            if (e.currentTarget === e.target) {
-              dragDepthRef.current = 0;
-              setDraggingFile(false);
-            }
-          }}
-          onDrop={(e) => {
-            e.preventDefault();
-            e.stopPropagation();
-            dragDepthRef.current = 0;
-            setDraggingFile(false);
-            const file = e.dataTransfer.files?.[0];
-            if (file) globalDropHandlerRef.current(file);
-          }}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/45 backdrop-blur-[2px]"
-        >
-          <div className="pointer-events-none w-[min(520px,90vw)] rounded-2xl border-3 border-dashed border-blue-500 bg-white p-10 text-center shadow-2xl">
-            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-blue-50 text-blue-600">
-              <Upload className="h-7 w-7" />
-            </div>
-            <h2 className="mt-4 text-lg font-extrabold text-slate-900">{t('globalDropTitle')}</h2>
-            <p className="mt-1.5 text-sm text-slate-600">{t('globalDropSub')}</p>
-          </div>
-        </div>
-      )}
-
-      {/* Stacked Workspace Toasts (never overlap each other) */}
-      {(workspaceToastInfo || workspaceToastError) && (
-        <div className="fixed bottom-4 left-4 z-50 flex max-w-md flex-col gap-2">
-          {workspaceToastError && (
-            <div
-              data-testid="workspace-error-toast"
-              role="alert"
-              className="flex items-center gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-xs text-red-900 shadow-xl dark:border-red-900/70 dark:bg-red-950 dark:text-red-100"
-            >
-              <AlertCircle className="h-4 w-4 shrink-0 text-red-600 dark:text-red-400" />
-              <span className="flex-1">{workspaceToastError}</span>
-              <button
-                type="button"
-                onClick={() => setWorkspaceToastError(null)}
-                aria-label={t('dismiss')}
-                className="rounded p-1 text-red-500 hover:bg-red-100 focus-visible:ring-2 focus-visible:ring-red-500 focus-visible:outline-none dark:text-red-300 dark:hover:bg-red-900/50"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-          )}
-
-          {workspaceToastInfo && (
-            <div
-              data-testid="workspace-info-toast"
-              role="status"
-              className="flex items-center gap-3 rounded-xl border border-blue-200 bg-white px-4 py-3 text-xs text-slate-800 shadow-xl dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
-            >
-              <Lock className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
-              <span className="flex-1">{workspaceToastInfo}</span>
-              <button
-                type="button"
-                onClick={() => setWorkspaceToastInfo(null)}
-                aria-label={t('dismiss')}
-                className="rounded p-1 text-slate-400 hover:bg-slate-100 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none dark:hover:bg-slate-800"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* Popup-Blocker Fallback Toast */}
-      {popupToast && isSafeExternalHttpUrl(popupToast.url) && (
-        <div
-          data-testid="popup-blocked-toast"
-          role="status"
-          aria-live="polite"
-          className="fixed right-4 bottom-4 z-50 flex items-center gap-3 rounded-xl border border-blue-200 bg-white px-4 py-3 text-xs shadow-xl dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
-        >
-          <div>
-            <div className="font-semibold text-slate-900">{t('popupBlockedTitle')}</div>
-            <a
-              href={popupToast.url}
-              target="_blank"
-              rel="noopener noreferrer"
-              onClick={() => setPopupToast(null)}
-              className="mt-0.5 inline-flex items-center gap-1 font-medium text-blue-600 hover:underline"
-            >
-              {t('popupBlockedOpen')}
-              <ExternalLink className="h-3 w-3" />
-            </a>
-          </div>
-          <button
-            type="button"
-            onClick={() => setPopupToast(null)}
-            aria-label={t('dismiss')}
-            className="rounded p-1 text-slate-400 hover:bg-slate-100"
-          >
-            <X className="h-4 w-4" />
-          </button>
-        </div>
-      )}
+      <WorkspaceOverlays
+        draggingFile={draggingFile}
+        onDragLeaveBackdrop={() => {
+          dragDepthRef.current = 0;
+          setDraggingFile(false);
+        }}
+        onDropFile={(file) => globalDropHandlerRef.current(file)}
+        workspaceToastError={workspaceToastError}
+        onDismissToastError={() => setWorkspaceToastError(null)}
+        workspaceToastInfo={workspaceToastInfo}
+        onDismissToastInfo={() => setWorkspaceToastInfo(null)}
+        popupToast={popupToast}
+        onDismissPopupToast={() => setPopupToast(null)}
+      />
 
       {/* Modals (lazy-loaded on demand to keep initial bundle lean) */}
       <Suspense fallback={null}>

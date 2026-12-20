@@ -1,7 +1,17 @@
 import type { SourceSpec } from './url-state.js';
+import { isWikiTreeAuthHost } from './wikitree-auth.js';
 
 const STORAGE_KEY = 'topola-studio:recent-datasets:v1';
 const MAX_RECENT = 6;
+const SENSITIVE_QUERY_PARAM_RE =
+  /^(token|access_token|auth|authcode|key|api_?key|sig|signature|secret|password|pwd|code|x-amz-.*|googleaccessid)$/i;
+
+function getRecentStorage(): Storage | null {
+  if (typeof window === 'undefined') return null;
+  // On shared-origin apps.wikitree.com, isolate recent dataset history to sessionStorage so
+  // other third-party WikiTree apps on the same origin cannot read local filenames or URLs.
+  return isWikiTreeAuthHost() ? window.sessionStorage : window.localStorage;
+}
 
 /** Metadata for a recently opened non-sample genealogy dataset persisted in `localStorage`. */
 export interface RecentDatasetEntry {
@@ -34,13 +44,18 @@ function isSampleSpec(spec: SourceSpec): boolean {
   return spec.kind === 'demo' || spec.kind === 'preset' || spec.kind === 'invalid';
 }
 
-function sanitizeSpecForStorage(spec: SourceSpec): SourceSpec {
+function sanitizeSpecForStorage(spec: SourceSpec): SourceSpec | null {
   if (spec.kind !== 'url') return spec;
   try {
     const parsed = new URL(spec.url);
-    parsed.username = '';
-    parsed.password = '';
-    parsed.search = '';
+    if (parsed.username || parsed.password) {
+      return null;
+    }
+    for (const key of parsed.searchParams.keys()) {
+      if (SENSITIVE_QUERY_PARAM_RE.test(key)) {
+        return null;
+      }
+    }
     parsed.hash = '';
     return { ...spec, url: parsed.toString() };
   } catch {
@@ -77,10 +92,12 @@ function isValidRecentEntry(item: unknown): item is RecentDatasetEntry {
   );
 }
 
-/** Loads recently used non-sample datasets from `localStorage`. */
+/** Loads recently used non-sample datasets from browser storage. */
 export function loadRecentDatasets(): RecentDatasetEntry[] {
   try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
+    const storage = getRecentStorage();
+    if (!storage) return [];
+    const raw = storage.getItem(STORAGE_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
@@ -92,13 +109,13 @@ export function loadRecentDatasets(): RecentDatasetEntry[] {
 
 function saveRecentDatasets(entries: RecentDatasetEntry[]): void {
   try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(entries));
+    getRecentStorage()?.setItem(STORAGE_KEY, JSON.stringify(entries));
   } catch {
     // ignore quota errors
   }
 }
 
-/** Adds or promotes a dataset in the recent list (ignoring built-in samples) and returns the updated list. */
+/** Adds or promotes a dataset in the recent list (ignoring built-in samples and credentialed URLs) and returns the updated list. */
 export function recordRecentDataset(
   spec: SourceSpec,
   label: string,
@@ -108,6 +125,9 @@ export function recordRecentDataset(
     return loadRecentDatasets();
   }
   const sanitizedSpec = sanitizeSpecForStorage(spec);
+  if (!sanitizedSpec) {
+    return loadRecentDatasets();
+  }
   const key = sourceSpecKey(sanitizedSpec);
   const existing = loadRecentDatasets().filter((e) => e.key !== key);
   const next: RecentDatasetEntry[] = [

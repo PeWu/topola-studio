@@ -217,18 +217,22 @@ export function DataLoaderPanel({
           <div
             data-testid="launcher-error"
             role="alert"
-            className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800"
+            className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800 dark:border-red-900/70 dark:bg-red-950/70 dark:text-red-200"
           >
             <div>{localError ?? error}</div>
             {canRetryWithCorsProxy && !localError && onRetryWithCorsProxy && (
               <div
                 data-testid="cors-proxy-offer"
-                className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-red-200/80 pt-2.5 text-xs text-slate-700"
+                className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-red-200/80 pt-2.5 text-xs text-slate-700 dark:border-red-900/60 dark:text-slate-300"
               >
                 <div>
-                  <span className="font-semibold text-slate-900">{t('corsProxyOfferTitle')}</span>{' '}
+                  <span className="font-semibold text-slate-900 dark:text-slate-100">
+                    {t('corsProxyOfferTitle')}
+                  </span>{' '}
                   <span>{t('corsProxyOfferDesc')}</span>{' '}
-                  <code className="font-mono text-[11px] text-slate-800">{corsProxyUrl}</code>
+                  <code className="font-mono text-[11px] text-slate-800 dark:text-slate-200">
+                    {corsProxyUrl}
+                  </code>
                 </div>
                 <button
                   type="button"
@@ -248,7 +252,7 @@ export function DataLoaderPanel({
             {canSignInWikiTree && !localError && onWikiTreeLogin && (
               <div
                 data-testid="wikitree-signin-error-offer"
-                className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-red-200/80 pt-2.5 text-xs text-slate-700"
+                className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-red-200/80 pt-2.5 text-xs text-slate-700 dark:border-red-900/60 dark:text-slate-300"
               >
                 <span>{t('wikitreePrivateSignInHint')}</span>
                 <button
@@ -291,12 +295,12 @@ export function DataLoaderPanel({
                   if (f) void handleFileChosen(f);
                 }}
                 onClick={() => fileInputRef.current?.click()}
-                className="flex flex-1 cursor-pointer flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed border-blue-300 bg-blue-50/30 px-4 py-6 text-sm font-semibold text-slate-800 transition hover:border-blue-500 hover:bg-blue-50/60 focus:border-blue-600 focus:ring-2 focus:ring-blue-500/20 focus:outline-none disabled:opacity-50"
+                className="flex flex-1 cursor-pointer flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed border-blue-300 bg-blue-50/30 px-4 py-6 text-sm font-semibold text-slate-800 transition hover:border-blue-500 hover:bg-blue-50/60 focus:border-blue-600 focus:ring-2 focus:ring-blue-500/20 focus:outline-none disabled:opacity-50 dark:border-blue-700/70 dark:bg-blue-950/25 dark:text-slate-100 dark:hover:border-blue-500 dark:hover:bg-blue-950/45"
               >
                 {uploadingFile ? (
-                  <Loader2 className="h-5 w-5 animate-spin text-blue-600" />
+                  <Loader2 className="h-5 w-5 animate-spin text-blue-600 dark:text-blue-400" />
                 ) : (
-                  <Upload className="h-5 w-5 text-blue-600" />
+                  <Upload className="h-5 w-5 text-blue-600 dark:text-blue-400" />
                 )}
                 <span>{uploadingFile ? t('launcherUploading') : t('launcherDropShort')}</span>
               </button>
@@ -319,7 +323,7 @@ export function DataLoaderPanel({
                     <div
                       key={tree.id}
                       data-testid={`stored-tree-${tree.id}`}
-                      className="inline-flex items-center overflow-hidden rounded-lg border border-slate-200 bg-slate-50"
+                      className="inline-flex items-center overflow-hidden rounded-lg border border-slate-200 bg-slate-50 dark:border-slate-700 dark:bg-slate-800"
                     >
                       <button
                         type="button"
@@ -327,7 +331,7 @@ export function DataLoaderPanel({
                         data-testid={`launcher-stored-${tree.id}`}
                         title={`${tree.filename} (${t('peopleCount', { count: tree.individualCount })})`}
                         onClick={() => openSource({ kind: 'local', treeId: tree.id })}
-                        className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-blue-50 hover:text-blue-800 disabled:opacity-50"
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-blue-50 hover:text-blue-800 disabled:opacity-50 dark:text-slate-200 dark:hover:bg-blue-950/60 dark:hover:text-blue-300"
                       >
                         <HardDrive className="h-3 w-3 text-slate-400" />
                         <span className="max-w-[160px] truncate">{tree.filename}</span>
@@ -358,10 +362,10 @@ export function DataLoaderPanel({
                               setConfirmDeleteId(tree.id);
                             }
                           }}
-                          className={`inline-flex items-center gap-1 border-l border-slate-200 px-2 py-1 text-[11px] font-semibold transition focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none disabled:opacity-50 ${
+                          className={`inline-flex items-center gap-1 border-l border-slate-200 px-2 py-1 text-[11px] font-semibold transition focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none disabled:opacity-50 dark:border-slate-700 ${
                             confirmDeleteId === tree.id
                               ? 'bg-red-600 text-white hover:bg-red-700'
-                              : 'text-slate-400 hover:bg-red-50 hover:text-red-600'
+                              : 'text-slate-400 hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-950/60 dark:hover:text-red-400'
                           }`}
                         >
                           <Trash2 className="h-3 w-3" />
@@ -380,9 +384,9 @@ export function DataLoaderPanel({
               <form onSubmit={handleSubmitUrl} className="space-y-1.5">
                 <label
                   htmlFor="launcher-url-input"
-                  className="flex items-center gap-1.5 text-xs font-semibold text-slate-600"
+                  className="flex items-center gap-1.5 text-xs font-semibold text-slate-600 dark:text-slate-300"
                 >
-                  <Globe className="h-3.5 w-3.5 text-blue-600" />
+                  <Globe className="h-3.5 w-3.5 text-blue-600 dark:text-blue-400" />
                   {t('launcherUrlLabel')}
                 </label>
                 <div className="flex gap-2">
@@ -419,9 +423,9 @@ export function DataLoaderPanel({
                 <div className="flex items-center justify-between gap-2">
                   <label
                     htmlFor="launcher-wikitree-input"
-                    className="flex items-center gap-1.5 text-xs font-semibold text-slate-600"
+                    className="flex items-center gap-1.5 text-xs font-semibold text-slate-600 dark:text-slate-300"
                   >
-                    <Database className="h-3.5 w-3.5 text-blue-600" />
+                    <Database className="h-3.5 w-3.5 text-blue-600 dark:text-blue-400" />
                     {t('wikitreeBadge')}
                   </label>
                   {onWtHost && !wtUser && onWikiTreeLogin && (
@@ -430,7 +434,7 @@ export function DataLoaderPanel({
                       data-testid="launcher-wikitree-login"
                       disabled={busy || wtAuthChecking}
                       onClick={onWikiTreeLogin}
-                      className="inline-flex items-center gap-1 rounded-md border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-800 transition hover:border-emerald-400 hover:bg-emerald-100 disabled:opacity-50"
+                      className="inline-flex items-center gap-1 rounded-md border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-800 transition hover:border-emerald-400 hover:bg-emerald-100 disabled:opacity-50 dark:border-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-200 dark:hover:border-emerald-600"
                     >
                       {wtAuthChecking ? (
                         <Loader2 className="h-3 w-3 animate-spin" />
@@ -445,7 +449,7 @@ export function DataLoaderPanel({
                 {onWtHost && wtUser && (
                   <div
                     data-testid="launcher-wikitree-personal"
-                    className="space-y-2 rounded-xl border border-emerald-200/80 bg-emerald-50/50 p-2.5"
+                    className="space-y-2 rounded-xl border border-emerald-200/80 bg-emerald-50/50 p-2.5 dark:border-emerald-800/70 dark:bg-emerald-950/35"
                   >
                     <button
                       type="button"
@@ -467,17 +471,19 @@ export function DataLoaderPanel({
                     </button>
 
                     {wtWatchlistLoading && wtWatchlist.length === 0 ? (
-                      <div className="flex items-center gap-1.5 text-[11px] text-emerald-800/80">
+                      <div className="flex items-center gap-1.5 text-[11px] text-emerald-800/80 dark:text-emerald-300/80">
                         <Loader2 className="h-3 w-3 animate-spin" />
                         <span>{t('wikitreeWatchlistLoading')}</span>
                       </div>
                     ) : wtWatchlist.length > 0 ? (
                       <div data-testid="launcher-wikitree-watchlist" className="space-y-1">
-                        <div className="flex items-center gap-1 text-[10.5px] font-semibold text-emerald-900/80">
+                        <div className="flex items-center gap-1 text-[10.5px] font-semibold text-emerald-900/80 dark:text-emerald-200/80">
                           <Users className="h-3 w-3" />
                           <span>{t('wikitreeWatchlistRecentTitle')}</span>
                           {wtWatchlistTotal > 0 && (
-                            <span className="text-emerald-700/70">({wtWatchlistTotal})</span>
+                            <span className="text-emerald-700/70 dark:text-emerald-300/70">
+                              ({wtWatchlistTotal})
+                            </span>
                           )}
                         </div>
                         <div className="flex flex-wrap gap-1">
@@ -492,7 +498,7 @@ export function DataLoaderPanel({
                                 setWtId(item.name);
                                 openSource({ kind: 'wikitree', wikitreeId: item.name }, 'wikitree');
                               }}
-                              className="inline-flex max-w-full items-center gap-1 rounded-full border border-emerald-200 bg-white px-2 py-0.5 text-[11px] font-medium text-slate-700 transition hover:border-emerald-400 hover:bg-emerald-50 hover:text-emerald-900 disabled:opacity-50"
+                              className="inline-flex max-w-full items-center gap-1 rounded-full border border-emerald-200 bg-white px-2 py-0.5 text-[11px] font-medium text-slate-700 transition hover:border-emerald-400 hover:bg-emerald-50 hover:text-emerald-900 disabled:opacity-50 dark:border-emerald-800 dark:bg-slate-900 dark:text-slate-200 dark:hover:border-emerald-600 dark:hover:bg-emerald-950/60"
                             >
                               <span className="max-w-[130px] truncate">{item.displayName}</span>
                               <span className="font-mono text-[10px] text-slate-400">
@@ -518,13 +524,13 @@ export function DataLoaderPanel({
                       onClearError?.();
                     }}
                     placeholder={t('wikitreeIdPlaceholder')}
-                    className="min-w-0 flex-1 rounded-lg border border-slate-300 px-3 py-1.5 font-mono text-sm focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 focus:outline-none"
+                    className="min-w-0 flex-1 rounded-lg border border-slate-300 bg-white px-3 py-1.5 font-mono text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:placeholder:text-slate-500"
                   />
                   <button
                     type="submit"
                     data-testid="launcher-wikitree-submit"
                     disabled={busy || !wtId.trim()}
-                    className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-slate-900 px-3.5 py-1.5 text-xs font-bold text-white transition hover:bg-slate-800 disabled:opacity-50"
+                    className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-slate-900 px-3.5 py-1.5 text-xs font-bold text-white transition hover:bg-slate-800 disabled:opacity-50 dark:bg-slate-100 dark:text-slate-900 dark:hover:bg-slate-200"
                   >
                     {loading && pendingAction === 'wikitree' && (
                       <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -542,7 +548,7 @@ export function DataLoaderPanel({
                         setWtId(ex);
                         openSource({ kind: 'wikitree', wikitreeId: ex }, 'wikitree');
                       }}
-                      className="rounded-full border border-slate-200 bg-slate-50 px-2.5 py-0.5 font-mono text-[11px] text-slate-600 hover:border-blue-400 hover:bg-blue-50 hover:text-blue-700 disabled:opacity-50"
+                      className="rounded-full border border-slate-200 bg-slate-50 px-2.5 py-0.5 font-mono text-[11px] text-slate-600 hover:border-blue-400 hover:bg-blue-50 hover:text-blue-700 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:border-blue-500 dark:hover:bg-blue-950/50 dark:hover:text-blue-300"
                     >
                       {ex}
                     </button>
@@ -551,14 +557,14 @@ export function DataLoaderPanel({
                 {!onWtHost && (
                   <p
                     data-testid="launcher-wikitree-proxy-info"
-                    className="rounded-lg border border-amber-200/80 bg-amber-50/70 px-2.5 py-1.5 text-[11px] leading-snug text-amber-900"
+                    className="rounded-lg border border-amber-200/80 bg-amber-50/70 px-2.5 py-1.5 text-[11px] leading-snug text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/45 dark:text-amber-200"
                   >
                     {t('wikitreeCorsProxyNoticePrefix')}{' '}
                     <a
                       href={WIKITREE_STUDIO_URL}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex items-center gap-0.5 font-semibold text-amber-950 underline decoration-amber-600/60 underline-offset-2 hover:text-blue-700"
+                      className="inline-flex items-center gap-0.5 font-semibold text-amber-950 underline decoration-amber-600/60 underline-offset-2 hover:text-blue-700 dark:text-amber-100 dark:decoration-amber-400/60 dark:hover:text-blue-300"
                     >
                       {t('wikitreeCorsProxyLinkLabel')}
                       <ExternalLink className="h-2.5 w-2.5 shrink-0" />
@@ -657,7 +663,7 @@ export function DataLoaderPanel({
               target="_blank"
               rel="noopener noreferrer"
               data-testid="launcher-github-link"
-              className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium text-slate-500 transition hover:bg-slate-200/60 hover:text-slate-800 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none"
+              className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium text-slate-500 transition hover:bg-slate-200/60 hover:text-slate-800 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-200"
             >
               <svg
                 aria-hidden="true"

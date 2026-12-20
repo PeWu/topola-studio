@@ -72,7 +72,7 @@ When a slot needs a default plugin (on first load or when expanding a layout for
 - **Expanding (`1 → 2`, `1 → 3`, `2 → 3`):**
   Existing panes keep their assigned plugins, settings, and live `PaneSession`s without reloading. Newly revealed slots restore their last-used plugin from the current session (if previously opened) or fall back to the slot default above.
 - **Shrinking (`3 → 2`, `2 → 1`):**
-  Visible slots are reduced to `pane-1..N`. Hidden panes are detached from the visible tree but remain in the warm `PaneSession` LRU pool so switching back is instantaneous. If `focusedPaneId` was hidden, focus moves to `pane-1`.
+  Visible slots are reduced to `pane-1..N`. Hidden panes' live sessions are evicted so expanding back boots cleanly while their `PaneRecord` (plugin assignment and settings) is remembered in state. If `focusedPaneId` was hidden, focus moves to `pane-1`.
 - **Ratio persistence:**
   User-dragged split ratios are persisted in `localStorage` per preset (`topola-studio:layout-ratios:v1`). Double-clicking a splitter resets that split to its preset default ratio.
 
@@ -143,7 +143,7 @@ Because records are keyed by `paneId` rather than `pluginId`, two panes can safe
 
 ### 3.5 Resizable Splitters (`<SplitLayout />`)
 
-- Recursive flex renderer that maps `LayoutNode` to nested horizontal/vertical flex containers with `5px` interactive `<SplitHandle />` bars between `a` and `b`.
+- Flat absolutely-positioned layout computed from `LayoutNode` geometry so every pane keeps a stable React parent (preventing iframe reloads across preset/maximize transitions), with `6px` interactive separator bars between `a` and `b`.
 - **Iframe-safe dragging:** On `pointerdown` on a handle, mount a transparent full-screen overlay (`fixed inset-0 z-50` with `cursor-col-resize` / `cursor-row-resize`) until `pointerup`/`pointercancel`. This prevents plugin `<iframe>`s from swallowing pointer move events during resize.
 - **Constraints:** Clamp ratios so no pane shrinks below a usable minimum (`minWidth: 200px`, `minHeight: 160px`). Double-clicking a handle resets its ratio to the preset default.
 
@@ -162,13 +162,13 @@ Pane pool and session container lifecycle are managed by `src/hooks/usePanePool.
 
 All mounted `PaneSession`s share the same `dataSource`, `queryCache`, and `mediaProxy`.
 
-| Event                      | Origin   | Action                                                                                                                                                           |
-| -------------------------- | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `onSelectPerson(pid)`      | Pane `X` | Update `selectedPersonId`; call `session.setSelectedPerson(pid)` on every other mounted pane (`paneId !== X`). Do **not** echo back to `X`.                      |
-| `onRequestRootPerson(pid)` | Pane `X` | Update `rootPersonId` & `selectedPersonId`; push URL history; call `setRootPerson(pid)` and `setSelectedPerson(pid)` on all mounted panes.                       |
-| `PersonSearch` selection   | Shell    | Same as `onRequestRootPerson` — broadcast to all mounted panes.                                                                                                  |
-| `handleLocaleChange(loc)`  | Shell    | Broadcast `setLocale(loc)` to all mounted panes (and update warm-pool entries lazily on re-activation).                                                          |
-| `handleSwitchSource(ds)`   | Shell    | Create a fresh `QueryCache`, call `switchDataSource(ds, ...)` in parallel (`Promise.allSettled`) across all mounted panes, and clear inactive warm-pool entries. |
+| Event                      | Origin   | Action                                                                                                                                                                                 |
+| -------------------------- | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `onSelectPerson(pid)`      | Pane `X` | Update `selectedPersonId`; call `session.setSelectedPerson(pid)` on every other mounted pane (`paneId !== X`). Do **not** echo back to `X`.                                            |
+| `onRequestRootPerson(pid)` | Pane `X` | Update `rootPersonId` & `selectedPersonId`; push URL history; call `setRootPerson(pid)` and `setSelectedPerson(pid)` on all mounted panes.                                             |
+| `PersonSearch` selection   | Shell    | Same as `onRequestRootPerson` — broadcast to all mounted panes.                                                                                                                        |
+| `handleLocaleChange(loc)`  | Shell    | Broadcast `setLocale(loc)` to all mounted panes (and update warm-pool entries lazily on re-activation).                                                                                |
+| `handleSwitchSource(ds)`   | Shell    | Create a fresh `QueryCache`, call `switchDataSource(ds, ...)` in parallel (`Promise.all` with per-pane error handling) across all mounted panes, and clear inactive warm-pool entries. |
 
 ### 4.2 Warm Session Pool (`panePoolRef`)
 
@@ -207,7 +207,7 @@ All mounted `PaneSession`s share the same `dataSource`, `queryCache`, and `media
 
 ### New Files
 
-- `src/lib/layout.ts` — `LayoutNode`, `PresetLayoutId`, `WorkspaceLayout`, preset builders, tree traversal/update helpers (`getLeafPaneIds`, `updateSplitRatio`, `findSplitRatios`), ratio clamping, and `localStorage` persistence.
+- `src/lib/layout.ts` — `LayoutNode`, `PresetLayoutId`, `WorkspaceLayout`, preset builders, tree traversal/update helpers (`getLeafPaneIds`, `updateSplitRatio`, `getSplitRatios`), ratio clamping, and `localStorage` persistence.
 - `src/hooks/usePanePool.ts` — Per-pane `PaneRecord` types, warm `PaneSession` LRU pool, dev session lifecycle, and container registration.
 - `src/components/LayoutPicker.tsx` — Top-bar 3-preset layout switcher (`Single`, `70/30`, `1+2`).
 - `src/components/SplitLayout.tsx` — Recursive split-tree renderer + `<SplitHandle />` with full-screen iframe drag shield and mobile tab-bar fallback.

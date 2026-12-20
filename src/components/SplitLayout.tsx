@@ -521,17 +521,17 @@ export function SplitLayout({
               }
               onKeyDown={(e) => handleKeyResize(handle, e)}
               onDoubleClick={() => onResetSplit(handle.splitId)}
-              className={`group z-10 flex touch-none select-none items-center justify-center bg-slate-200 transition-colors hover:bg-blue-400 focus-visible:bg-blue-500 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none before:absolute before:content-[''] ${
+              className={`group z-10 flex touch-none select-none items-center justify-center bg-slate-200 transition-colors hover:bg-blue-400 focus-visible:bg-blue-500 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none before:absolute before:content-[''] dark:bg-slate-800 dark:hover:bg-blue-500 ${
                 handle.direction === 'horizontal'
                   ? 'cursor-col-resize before:-inset-x-1 before:inset-y-0'
                   : 'cursor-row-resize before:inset-x-0 before:-inset-y-1'
-              } ${dragState?.splitId === handle.splitId ? 'bg-blue-500' : ''}`}
+              } ${dragState?.splitId === handle.splitId ? 'bg-blue-500 dark:bg-blue-500' : ''}`}
             >
               <span
                 aria-hidden="true"
-                className={`rounded-full bg-slate-400 transition-colors group-hover:bg-white group-focus-visible:bg-white ${
+                className={`rounded-full bg-slate-400 transition-colors group-hover:bg-white group-focus-visible:bg-white dark:bg-slate-600 ${
                   handle.direction === 'horizontal' ? 'h-7 w-0.5' : 'h-0.5 w-7'
-                } ${dragState?.splitId === handle.splitId ? 'bg-white' : ''}`}
+                } ${dragState?.splitId === handle.splitId ? 'bg-white dark:bg-white' : ''}`}
               />
             </div>
           ))}

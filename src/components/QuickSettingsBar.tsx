@@ -111,10 +111,10 @@ export function QuickSettingsBar({
             data-testid={`quick-setting-${field.key}`}
             className="flex items-center gap-1.5"
           >
-            <span className="hidden text-[11px] font-semibold whitespace-nowrap text-slate-500 sm:inline">
+            <span className="hidden text-[11px] font-semibold whitespace-nowrap text-slate-500 sm:inline dark:text-slate-400">
               {field.label}
             </span>
-            <div className="inline-flex rounded-lg border border-slate-200 bg-slate-100/90 p-0.5">
+            <div className="inline-flex rounded-lg border border-slate-200 bg-slate-100/90 p-0.5 dark:border-slate-700 dark:bg-slate-800/90">
               {field.options.map((opt) => {
                 const active = String(current) === opt.value;
                 return (
@@ -126,8 +126,8 @@ export function QuickSettingsBar({
                     onClick={() => updateField(field.key, opt.value)}
                     className={`rounded-md px-2 py-1 text-xs font-semibold whitespace-nowrap transition focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none ${
                       active
-                        ? 'bg-white text-blue-700 shadow-2xs ring-1 ring-blue-200/80'
-                        : 'text-slate-600 hover:text-slate-900'
+                        ? 'bg-white text-blue-700 shadow-2xs ring-1 ring-blue-200/80 dark:bg-slate-700 dark:text-blue-300 dark:ring-blue-500/40'
+                        : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-slate-100'
                     }`}
                   >
                     {opt.label}
@@ -148,7 +148,7 @@ export function QuickSettingsBar({
         >
           <label
             htmlFor={selectId}
-            className="text-[11px] font-semibold whitespace-nowrap text-slate-500"
+            className="text-[11px] font-semibold whitespace-nowrap text-slate-500 dark:text-slate-400"
           >
             {field.label}
           </label>
@@ -156,7 +156,7 @@ export function QuickSettingsBar({
             id={selectId}
             value={String(current)}
             onChange={(e) => updateField(field.key, e.target.value)}
-            className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs font-semibold text-slate-800 hover:border-slate-300 focus:border-blue-500 focus:outline-none"
+            className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs font-semibold text-slate-800 hover:border-slate-300 focus:border-blue-500 focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:hover:border-slate-600"
           >
             {field.options.map((opt) => (
               <option key={opt.value} value={opt.value}>
@@ -184,10 +184,10 @@ export function QuickSettingsBar({
           data-testid={`quick-setting-${field.key}`}
           className="flex items-center gap-1.5"
         >
-          <span className="text-[11px] font-semibold whitespace-nowrap text-slate-500">
+          <span className="text-[11px] font-semibold whitespace-nowrap text-slate-500 dark:text-slate-400">
             {field.label}
           </span>
-          <div className="inline-flex items-center rounded-lg border border-slate-200 bg-white">
+          <div className="inline-flex items-center rounded-lg border border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-800">
             <button
               type="button"
               disabled={!canDec}
@@ -198,13 +198,13 @@ export function QuickSettingsBar({
                 const next = field.min !== undefined ? Math.max(field.min, stepped) : stepped;
                 updateField(field.key, next);
               }}
-              className="flex h-7 w-7 items-center justify-center text-slate-600 hover:bg-slate-100 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none disabled:opacity-35 sm:h-6 sm:w-6"
+              className="flex h-7 w-7 items-center justify-center text-slate-600 hover:bg-slate-100 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none disabled:opacity-35 sm:h-6 sm:w-6 dark:text-slate-300 dark:hover:bg-slate-700"
             >
               <Minus className="h-3 w-3" />
             </button>
             <span
               data-testid={`quick-val-${field.key}`}
-              className="min-w-[24px] px-1 text-center font-mono text-xs font-bold text-slate-800"
+              className="min-w-[24px] px-1 text-center font-mono text-xs font-bold text-slate-800 dark:text-slate-100"
             >
               {numVal}
             </span>
@@ -218,7 +218,7 @@ export function QuickSettingsBar({
                 const next = field.max !== undefined ? Math.min(field.max, stepped) : stepped;
                 updateField(field.key, next);
               }}
-              className="flex h-7 w-7 items-center justify-center text-slate-600 hover:bg-slate-100 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none disabled:opacity-35 sm:h-6 sm:w-6"
+              className="flex h-7 w-7 items-center justify-center text-slate-600 hover:bg-slate-100 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none disabled:opacity-35 sm:h-6 sm:w-6 dark:text-slate-300 dark:hover:bg-slate-700"
             >
               <Plus className="h-3 w-3" />
             </button>
@@ -239,13 +239,13 @@ export function QuickSettingsBar({
           onClick={() => updateField(field.key, !checked)}
           className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-semibold whitespace-nowrap transition focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none ${
             checked
-              ? 'border-blue-300 bg-blue-50 text-blue-800'
-              : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:text-slate-800'
+              ? 'border-blue-300 bg-blue-50 text-blue-800 dark:border-blue-700 dark:bg-blue-950/60 dark:text-blue-200'
+              : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:text-slate-800 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:border-slate-600 dark:hover:text-slate-100'
           }`}
         >
           <span
             className={`h-2 w-2 rounded-full transition ${
-              checked ? 'bg-blue-600' : 'bg-slate-300'
+              checked ? 'bg-blue-600 dark:bg-blue-400' : 'bg-slate-300 dark:bg-slate-600'
             }`}
           />
           <span>{field.label}</span>
@@ -261,7 +261,10 @@ export function QuickSettingsBar({
           data-testid={`quick-setting-${field.key}`}
           className="flex items-center gap-1.5"
         >
-          <label htmlFor={colorId} className="text-[11px] font-semibold text-slate-500">
+          <label
+            htmlFor={colorId}
+            className="text-[11px] font-semibold text-slate-500 dark:text-slate-400"
+          >
             {field.label}
           </label>
           <input
@@ -269,7 +272,7 @@ export function QuickSettingsBar({
             type="color"
             value={String(current)}
             onChange={(e) => updateField(field.key, e.target.value)}
-            className="h-6 w-8 cursor-pointer rounded border border-slate-300"
+            className="h-6 w-8 cursor-pointer rounded border border-slate-300 dark:border-slate-700"
           />
         </div>
       );
