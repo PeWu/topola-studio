@@ -252,8 +252,7 @@ export function App() {
     waitForPaneContainer,
   } = usePanePool(layoutRef);
 
-  const { theme, effectiveTheme, effectiveThemeRef, handleThemeChange, handleToggleTheme } =
-    useStudioTheme(getAllActivePaneSessions);
+  const { theme, effectiveThemeRef, handleThemeChange } = useStudioTheme(getAllActivePaneSessions);
 
   const globalDropRef = useRef<(file: File) => void>(() => {});
   const { draggingFile, resetDrag } = useGlobalFileDrop(embed || isStaticMode, (file) =>
@@ -1872,7 +1871,6 @@ export function App() {
         wtWatchlistLoading={wtWatchlistLoading}
         wtWatchlistError={wtWatchlistError}
         theme={theme}
-        effectiveTheme={effectiveTheme}
         approvals={approvals}
         activeDevPane={activeDevPane}
         showWikiTreeProxyBanner={
@@ -1893,7 +1891,6 @@ export function App() {
         onWikiTreeLogin={handleWikiTreeLogin}
         onWikiTreeLogout={handleWikiTreeLogout}
         onRefreshWatchlist={handleRefreshWatchlist}
-        onToggleTheme={handleToggleTheme}
         onLocaleChange={handleLocaleChange}
         onThemeChange={handleThemeChange}
         onOpenCatalog={handleOpenCatalog}

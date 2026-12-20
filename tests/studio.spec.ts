@@ -1789,9 +1789,11 @@ test('toggles light/dark theme in host UI, persists across reload, and propagate
 
   await expect(page.locator('html')).not.toHaveClass(/dark/);
   await expect(infoFrame.locator('html')).toHaveAttribute('data-theme', 'light');
+  await expect(page.getByTestId('btn-theme-toggle')).toHaveCount(0);
 
-  // 1-click header toggle switches both host and mounted plugin to dark
-  await page.getByTestId('btn-theme-toggle').click();
+  // Settings (gear) menu theme selector switches both host and mounted plugin to dark
+  await page.getByTestId('btn-studio-menu').click();
+  await page.getByTestId('btn-theme-dark').click();
   await expect(page.locator('html')).toHaveClass(/dark/);
   await expect(infoFrame.locator('html')).toHaveAttribute('data-theme', 'dark');
 

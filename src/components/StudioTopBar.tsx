@@ -1,4 +1,4 @@
-import type { ExportFormat, ThemeMode } from '@oaksjs/plugin/types';
+import type { ExportFormat } from '@oaksjs/plugin/types';
 import type { DataSource } from '@oaksjs/shell';
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
 import {
@@ -8,10 +8,8 @@ import {
   ExternalLink,
   Loader2,
   Lock,
-  Moon,
   Printer,
   Share2,
-  Sun,
   X,
 } from 'lucide-react';
 import { memo } from 'react';
@@ -62,7 +60,6 @@ interface StudioTopBarProps {
   wtWatchlistLoading: boolean;
   wtWatchlistError: string | null;
   theme: StudioTheme;
-  effectiveTheme: ThemeMode;
   approvals: PluginApprovalRecord[];
   activeDevPane: { paneId: PaneId; slotNumber: number; url: string } | null;
   showWikiTreeProxyBanner: boolean;
@@ -77,7 +74,6 @@ interface StudioTopBarProps {
   onWikiTreeLogin: () => void;
   onWikiTreeLogout: () => void;
   onRefreshWatchlist: () => void;
-  onToggleTheme: () => void;
   onLocaleChange: (locale: StudioLocale) => void;
   onThemeChange: (theme: StudioTheme) => void;
   onOpenCatalog: () => void;
@@ -117,7 +113,6 @@ export const StudioTopBar = memo(function StudioTopBar({
   wtWatchlistLoading,
   wtWatchlistError,
   theme,
-  effectiveTheme,
   approvals,
   activeDevPane,
   showWikiTreeProxyBanner,
@@ -132,7 +127,6 @@ export const StudioTopBar = memo(function StudioTopBar({
   onWikiTreeLogin,
   onWikiTreeLogout,
   onRefreshWatchlist,
-  onToggleTheme,
   onLocaleChange,
   onThemeChange,
   onOpenCatalog,
@@ -363,24 +357,6 @@ export const StudioTopBar = memo(function StudioTopBar({
                 onRefreshWatchlist={onRefreshWatchlist}
               />
             )}
-
-            <button
-              type="button"
-              data-testid="btn-theme-toggle"
-              onClick={onToggleTheme}
-              title={effectiveTheme === 'dark' ? t('themeToggleToLight') : t('themeToggleToDark')}
-              aria-label={
-                effectiveTheme === 'dark' ? t('themeToggleToLight') : t('themeToggleToDark')
-              }
-              aria-pressed={effectiveTheme === 'dark'}
-              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 transition hover:border-slate-300 hover:bg-slate-50 hover:text-slate-900 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:border-slate-600 dark:hover:bg-slate-700 dark:hover:text-slate-100"
-            >
-              {effectiveTheme === 'dark' ? (
-                <Sun className="h-4 w-4" />
-              ) : (
-                <Moon className="h-4 w-4" />
-              )}
-            </button>
 
             <StudioSettingsMenu
               onLocaleChange={onLocaleChange}
