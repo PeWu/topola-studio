@@ -296,7 +296,7 @@ export function QuickSettingsBar({
   return (
     <div
       data-testid="quick-settings-bar"
-      className="flex shrink-0 items-center justify-between gap-1.5 border-b border-slate-200 bg-white/95 px-2.5 py-1.5 dark:border-slate-800 dark:bg-slate-900/95"
+      className="flex min-h-[43px] shrink-0 items-center justify-between gap-1.5 border-b border-slate-200 bg-white/95 px-2.5 py-1.5 dark:border-slate-800 dark:bg-slate-900/95"
     >
       <div className="relative min-w-0 flex-1">
         <div
