@@ -170,12 +170,12 @@ test('unified shell starts with Left Visualization Rail + centered DataLoaderPan
   );
   await page.getByTestId('preset-dataset-curie').click();
 
-  // 2. Center transitions smoothly to Person Info rendering Marie Curie (no unnecessary settings bar/button)
+  // 2. Center transitions smoothly to Person Info rendering Marie Curie (with its quick settings bar)
   const infoFrame = page.frameLocator('iframe[data-oaks-plugin="person-info-oaks"]');
   await expect(infoFrame.locator('h1')).toContainText('Maria Skłodowska-Curie');
   await expect(page.getByTestId('data-loader-panel')).toHaveCount(0);
   await expect(page.getByTestId('visualization-rail')).toHaveAttribute('data-collapsed', 'false');
-  await expect(page.getByTestId('quick-settings-bar')).toHaveCount(0);
+  await expect(page.getByTestId('quick-settings-bar')).toBeVisible();
 
   // Collapse & expand the left rail
   await page.getByTestId('btn-toggle-rail').click();
@@ -1476,7 +1476,7 @@ test('multi-pane UX polish: zero-jump settings, iframe focus, Escape maximize, k
   await expect(page.getByTestId('workspace-pane-pane-2')).toHaveAttribute('data-focused', 'true');
   await page.keyboard.press('Escape'); // close switcher menu
   await expect(page.getByTestId('quick-settings-bar')).toBeVisible();
-  await expect(page.getByTestId('quick-settings-pane-badge')).toContainText('1');
+  await expect(page.getByTestId('quick-settings-pane-badge')).toContainText('2');
   const p1BoxAfter = await page.getByTestId('workspace-pane-pane-1').boundingBox();
   expect(Math.abs(p1BoxAfter!.y - p1BoxBefore!.y)).toBeLessThanOrEqual(2);
 
