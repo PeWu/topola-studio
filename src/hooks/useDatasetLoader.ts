@@ -1,9 +1,4 @@
-import {
-  GedcomDataSource,
-  loadGedcomFromUrl,
-  WikiTreeDataSource,
-  type StoredTreeMetadata,
-} from '@oaksjs/datasource';
+import { loadGedcomFromUrl, WikiTreeDataSource, type StoredTreeMetadata } from '@oaksjs/datasource';
 import type { WikiTreePerson } from '@oaksjs/plugin/types';
 import type { DataSource, SearchCandidate } from '@oaksjs/shell';
 import {
@@ -426,23 +421,23 @@ export function useDatasetLoader({
           'NO_INDIVIDUALS',
         );
       }
-      const previewDs = GedcomDataSource.fromBuffer('validate', file.name, buf);
-      let count = 0;
-      try {
-        count = previewDs.individualCount;
-      } finally {
-        previewDs.dispose();
-      }
-      if (count === 0) {
+      const existing = (await singletons.treeStore.listStoredTrees()).find(
+        (t) => t.filename === file.name,
+      );
+      const saved = await singletons.treeStore.saveFile(file.name, buf, existing?.id);
+      if (saved.metadata.individualCount === 0) {
+        saved.dataSource.dispose();
+        try {
+          await singletons.treeStore.deleteTree(saved.metadata.id);
+        } catch {
+          // ignore cleanup failure
+        }
+        await refreshStoredTrees();
         throw new CodedError(
           i18n.t('errNoIndividuals', { lng: localeRef.current }),
           'NO_INDIVIDUALS',
         );
       }
-      const existing = (await singletons.treeStore.listStoredTrees()).find(
-        (t) => t.filename === file.name,
-      );
-      const saved = await singletons.treeStore.saveFile(file.name, buf, existing?.id);
       await refreshStoredTrees();
       return {
         id: saved.metadata.id,

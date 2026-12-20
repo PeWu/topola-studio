@@ -152,6 +152,7 @@ export function SettingsDrawer({
   onResetDefaults,
 }: Props) {
   const { t } = useTranslation();
+  const drawerRef = useRef<HTMLElement>(null);
   const closeBtnRef = useRef<HTMLButtonElement>(null);
 
   // Move focus into the drawer on open and restore focus to the previous trigger on close
@@ -166,9 +167,10 @@ export function SettingsDrawer({
     };
   }, [open]);
 
-  // Escape closes drawer (only when not already handled by an open dialog or menu)
+  // Escape closes drawer; Tab focus-trap when rendered as an overlay below the docked breakpoint
   useEffect(() => {
     if (!open) return;
+    const dockedBreakpointPx = isMultiPane ? 1536 : 1280;
     const onKeyDown = (e: KeyboardEvent) => {
       if (
         e.key === 'Escape' &&
@@ -176,11 +178,32 @@ export function SettingsDrawer({
         !document.querySelector('[role="dialog"], [role="menu"]')
       ) {
         onClose();
+        return;
+      }
+      if (e.key === 'Tab' && window.innerWidth < dockedBreakpointPx && drawerRef.current) {
+        const focusables = Array.from(
+          drawerRef.current.querySelectorAll<HTMLElement>(
+            'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])',
+          ),
+        );
+        if (focusables.length === 0) return;
+        const first = focusables[0]!;
+        const last = focusables[focusables.length - 1]!;
+        const active = document.activeElement as HTMLElement | null;
+        if (e.shiftKey) {
+          if (!active || active === first || !drawerRef.current.contains(active)) {
+            e.preventDefault();
+            last.focus();
+          }
+        } else if (!active || active === last || !drawerRef.current.contains(active)) {
+          e.preventDefault();
+          first.focus();
+        }
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [open, onClose]);
+  }, [open, onClose, isMultiPane]);
 
   if (!open) return null;
 
@@ -320,17 +343,20 @@ export function SettingsDrawer({
         );
       }
 
-      case 'number':
+      case 'number': {
+        const parsedNum = Number(current);
+        const safeVal = Number.isFinite(parsedNum) ? parsedNum : field.default;
         return (
           <NumberStepperField
             key={field.key}
             field={field}
-            value={Number(current)}
+            value={safeVal}
             isModified={isModified}
             onReset={() => updateField(field.key, field.default)}
             onUpdate={(n) => updateField(field.key, n)}
           />
         );
+      }
 
       case 'color':
         return (
@@ -399,6 +425,7 @@ export function SettingsDrawer({
         className={`absolute inset-0 z-30 bg-slate-900/20 ${isMultiPane ? '2xl:hidden' : 'xl:hidden'}`}
       />
       <aside
+        ref={drawerRef}
         aria-label={t('settingsDrawerTitle')}
         data-testid="settings-drawer"
         className={`absolute top-0 right-0 bottom-0 z-40 flex w-[min(320px,90vw)] shrink-0 flex-col border-l border-slate-200 bg-white shadow-xl dark:border-slate-800 dark:bg-slate-900 ${

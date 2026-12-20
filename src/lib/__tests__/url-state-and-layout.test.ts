@@ -55,6 +55,38 @@ describe('url-state', () => {
     expect(parseStudioUrl('?source=local:').source).toEqual({ kind: 'invalid', raw: 'local:' });
   });
 
+  it('filters decoded settings entries to finite primitives (boolean | finite number | string)', () => {
+    const raw = JSON.stringify({
+      okBool: true,
+      okNum: 4,
+      okStr: 'hourglass',
+      badNull: null,
+      badObj: { nested: 1 },
+      badArr: [1, 2, 3],
+    });
+    const encoded = Buffer.from(raw, 'utf8')
+      .toString('base64')
+      .replace(/\+/g, '-')
+      .replace(/\//g, '_')
+      .replace(/=+$/g, '');
+
+    const parsed = parseStudioUrl(`?source=demo&plugin=topola-oaks&settings=${encoded}`);
+    expect(parsed.settings).toEqual({
+      okBool: true,
+      okNum: 4,
+      okStr: 'hourglass',
+    });
+
+    const onlyBad = Buffer.from(JSON.stringify({ a: null, b: {}, c: [] }), 'utf8')
+      .toString('base64')
+      .replace(/\+/g, '-')
+      .replace(/\//g, '_')
+      .replace(/=+$/g, '');
+    const parsedBad = parseStudioUrl(`?source=demo&plugin=topola-oaks&settings=${onlyBad}`);
+    expect(parsedBad.settings).toEqual({});
+    expect(parsedBad.paneSettings['pane-1']).toBeUndefined();
+  });
+
   it('enforces UTF-8 byte cap on pluginState serialization', () => {
     const hugeState = { note: 'ż'.repeat(3000) }; // > 6000 UTF-8 bytes
     const state = parseStudioUrl('?source=demo&plugin=topola-oaks');

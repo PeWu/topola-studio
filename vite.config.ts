@@ -1,3 +1,4 @@
+import { buildHostFrameSrcDirective } from '@oaksjs/shell';
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import { defineConfig, type Plugin } from 'vite';
@@ -10,10 +11,8 @@ import { defineConfig, type Plugin } from 'vite';
  * OAKS `<iframe srcdoc>` plugins inherit host CSP and require their own nonce + `blob:` scripts).
  */
 function hostFrameSrcCspPlugin(strictFrameSrc: boolean): Plugin {
-  const frameSrc = strictFrameSrc
-    ? "frame-src 'none';"
-    : 'frame-src http://localhost:* http://127.0.0.1:*;';
-  const csp = `object-src 'none'; base-uri 'self'; ${frameSrc}`;
+  const frameSrc = buildHostFrameSrcDirective({ devMode: !strictFrameSrc });
+  const csp = `object-src 'none'; base-uri 'self'; ${frameSrc};`;
   return {
     name: 'oaks-host-frame-src-csp',
     transformIndexHtml(html) {

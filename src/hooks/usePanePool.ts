@@ -54,6 +54,7 @@ export interface WarmPaneEntry {
   rootPersonId: string | null;
   selectedPersonId: string | null;
   settings: SettingsValues;
+  pluginState: PluginState;
 }
 
 interface DevPaneEntry {

@@ -208,8 +208,13 @@ export function usePluginLifecycle({
 
       // Fast path: reuse an already-warm iframe attached to this pane's live container
       const warm = panePoolRef.current.get(paneKey);
+      const hasConflictingExplicitPluginState =
+        warm !== undefined &&
+        mountPluginState !== null &&
+        JSON.stringify(warm.pluginState) !== JSON.stringify(mountPluginState);
       if (
         warm &&
+        !hasConflictingExplicitPluginState &&
         warm.dataSource === ds &&
         warm.session.currentState === 'ready' &&
         warm.wrapperEl.isConnected &&
@@ -222,6 +227,7 @@ export function usePluginLifecycle({
 
         setVisiblePaneWrapperForPane(paneId, warm.wrapperEl);
 
+        const restoredPluginState = mountPluginState === null ? warm.pluginState : mountPluginState;
         updatePaneRecord(paneId, (rec) => ({
           ...rec,
           pluginParam: meta.pluginParam,
@@ -230,6 +236,7 @@ export function usePluginLifecycle({
           devModeUrl: null,
           paneState: 'ready',
           paneError: null,
+          pluginState: restoredPluginState,
           settingsSchema: warm.settingsSchema,
           supportedExports: warm.supportedExports,
         }));
@@ -277,6 +284,7 @@ export function usePluginLifecycle({
       }));
 
       let createdEntry: WarmPaneEntry | null = null;
+      let createdWrapper: HTMLDivElement | null = null;
       let wasBundleCached = false;
       try {
         const resolvedBundleUrl = new URL(manifest.bundleUrl, manifestBaseUrl).href;
@@ -295,6 +303,7 @@ export function usePluginLifecycle({
         const wrapperEl = document.createElement('div');
         wrapperEl.className = 'h-full w-full';
         liveContainer.appendChild(wrapperEl);
+        createdWrapper = wrapperEl;
 
         const isActiveEntry = () =>
           activePaneKeysRef.current.get(paneId) === paneKey &&
@@ -346,6 +355,10 @@ export function usePluginLifecycle({
               broadcastRootPerson(pid, true);
             },
             onUpdatePluginState: (ps) => {
+              const entry = panePoolRef.current.get(paneKey);
+              if (entry && entry.session === session) {
+                entry.pluginState = ps;
+              }
               if (!isActiveEntry()) return;
               updatePaneRecord(paneId, (rec) => ({ ...rec, pluginState: ps }));
             },
@@ -393,6 +406,7 @@ export function usePluginLifecycle({
           rootPersonId: rootId,
           selectedPersonId: selId,
           settings: { ...mountSettings },
+          pluginState: mountPluginState,
         };
         panePoolRef.current.set(paneKey, createdEntry);
         enforceWarmPoolLimit();
@@ -410,6 +424,8 @@ export function usePluginLifecycle({
       } catch (err) {
         if (createdEntry) {
           evictWarmPane(paneKey);
+        } else {
+          createdWrapper?.remove();
         }
         if (seq !== mountSeqByPaneRef.current.get(paneId)) return;
         const msg = err instanceof Error ? err.message : String(err);
@@ -1029,7 +1045,15 @@ export function usePluginLifecycle({
     (paneId: PaneId) => {
       const session = getActiveSessionForPane(paneId);
       if (session) {
-        void session.reload();
+        void session.reload().catch((err: unknown) => {
+          if (getActiveSessionForPane(paneId) !== session) return;
+          const msg = err instanceof Error ? err.message : String(err);
+          updatePaneRecord(paneId, (rec) => ({
+            ...rec,
+            paneState: 'error',
+            paneError: msg,
+          }));
+        });
         return;
       }
       if (registryPluginsRef.current.length === 0) {

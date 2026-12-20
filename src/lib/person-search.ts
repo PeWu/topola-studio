@@ -416,36 +416,26 @@ export class PersonSearchEngine {
       }
       return res;
     };
-    return {
-      get id() {
-        return dataSource.id;
+    return new Proxy(dataSource, {
+      get: (target, prop) => {
+        if (
+          prop === 'getPeople' ||
+          prop === 'getAncestors' ||
+          prop === 'getDescendants' ||
+          prop === 'getAll'
+        ) {
+          const fn = Reflect.get(target, prop, target);
+          if (typeof fn === 'function') {
+            return (...args: unknown[]) =>
+              (Reflect.apply(fn, target, args) as Promise<SubgraphResponse<FormatPayload<F>>>).then(
+                capture,
+              );
+          }
+        }
+        const value = Reflect.get(target, prop, target);
+        return typeof value === 'function' ? value.bind(target) : value;
       },
-      get label() {
-        return dataSource.label;
-      },
-      get nativeFormat() {
-        return dataSource.nativeFormat;
-      },
-      get isEager() {
-        return dataSource.isEager;
-      },
-      getSourceInfo: () => dataSource.getSourceInfo(),
-      getDefaultRootPersonId: () => dataSource.getDefaultRootPersonId(),
-      getPeople: (params, options) => dataSource.getPeople(params, options).then(capture),
-      getAncestors: (params, options) => dataSource.getAncestors(params, options).then(capture),
-      getDescendants: (params, options) => dataSource.getDescendants(params, options).then(capture),
-      getAll: (options) => dataSource.getAll(options).then(capture),
-      getMedia: (mediaId, options) => dataSource.getMedia(mediaId, options),
-      getPersonUrl: (personId) => dataSource.getPersonUrl(personId),
-      getPersonWebLinks: (personId) => dataSource.getPersonWebLinks(personId),
-      getSearchablePeople: dataSource.getSearchablePeople
-        ? () => dataSource.getSearchablePeople!()
-        : undefined,
-      searchRemote: dataSource.searchRemote
-        ? (query, options) => dataSource.searchRemote!(query, options)
-        : undefined,
-      dispose: () => dataSource.dispose(),
-    };
+    });
   }
 
   /** Synchronous instant local search (< 50 ms even for 50k individuals). */

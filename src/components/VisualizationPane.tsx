@@ -109,7 +109,7 @@ export const VisualizationPane = memo(function VisualizationPane({
       onFocusCapture={() => {
         if (!isFocused) onFocus(paneId);
       }}
-      className={`relative flex h-full min-h-0 w-full min-w-0 flex-col overflow-hidden bg-white dark:bg-slate-950 ${
+      className={`relative flex h-full min-h-0 w-full min-w-0 flex-col overflow-hidden bg-white dark:bg-slate-900 ${
         showHeader && isFocused
           ? `border-t-2 ${badge.focusBorderTop}`
           : showHeader

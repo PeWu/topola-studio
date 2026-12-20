@@ -52,6 +52,7 @@
   "devModeUrlPlaceholder": "http://localhost:5174",
   "devModeConnectBtn": "Connect dev server",
   "devModeDisconnectBtn": "Exit dev mode",
+  "devModeDisabledStrictCsp": "Developer mode is disabled in this strict-CSP build (frame-src 'none'). Run Topola Studio locally to connect a localhost plugin dev server.",
   "devModeBanner": "Developer mode (unsandboxed localhost) — SHA-256 and srcdoc CSP bypassed",
   "approvalsTitle": "Saved plugin approvals",
   "revokeApproval": "Revoke",
@@ -197,5 +198,6 @@
   "errInvalidGedcomUrl": "Invalid GEDCOM URL: {{url}}",
   "errUnsupportedUrlProtocol": "Unsupported URL protocol: {{protocol}}",
   "errUnsupportedRegistryProtocol": "Unsupported registry URL protocol: {{protocol}}",
-  "errUnsupportedManifestUrl": "Custom plugin manifest URLs must use HTTPS (or localhost in developer mode)."
+  "errUnsupportedManifestUrl": "Custom plugin manifest URLs must use HTTPS (or localhost in developer mode).",
+  "errWikiTreeAuthFailed": "Could not complete WikiTree sign-in. Please try signing in again."
 }

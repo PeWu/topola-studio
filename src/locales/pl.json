@@ -54,6 +54,7 @@
   "devModeUrlPlaceholder": "http://localhost:5174",
   "devModeConnectBtn": "Połącz z serwerem dev",
   "devModeDisconnectBtn": "Wyjdź z trybu deweloperskiego",
+  "devModeDisabledStrictCsp": "Tryb deweloperski jest wyłączony w tej wersji ze ścisłym CSP (frame-src 'none'). Uruchom Topola Studio lokalnie, aby podłączyć lokalny serwer dev wtyczki.",
   "devModeBanner": "Tryb deweloperski (localhost bez piaskownicy) — SHA-256 i CSP srcdoc pominięte",
   "approvalsTitle": "Zapisane zgody na wtyczki",
   "revokeApproval": "Cofnij",
@@ -201,5 +202,6 @@
   "errInvalidGedcomUrl": "Nieprawidłowy adres URL pliku GEDCOM: {{url}}",
   "errUnsupportedUrlProtocol": "Nieobsługiwany protokół URL: {{protocol}}",
   "errUnsupportedRegistryProtocol": "Nieobsługiwany protokół URL rejestru: {{protocol}}",
-  "errUnsupportedManifestUrl": "Adresy manifestów własnych wtyczek muszą używać HTTPS (lub localhost w trybie deweloperskim)."
+  "errUnsupportedManifestUrl": "Adresy manifestów własnych wtyczek muszą używać HTTPS (lub localhost w trybie deweloperskim).",
+  "errWikiTreeAuthFailed": "Nie udało się dokończyć logowania w WikiTree. Spróbuj zalogować się ponownie."
 }

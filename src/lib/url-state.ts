@@ -101,6 +101,20 @@ function decodeObjectParam(raw: string | null): Record<string, unknown> | null {
   return null;
 }
 
+function sanitizeSettingsObject(raw: Record<string, unknown>): SettingsValues {
+  const clean: SettingsValues = {};
+  for (const [k, v] of Object.entries(raw)) {
+    if (
+      typeof v === 'boolean' ||
+      typeof v === 'string' ||
+      (typeof v === 'number' && Number.isFinite(v))
+    ) {
+      clean[k] = v;
+    }
+  }
+  return clean;
+}
+
 const LOCALE_STORAGE_KEY = 'topola-studio:locale:v1';
 
 /** Persists the user's preferred UI locale to `localStorage`. */
@@ -246,7 +260,10 @@ export function parseStudioUrl(
     const rawS = params.get(`s${n}`) ?? (idx === 0 ? params.get('settings') : null);
     const decodedS = decodeObjectParam(rawS);
     if (decodedS) {
-      paneSettings[paneId] = decodedS as SettingsValues;
+      const sanitized = sanitizeSettingsObject(decodedS);
+      if (Object.keys(sanitized).length > 0) {
+        paneSettings[paneId] = sanitized;
+      }
     }
 
     const rawPs = params.get(`ps${n}`) ?? (idx === 0 ? params.get('pluginState') : null);

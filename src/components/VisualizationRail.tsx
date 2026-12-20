@@ -402,7 +402,7 @@ export const VisualizationRail = memo(function VisualizationRail({
                       e.stopPropagation();
                       onOpenInSplit(plugin);
                     }}
-                    className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-slate-200/90 bg-white/92 text-slate-500 opacity-0 shadow-2xs backdrop-blur-[1px] transition group-focus-within:opacity-100 group-hover:opacity-100 hover:border-blue-600 hover:bg-blue-600 hover:text-white focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none dark:border-slate-700/90 dark:bg-slate-900/90 dark:text-slate-300"
+                    className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-slate-200/90 bg-white/92 text-slate-500 shadow-2xs backdrop-blur-[1px] transition group-focus-within:opacity-100 group-hover:opacity-100 hover:border-blue-600 hover:bg-blue-600 hover:text-white focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none [@media(hover:hover)]:opacity-0 dark:border-slate-700/90 dark:bg-slate-900/90 dark:text-slate-300"
                   >
                     <Columns2 className="h-3.5 w-3.5" />
                   </button>

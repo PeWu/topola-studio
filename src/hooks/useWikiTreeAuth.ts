@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useRef, useState, type MutableRefObject } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type Dispatch,
+  type MutableRefObject,
+  type SetStateAction,
+} from 'react';
 import { i18n, type StudioLocale } from '../i18n.js';
 import type { PersonSearchEngine } from '../lib/person-search.js';
 import type { SourceSpec } from '../lib/url-state.js';
@@ -23,6 +31,7 @@ interface UseWikiTreeAuthOptions {
   localeRef: MutableRefObject<StudioLocale>;
   sourceSpecRef: MutableRefObject<SourceSpec>;
   searchEngine: PersonSearchEngine;
+  setWorkspaceToastError?: Dispatch<SetStateAction<string | null>>;
   onAuthConfirmed?: () => void;
 }
 
@@ -32,6 +41,7 @@ export function useWikiTreeAuth({
   localeRef,
   sourceSpecRef,
   searchEngine,
+  setWorkspaceToastError,
   onAuthConfirmed,
 }: UseWikiTreeAuthOptions) {
   const onWikiTreeAuthHost = isWikiTreeAuthHost();
@@ -52,6 +62,8 @@ export function useWikiTreeAuth({
   const wtWatchlistRef = useRef<WikiTreeWatchlistItem[]>(wtWatchlist);
   const onAuthConfirmedRef = useRef(onAuthConfirmed);
   onAuthConfirmedRef.current = onAuthConfirmed;
+  const setWorkspaceToastErrorRef = useRef(setWorkspaceToastError);
+  setWorkspaceToastErrorRef.current = setWorkspaceToastError;
   const manualWatchlistAbortRef = useRef<AbortController | null>(null);
 
   const loadWikiTreeWatchlist = useCallback(
@@ -130,7 +142,10 @@ export function useWikiTreeAuth({
           }
         })
         .catch(() => {
-          // ignore authcode confirmation errors
+          if (ac.signal.aborted) return;
+          setWorkspaceToastErrorRef.current?.(
+            i18n.t('errWikiTreeAuthFailed', { lng: localeRef.current }),
+          );
         })
         .finally(() => {
           if (!ac.signal.aborted) {

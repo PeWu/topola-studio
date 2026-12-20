@@ -1,7 +1,7 @@
 allowBuilds:
   esbuild: true
 minimumReleaseAgeExclude:
-  - '@oaksjs/devtools@0.2.0 || 0.2.1'
-  - '@oaksjs/datasource@0.2.1 || 0.2.2 || 0.2.3 || 0.2.4'
-  - '@oaksjs/plugin@0.1.2 || 0.1.3 || 0.1.4'
-  - '@oaksjs/shell@0.2.1 || 0.2.2 || 0.2.3'
+  - '@oaksjs/devtools@0.2.0 || 0.2.1 || 0.3.2'
+  - '@oaksjs/datasource@0.2.1 || 0.2.2 || 0.2.3 || 0.2.4 || 0.2.5'
+  - '@oaksjs/plugin@0.1.2 || 0.1.3 || 0.1.4 || 0.1.6'
+  - '@oaksjs/shell@0.2.1 || 0.2.2 || 0.2.3 || 0.2.4'

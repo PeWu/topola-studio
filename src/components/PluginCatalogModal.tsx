@@ -33,7 +33,10 @@ interface Props {
   onLoadCustomManifest: (manifestUrl: string) => void;
   onConnectDevMode: (localhostUrl: string) => void;
   onDisconnectDevMode: () => void;
+  strictFrameSrc?: boolean;
 }
+
+const DEFAULT_STRICT_FRAME_SRC = import.meta.env.VITE_STRICT_FRAME_SRC === '1';
 
 /** Dialog for browsing registry plugins, loading custom OAKS manifest URLs, and connecting localhost dev mode. */
 export function PluginCatalogModal({
@@ -49,6 +52,7 @@ export function PluginCatalogModal({
   onLoadCustomManifest,
   onConnectDevMode,
   onDisconnectDevMode,
+  strictFrameSrc = DEFAULT_STRICT_FRAME_SRC,
 }: Props) {
   const { t, i18n } = useTranslation();
   const [customUrl, setCustomUrl] = useState('');
@@ -313,7 +317,9 @@ export function PluginCatalogModal({
           <form
             onSubmit={(e) => {
               e.preventDefault();
-              if (!devModeUrl && devUrl.trim()) onConnectDevMode(devUrl.trim());
+              if (!strictFrameSrc && !devModeUrl && devUrl.trim()) {
+                onConnectDevMode(devUrl.trim());
+              }
             }}
             className="mt-4 rounded-xl border border-amber-200 bg-amber-50/70 p-4 dark:border-amber-800/70 dark:bg-amber-950/35"
           >
@@ -324,17 +330,19 @@ export function PluginCatalogModal({
               <Code2 className="h-4 w-4 text-amber-700 dark:text-amber-400" />
               {t('devModeTitle')}
             </label>
-            <p className="mt-1 text-xs text-amber-900 dark:text-amber-300/90">{t('devModeDesc')}</p>
+            <p className="mt-1 text-xs text-amber-900 dark:text-amber-300/90">
+              {strictFrameSrc ? t('devModeDisabledStrictCsp') : t('devModeDesc')}
+            </p>
             <div className="mt-2.5 flex gap-2">
               <input
                 id="dev-mode-url-input"
                 type="url"
                 data-testid="dev-mode-url-input"
                 value={devUrl}
-                disabled={Boolean(devModeUrl)}
+                disabled={Boolean(devModeUrl) || strictFrameSrc}
                 onChange={(e) => setDevUrl(e.target.value)}
                 placeholder={t('devModeUrlPlaceholder')}
-                className="min-w-0 flex-1 rounded-lg border border-amber-300 bg-white px-3 py-1.5 font-mono text-xs text-slate-900 placeholder:text-slate-400 focus:border-amber-500 focus:outline-none disabled:bg-amber-50 disabled:text-amber-900/80 dark:border-amber-800 dark:bg-slate-900 dark:text-slate-100 dark:placeholder:text-slate-500 dark:disabled:bg-amber-950/50 dark:disabled:text-amber-200/80"
+                className="min-w-0 flex-1 rounded-lg border border-amber-300 bg-white px-3 py-1.5 font-mono text-xs text-slate-900 placeholder:text-slate-400 focus:border-amber-500 focus:outline-none disabled:cursor-not-allowed disabled:bg-amber-50 disabled:text-amber-900/80 dark:border-amber-800 dark:bg-slate-900 dark:text-slate-100 dark:placeholder:text-slate-500 dark:disabled:bg-amber-950/50 dark:disabled:text-amber-200/80"
               />
               {devModeUrl ? (
                 <button
@@ -348,7 +356,8 @@ export function PluginCatalogModal({
                 <button
                   type="submit"
                   data-testid="btn-connect-dev-mode"
-                  className="rounded-lg bg-amber-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-amber-800 focus-visible:ring-2 focus-visible:ring-amber-500 focus-visible:outline-none"
+                  disabled={strictFrameSrc}
+                  className="rounded-lg bg-amber-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-amber-800 focus-visible:ring-2 focus-visible:ring-amber-500 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   {t('devModeConnectBtn')}
                 </button>
