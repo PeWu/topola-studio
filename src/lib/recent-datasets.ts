@@ -1,3 +1,4 @@
+import { isLoopbackUrl } from './gramps-bridge.js';
 import type { SourceSpec } from './url-state.js';
 import { isWikiTreeAuthHost } from './wikitree-auth.js';
 
@@ -35,6 +36,8 @@ export function sourceSpecKey(spec: SourceSpec): string {
       return `url:${spec.url}`;
     case 'wikitree':
       return `wikitree:${spec.wikitreeId}`;
+    case 'gramps':
+      return `gramps:${spec.url}`;
     case 'invalid':
       return `invalid:${spec.raw}`;
   }
@@ -44,8 +47,27 @@ function isSampleSpec(spec: SourceSpec): boolean {
   return spec.kind === 'demo' || spec.kind === 'preset' || spec.kind === 'invalid';
 }
 
+function isEphemeralLoopbackSpec(spec: SourceSpec): boolean {
+  if (spec.kind === 'gramps') {
+    return isLoopbackUrl(spec.url);
+  }
+  if (spec.kind === 'url' && isLoopbackUrl(spec.url)) {
+    try {
+      const parsed = new URL(spec.url);
+      // Skip ephemeral tokenized local bridge URLs (e.g. Gramps Tier 1 `/s/<token>/tree.ged`)
+      return /^\/s\/[^/]+\//i.test(parsed.pathname);
+    } catch {
+      return false;
+    }
+  }
+  return false;
+}
+
 function sanitizeSpecForStorage(spec: SourceSpec): SourceSpec | null {
-  if (spec.kind !== 'url') return spec;
+  if (spec.kind !== 'url' && spec.kind !== 'gramps') return spec;
+  if (isEphemeralLoopbackSpec(spec)) {
+    return null;
+  }
   try {
     const parsed = new URL(spec.url);
     if (parsed.username || parsed.password) {
@@ -70,6 +92,7 @@ function isValidStoredSpec(spec: unknown): spec is SourceSpec {
     case 'local':
       return typeof s.treeId === 'string' && s.treeId.length > 0;
     case 'url':
+    case 'gramps':
       return typeof s.url === 'string' && s.url.length > 0;
     case 'wikitree':
       return typeof s.wikitreeId === 'string' && s.wikitreeId.length > 0;

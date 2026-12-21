@@ -207,5 +207,14 @@
   "appErrorTitle": "Something went wrong",
   "appReloadBtn": "Reload Topola Studio",
   "quickScrollMore": "Scroll for more options",
-  "quickHiddenCountTitle": "{{count}} more options in customization panel"
+  "quickHiddenCountTitle": "{{count}} more options in customization panel",
+  "grampsStatusConnected": "Connected to Gramps",
+  "grampsStatusConnecting": "Connecting to Gramps…",
+  "grampsStatusDisconnected": "Disconnected from Gramps — reopen from Gramps",
+  "grampsSyncBtn": "Sync",
+  "grampsSyncOnTooltip": "Person selection sync with Gramps is on (click to pause)",
+  "grampsSyncOffTooltip": "Person selection sync with Gramps is paused (click to resume)",
+  "grampsEditBtn": "Edit in Gramps",
+  "grampsEditTooltip": "Open the selected person in Gramps editor",
+  "grampsActionFailed": "Could not reach Gramps. Make sure Gramps is still running."
 }

@@ -93,6 +93,12 @@ export function App() {
         onRevokeApproval={ws.handleRevokeApproval}
         onClearApprovals={ws.handleClearApprovals}
         onDismissWikiTreeProxyBanner={ws.handleDismissWikiTreeProxyBanner}
+        isLocalGramps={ws.isLocalGramps}
+        grampsBridgeStatus={ws.grampsBridgeStatus}
+        grampsSyncEnabled={ws.grampsSyncEnabled}
+        selectedPersonId={ws.selectedPersonId}
+        onToggleGrampsSync={ws.handleToggleGrampsSync}
+        onEditInGramps={ws.handleEditInGramps}
       />
 
       {/* Mobile / Narrow Viewport 1-Click Visualization Bar (< md) */}

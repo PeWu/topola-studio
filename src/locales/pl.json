@@ -211,5 +211,14 @@
   "appErrorTitle": "Wystąpił nieoczekiwany błąd",
   "appReloadBtn": "Przeładuj Topola Studio",
   "quickScrollMore": "Przewiń, aby zobaczyć więcej opcji",
-  "quickHiddenCountTitle": "{{count}} więcej opcji w panelu dostosowywania"
+  "quickHiddenCountTitle": "{{count}} więcej opcji w panelu dostosowywania",
+  "grampsStatusConnected": "Połączono z Gramps",
+  "grampsStatusConnecting": "Łączenie z Gramps…",
+  "grampsStatusDisconnected": "Rozłączono z Gramps — otwórz ponownie z Gramps",
+  "grampsSyncBtn": "Sync",
+  "grampsSyncOnTooltip": "Synchronizacja wybranej osoby z Gramps jest włączona (kliknij, aby wstrzymać)",
+  "grampsSyncOffTooltip": "Synchronizacja wybranej osoby z Gramps jest wstrzymana (kliknij, aby wznowić)",
+  "grampsEditBtn": "Edytuj w Gramps",
+  "grampsEditTooltip": "Otwórz wybraną osobę w edytorze Gramps",
+  "grampsActionFailed": "Nie udało się połączyć z Gramps. Upewnij się, że Gramps nadal działa."
 }

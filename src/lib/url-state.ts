@@ -18,6 +18,7 @@ export type SourceSpec =
   | { kind: 'local'; treeId: string }
   | { kind: 'url'; url: string; useCorsProxy?: boolean }
   | { kind: 'wikitree'; wikitreeId: string; useCorsProxy?: boolean }
+  | { kind: 'gramps'; url: string }
   | { kind: 'invalid'; raw: string };
 
 /** Complete application state synchronized with the browser URL query string. */
@@ -194,6 +195,9 @@ export function parseStudioUrl(
             useCorsProxy: params.get('corsProxy') === '1',
           }
         : { kind: 'invalid', raw: sourceRaw };
+    } else if (sourceRaw.startsWith('gramps:')) {
+      const url = sourceRaw.slice('gramps:'.length).trim();
+      source = url ? { kind: 'gramps', url } : { kind: 'invalid', raw: sourceRaw };
     } else {
       source = { kind: 'invalid', raw: sourceRaw };
     }
@@ -325,6 +329,8 @@ export function serializeStudioUrl(
   } else if (state.source.kind === 'wikitree') {
     params.set('source', `wikitree:${state.source.wikitreeId}`);
     if (state.source.useCorsProxy) params.set('corsProxy', '1');
+  } else if (state.source.kind === 'gramps') {
+    params.set('source', `gramps:${state.source.url}`);
   } else if (state.source.kind === 'invalid') {
     params.set('source', state.source.raw);
   } else {
