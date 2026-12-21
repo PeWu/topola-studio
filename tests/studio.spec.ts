@@ -328,7 +328,11 @@ test('uploads local .ged file directly in center DataLoaderPanel, shows in Recen
   // User's uploaded file appears once in saved local trees (not duplicated in Recent) when returning to DataLoaderPanel
   await page.getByTestId('btn-brand-home').click();
   await expect(page.getByTestId('launcher-recent-datasets')).toHaveCount(0);
-  await page.getByTestId('data-loader-panel').getByRole('button', { name: /curie\.ged/ }).first().click();
+  await page
+    .getByTestId('data-loader-panel')
+    .getByRole('button', { name: /curie\.ged/ })
+    .first()
+    .click();
   await expect(infoFrame.locator('h1')).toContainText('Maria Curie-Skłodowska');
 
   // Reload page: IndexedDB persistence restores the exact local tree seamlessly
