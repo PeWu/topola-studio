@@ -13,6 +13,7 @@ import {
   printIsolatedHtml,
   triggerBlobDownload,
   type DataSource,
+  type WindowOpener,
 } from '@oaksjs/shell';
 import {
   useCallback,
@@ -100,6 +101,7 @@ interface UsePluginLifecycleOptions {
   onBackToDataLoader: () => void;
   onBootstrapRetry: () => void;
   onHostShortcut?: (shortcut: HostShortcutEvent) => void;
+  windowOpener?: WindowOpener;
 }
 
 /**
@@ -148,6 +150,7 @@ export function usePluginLifecycle({
   onBackToDataLoader,
   onBootstrapRetry,
   onHostShortcut,
+  windowOpener,
 }: UsePluginLifecycleOptions) {
   const [pendingGateQueue, setPendingGateQueue] = useState<PendingGateContext[]>([]);
   const [approvals, setApprovals] = useState<PluginApprovalRecord[]>(() => loadApprovals());
@@ -330,6 +333,7 @@ export function usePluginLifecycle({
           mediaProxy: singletons.mediaProxy,
           queryCache: singletons.queryCache,
           allowLocalHttpNetworkAccess: allowLocalHttpNet,
+          ...(windowOpener ? { windowOpener } : {}),
           callbacks: {
             onStateChange: (st, err) => {
               if (!isActiveEntry()) return;
@@ -521,6 +525,7 @@ export function usePluginLifecycle({
           pluginState: rec?.pluginState ?? null,
           mediaProxy: singletons.mediaProxy,
           queryCache: singletons.queryCache,
+          ...(windowOpener ? { windowOpener } : {}),
           callbacks: {
             onStateChange: (st, err) => {
               if (seq !== mountSeqByPaneRef.current.get(paneId)) return;

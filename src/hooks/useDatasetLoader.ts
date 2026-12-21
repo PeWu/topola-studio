@@ -11,6 +11,7 @@ import {
 import { createDemoDataSource } from '../demo-tree.js';
 import { i18n, type StudioLocale } from '../i18n.js';
 import { trackSourceLoad, type SourceCacheStatus } from '../lib/analytics.js';
+import { isLoopbackUrl, loadGrampsDataSource } from '../lib/gramps-bridge.js';
 import type { PaneId } from '../lib/layout.js';
 import {
   loadRecentDatasets,
@@ -82,6 +83,9 @@ function formatSourceError(
 
 function shouldOfferCorsProxy(spec: SourceSpec, err: unknown): boolean {
   if (spec.kind !== 'url' || spec.useCorsProxy) {
+    return false;
+  }
+  if (isLoopbackUrl(spec.url)) {
     return false;
   }
   if (err instanceof GedcomUrlValidationError) {
@@ -239,6 +243,10 @@ export function useDatasetLoader({
             corsProxyUrl: CORS_PROXY_URL,
           });
           ds = loaded.dataSource;
+        } else if (spec.kind === 'gramps') {
+          ds = await loadGrampsDataSource(spec.url, {
+            rootPersonId: preferredRoot,
+          });
         } else {
           const onWt = isWikiTreeAuthHost();
           const wt = new WikiTreeDataSource({
@@ -343,7 +351,7 @@ export function useDatasetLoader({
         selectedPersonIdRef.current = nextSelected;
         setDataLoaderOpen(false);
         const sourceCache: SourceCacheStatus =
-          spec.kind === 'url' || spec.kind === 'wikitree'
+          spec.kind === 'url' || spec.kind === 'wikitree' || spec.kind === 'gramps'
             ? 'fetched'
             : spec.kind === 'local'
               ? options?.fromUpload

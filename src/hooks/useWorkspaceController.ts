@@ -7,6 +7,7 @@ import { extractSchemaDefaults } from '../components/QuickSettingsBar.js';
 import { i18n, type StudioLocale } from '../i18n.js';
 import { trackLocaleChange } from '../lib/analytics.js';
 import { hasPluginApproval } from '../lib/approvals.js';
+import { extractGrampsEditPersonId, isLoopbackUrl } from '../lib/gramps-bridge.js';
 import {
   createWorkspaceLayout,
   DEFAULT_SLOT_PLUGINS,
@@ -43,6 +44,7 @@ import {
   type StudioUrlState,
 } from '../lib/url-state.js';
 import { useDatasetLoader } from './useDatasetLoader.js';
+import { useGrampsBridge } from './useGrampsBridge.js';
 import {
   buildInitialPanesMap,
   createPaneRecord,
@@ -198,6 +200,10 @@ export function useWorkspaceController() {
   const bootstrapRetryRef = useRef<() => void>(() => {});
   const backToDataLoaderRef = useRef<() => void>(() => {});
   const hostShortcutRef = useRef<(shortcut: HostShortcutEvent) => void>(() => {});
+  const grampsNotifySelectRef = useRef<(pid: string | null) => void>(() => {});
+  const grampsEditPersonRef = useRef<(pid: string | null) => Promise<boolean>>(async () => false);
+  const grampsBaseUrlRef = useRef<string | null>(null);
+  const grampsReloadRef = useRef<() => void>(() => {});
 
   const singletons = useStudioSingletons(ALLOW_LOCAL_HTTP_NET);
 
@@ -384,6 +390,7 @@ export function useWorkspaceController() {
     (pid: string | null, originPaneId?: PaneId) => {
       setSelectedPersonId(pid);
       selectedPersonIdRef.current = pid;
+      grampsNotifySelectRef.current(pid);
       for (const active of getAllActivePaneSessions()) {
         if (active.paneId === originPaneId) {
           if (active.entry) active.entry.selectedPersonId = pid;
@@ -402,6 +409,7 @@ export function useWorkspaceController() {
       rootPersonIdRef.current = pid;
       setSelectedPersonId(pid);
       selectedPersonIdRef.current = pid;
+      grampsNotifySelectRef.current(pid);
       syncUrl(pushHistory, { rootPersonId: pid, selectedPersonId: pid });
       for (const active of getAllActivePaneSessions()) {
         if (active.entry) {
@@ -414,6 +422,34 @@ export function useWorkspaceController() {
     },
     [getAllActivePaneSessions, syncUrl],
   );
+
+  const grampsBridge = useGrampsBridge({
+    sourceSpec,
+    onActivePersonFromGramps: (pid) => {
+      broadcastRootPerson(pid, false);
+    },
+    onDatabaseChangedFromGramps: () => {
+      grampsReloadRef.current();
+    },
+    onActionFailed: () => {
+      setWorkspaceToastError(i18n.t('grampsActionFailed', { lng: localeRef.current }));
+    },
+  });
+  grampsNotifySelectRef.current = grampsBridge.notifySelectPerson;
+  grampsEditPersonRef.current = grampsBridge.editPersonInGramps;
+  grampsBaseUrlRef.current = grampsBridge.grampsBaseUrl;
+
+  const grampsWindowOpener = useCallback((url: string) => {
+    const base = grampsBaseUrlRef.current;
+    if (base) {
+      const editPid = extractGrampsEditPersonId(url, base);
+      if (editPid) {
+        void grampsEditPersonRef.current(editPid);
+        return {};
+      }
+    }
+    return window.open(url, '_blank', 'noopener,noreferrer');
+  }, []);
 
   const {
     pendingGateCtx,
@@ -473,6 +509,7 @@ export function useWorkspaceController() {
     onBackToDataLoader: () => backToDataLoaderRef.current(),
     onBootstrapRetry: () => bootstrapRetryRef.current(),
     onHostShortcut: (shortcut) => hostShortcutRef.current(shortcut),
+    windowOpener: grampsWindowOpener,
   });
 
   // Document language/title sync
@@ -810,14 +847,22 @@ export function useWorkspaceController() {
         openLoaderOnError?: boolean;
         fromUpload?: boolean;
         preloadedDataSource?: DataSource;
+        preserveSelection?: boolean;
+        pushHistory?: boolean;
       },
     ) => {
-      const res = await activateSourceSpec(spec, null, null, {
-        ...options,
-        pushHistory: true,
-        resetPluginState: true,
-        deferPrevDispose: true,
-      });
+      const preserve = Boolean(options?.preserveSelection);
+      const res = await activateSourceSpec(
+        spec,
+        preserve ? rootPersonIdRef.current : null,
+        preserve ? selectedPersonIdRef.current : null,
+        {
+          ...options,
+          pushHistory: options?.pushHistory ?? true,
+          resetPluginState: !preserve,
+          deferPrevDispose: true,
+        },
+      );
       if (!res) return;
 
       const visibleIds = getLeafPaneIds(layoutRef.current.root);
@@ -1515,7 +1560,12 @@ export function useWorkspaceController() {
   );
 
   const handleShareLink = useCallback(async () => {
-    if (sourceSpecRef.current.kind === 'local') {
+    const spec = sourceSpecRef.current;
+    const isUnshareableLocal =
+      spec.kind === 'local' ||
+      (spec.kind === 'gramps' && isLoopbackUrl(spec.url)) ||
+      (spec.kind === 'url' && isLoopbackUrl(spec.url));
+    if (isUnshareableLocal) {
       setWorkspaceToastInfo(i18n.t('shareLocalNotice', { lng: localeRef.current }));
       if (infoToastTimerRef.current) window.clearTimeout(infoToastTimerRef.current);
       infoToastTimerRef.current = window.setTimeout(() => setWorkspaceToastInfo(null), 5000);
@@ -1738,6 +1788,21 @@ export function useWorkspaceController() {
   const hideSplitWorkspace =
     showDataLoader || showStaticSourceError || (!hasData && !anyPaneInErrorBeforeData);
 
+  const handleEditInGramps = useCallback(() => {
+    const pid = selectedPersonIdRef.current ?? rootPersonIdRef.current;
+    void grampsEditPersonRef.current(pid);
+  }, []);
+
+  grampsReloadRef.current = () => {
+    if (sourceSpecRef.current.kind === 'gramps') {
+      void handleSwitchSource(sourceSpecRef.current, {
+        preserveSelection: true,
+        pushHistory: false,
+        openLoaderOnError: false,
+      });
+    }
+  };
+
   return {
     t,
     embed,
@@ -1847,5 +1912,11 @@ export function useWorkspaceController() {
     handleWikiTreeLogin,
     handleWikiTreeLogout,
     handleRefreshWatchlist,
+    isLocalGramps: grampsBridge.isLocalGramps,
+    grampsBridgeStatus: grampsBridge.status,
+    grampsSyncEnabled: grampsBridge.syncEnabled,
+    selectedPersonId,
+    handleToggleGrampsSync: grampsBridge.toggleSync,
+    handleEditInGramps,
   };
 }

@@ -6,7 +6,7 @@ declare global {
   }
 }
 
-type SourceAnalyticsType = 'url' | 'local' | 'wikitree' | 'preset' | 'demo';
+type SourceAnalyticsType = 'url' | 'local' | 'wikitree' | 'gramps' | 'preset' | 'demo';
 export type SourceCacheStatus = 'fetched' | 'cached' | 'uploaded' | 'bundled';
 type PluginCacheStatus = 'fetched' | 'cached';
 

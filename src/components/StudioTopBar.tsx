@@ -8,14 +8,18 @@ import {
   ExternalLink,
   Loader2,
   Lock,
+  Pencil,
   Printer,
+  RefreshCw,
   Share2,
   X,
 } from 'lucide-react';
 import { memo } from 'react';
 import { useTranslation } from 'react-i18next';
+import type { GrampsBridgeStatus } from '../hooks/useGrampsBridge.js';
 import type { StudioLocale } from '../i18n.js';
 import type { PluginApprovalRecord } from '../lib/approvals.js';
+import { isLoopbackUrl } from '../lib/gramps-bridge.js';
 import { getPaneBadgeStyle, type PaneId, type PresetLayoutId } from '../lib/layout.js';
 import { buildWikiTreeStudioHref } from '../lib/links.js';
 import type { PersonSearchEngine } from '../lib/person-search.js';
@@ -81,6 +85,12 @@ interface StudioTopBarProps {
   onRevokeApproval: (approvalKey: string) => void;
   onClearApprovals: () => void;
   onDismissWikiTreeProxyBanner: () => void;
+  isLocalGramps?: boolean;
+  grampsBridgeStatus?: GrampsBridgeStatus;
+  grampsSyncEnabled?: boolean;
+  selectedPersonId?: string | null;
+  onToggleGrampsSync?: () => void;
+  onEditInGramps?: () => void;
 }
 
 /** Unified Studio top navigation bar, Developer Mode banner, and WikiTree CORS proxy info banner. */
@@ -134,8 +144,19 @@ export const StudioTopBar = memo(function StudioTopBar({
   onRevokeApproval,
   onClearApprovals,
   onDismissWikiTreeProxyBanner,
+  isLocalGramps = false,
+  grampsBridgeStatus = 'idle',
+  grampsSyncEnabled = true,
+  selectedPersonId = null,
+  onToggleGrampsSync,
+  onEditInGramps,
 }: StudioTopBarProps) {
   const { t } = useTranslation();
+  const isUnshareableLocal =
+    sourceSpec.kind === 'local' ||
+    isLocalGramps ||
+    (sourceSpec.kind === 'url' && isLoopbackUrl(sourceSpec.url));
+  const activeGrampsPersonId = selectedPersonId ?? rootPersonId;
 
   return (
     <>
@@ -213,8 +234,67 @@ export const StudioTopBar = memo(function StudioTopBar({
             />
           )}
 
-          {/* Right: Layout Picker, Share, Export, Gear Menu */}
+          {/* Right: Gramps Bridge Controls, Layout Picker, Share, Export, Gear Menu */}
           <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+            {hasData && isLocalGramps && (
+              <div
+                data-testid="gramps-bridge-controls"
+                className="flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-1.5 py-1 text-xs dark:border-slate-700 dark:bg-slate-800/80"
+              >
+                <span
+                  data-testid="gramps-bridge-status"
+                  title={
+                    grampsBridgeStatus === 'connected'
+                      ? t('grampsStatusConnected')
+                      : grampsBridgeStatus === 'connecting'
+                        ? t('grampsStatusConnecting')
+                        : t('grampsStatusDisconnected')
+                  }
+                  className="inline-flex items-center gap-1.5 px-1 font-medium text-slate-700 dark:text-slate-200"
+                >
+                  <span
+                    className={`h-2 w-2 rounded-full ${
+                      grampsBridgeStatus === 'connected'
+                        ? 'bg-emerald-500'
+                        : grampsBridgeStatus === 'connecting'
+                          ? 'animate-pulse bg-amber-500'
+                          : 'bg-rose-500'
+                    }`}
+                  />
+                  <span className="hidden xl:inline">Gramps</span>
+                </span>
+                {onToggleGrampsSync && (
+                  <button
+                    type="button"
+                    data-testid="btn-gramps-sync"
+                    onClick={onToggleGrampsSync}
+                    aria-pressed={grampsSyncEnabled}
+                    title={grampsSyncEnabled ? t('grampsSyncOnTooltip') : t('grampsSyncOffTooltip')}
+                    className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-medium transition focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none ${
+                      grampsSyncEnabled
+                        ? 'bg-blue-100 text-blue-800 dark:bg-blue-900/60 dark:text-blue-200'
+                        : 'text-slate-500 hover:bg-slate-200/70 dark:text-slate-400 dark:hover:bg-slate-700'
+                    }`}
+                  >
+                    <RefreshCw className="h-3 w-3" />
+                    <span className="hidden lg:inline">{t('grampsSyncBtn')}</span>
+                  </button>
+                )}
+                {onEditInGramps && activeGrampsPersonId && (
+                  <button
+                    type="button"
+                    data-testid="btn-edit-in-gramps"
+                    onClick={onEditInGramps}
+                    title={t('grampsEditTooltip')}
+                    className="inline-flex items-center gap-1 rounded bg-white px-1.5 py-0.5 text-[11px] font-medium text-slate-700 shadow-2xs hover:bg-slate-100 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-700"
+                  >
+                    <Pencil className="h-3 w-3" />
+                    <span className="hidden lg:inline">{t('grampsEditBtn')}</span>
+                  </button>
+                )}
+              </div>
+            )}
+
             {hasData && (
               <LayoutPicker value={layoutPreset} maximized={maximized} onChange={onSelectPreset} />
             )}
@@ -227,28 +307,28 @@ export const StudioTopBar = memo(function StudioTopBar({
                 title={
                   shareCopied
                     ? t('shareCopied')
-                    : sourceSpec.kind === 'local'
+                    : isUnshareableLocal
                       ? t('shareLocalNotice')
                       : t('shareTooltip')
                 }
                 aria-label={
                   shareCopied
                     ? t('shareCopied')
-                    : sourceSpec.kind === 'local'
+                    : isUnshareableLocal
                       ? t('shareLocalNotice')
                       : t('shareTooltip')
                 }
                 className={`flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none ${
                   shareCopied
                     ? 'border-emerald-300 bg-emerald-50 text-emerald-700 dark:border-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300'
-                    : sourceSpec.kind === 'local'
+                    : isUnshareableLocal
                       ? 'border-slate-200 bg-slate-50/70 text-slate-500 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-400 dark:hover:bg-slate-800'
                       : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700'
                 }`}
               >
                 {shareCopied ? (
                   <Check className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
-                ) : sourceSpec.kind === 'local' ? (
+                ) : isUnshareableLocal ? (
                   <Lock className="h-3.5 w-3.5" />
                 ) : (
                   <Share2 className="h-3.5 w-3.5" />
