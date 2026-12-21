@@ -8,6 +8,7 @@ import {
   revokePluginApproval,
 } from '../approvals.js';
 import {
+  getConfiguredRegistryUrl,
   isAllowedPluginUrl,
   loadPluginRegistry,
   loadSavedCustomPlugins,
@@ -164,6 +165,116 @@ describe('security, registry, approvals, and static URL resolution', () => {
       await expect(loadPluginRegistry('http://attacker.example/registry.json')).rejects.toThrow(
         /Unsupported registry URL protocol/,
       );
+    });
+
+    it('allows same-origin http: registry, assets, and custom manifests on LAN HTTP hosts while still blocking third-party http:', async () => {
+      Object.defineProperty(window, 'location', {
+        configurable: true,
+        writable: true,
+        value: {
+          href: 'http://192.168.1.50:8080/topola-studio/',
+          hostname: '192.168.1.50',
+          pathname: '/topola-studio/',
+        },
+      });
+
+      const origDocument = globalThis.document;
+      try {
+        Object.defineProperty(globalThis, 'document', {
+          configurable: true,
+          writable: true,
+          value: {
+            querySelector: (selector: string) =>
+              selector === 'meta[name="topola-registry-url"]'
+                ? { getAttribute: () => './plugins/registry.json' }
+                : null,
+          },
+        });
+
+        expect(getConfiguredRegistryUrl()).toBe('./plugins/registry.json');
+
+        globalThis.fetch = vi.fn().mockResolvedValue({
+          ok: true,
+          json: async () => ({
+            plugins: [
+              {
+                ...makeManifest({
+                  id: 'topola-oaks',
+                  bundleUrl: './topola-oaks/bundle.js',
+                  previewImage: './topola-oaks/preview.png',
+                }),
+                curated: true,
+              },
+            ],
+          }),
+        }) as unknown as typeof fetch;
+
+        const loaded = await loadPluginRegistry(undefined, { allowLocalHttpNetworkAccess: false });
+        expect(loaded.registryUrl).toBe(
+          'http://192.168.1.50:8080/topola-studio/plugins/registry.json',
+        );
+        expect(loaded.plugins).toHaveLength(1);
+        expect(loaded.plugins[0]!.curated).toBe(true);
+        expect(
+          resolvePluginAssetUrl(
+            loaded.plugins[0]!.previewImage,
+            loaded.plugins[0]!.manifestBaseUrl,
+            { allowLocalHttp: false },
+          ),
+        ).toBe('http://192.168.1.50:8080/topola-studio/plugins/topola-oaks/preview.png');
+
+        // Same-origin HTTP custom manifest is allowed, but third-party HTTP is still blocked
+        expect(
+          isAllowedPluginUrl('http://192.168.1.50:8080/custom/manifest.json', {
+            allowLocalHttp: false,
+          }),
+        ).toBe(true);
+        expect(
+          isAllowedPluginUrl('http://192.168.1.99:8080/custom/manifest.json', {
+            allowLocalHttp: false,
+          }),
+        ).toBe(false);
+        expect(
+          resolvePluginAssetUrl(
+            'http://attacker.example/leak.png',
+            loaded.plugins[0]!.manifestBaseUrl,
+            { allowLocalHttp: false },
+          ),
+        ).toBeUndefined();
+        await expect(
+          loadPluginRegistry('http://attacker.example/registry.json', {
+            allowLocalHttpNetworkAccess: false,
+          }),
+        ).rejects.toThrow(/Unsupported registry URL protocol/);
+      } finally {
+        Object.defineProperty(globalThis, 'document', {
+          configurable: true,
+          writable: true,
+          value: origDocument,
+        });
+      }
+    });
+
+    it('ignores unexpanded Caddy template placeholders in topola-registry-url meta tag', () => {
+      const origDocument = globalThis.document;
+      try {
+        Object.defineProperty(globalThis, 'document', {
+          configurable: true,
+          writable: true,
+          value: {
+            querySelector: () => ({ getAttribute: () => '{{ env `REGISTRY_URL` | html }}' }),
+          },
+        });
+        expect(getConfiguredRegistryUrl()).toBe(
+          'https://pewu.github.io/oaks-registry/registry.json',
+        );
+      } finally {
+        Object.defineProperty(globalThis, 'document', {
+          configurable: true,
+          writable: true,
+          value: origDocument,
+        });
+      }
     });
   });
 

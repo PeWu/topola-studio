@@ -54,11 +54,49 @@ interface LoadedRegistry {
 }
 
 const DEFAULT_REGISTRY_URL = 'https://pewu.github.io/oaks-registry/registry.json';
+const REGISTRY_URL_META_NAME = 'topola-registry-url';
 const CUSTOM_PLUGINS_STORAGE_KEY = 'topola-studio:custom-plugins:v1';
 const SAFE_RASTER_DATA_IMAGE_RE = /^data:image\/(png|jpeg|jpg|webp|gif);base64,/i;
 
+function normalizeMetaUrlValue(raw: string | null | undefined): string | null {
+  if (!raw) return null;
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  // Ignore unexpanded Caddy template placeholders (e.g. when served outside Docker/Caddy).
+  if (trimmed.includes('{{') || trimmed.includes('}}')) return null;
+  return trimmed;
+}
+
+/**
+ * Reads the configured default plugin registry URL.
+ *
+ * Precedence:
+ * 1. Runtime `<meta name="topola-registry-url" content="...">` (populated by Caddy's `templates`
+ *    directive from `REGISTRY_URL` in Docker deployments).
+ * 2. Build-time `VITE_REGISTRY_URL` environment variable.
+ * 3. Built-in default (`https://pewu.github.io/oaks-registry/registry.json`).
+ */
+export function getConfiguredRegistryUrl(): string {
+  if (typeof document !== 'undefined') {
+    const meta = document.querySelector(`meta[name="${REGISTRY_URL_META_NAME}"]`);
+    const fromMeta = normalizeMetaUrlValue(meta?.getAttribute('content'));
+    if (fromMeta) return fromMeta;
+  }
+  const fromEnv = normalizeMetaUrlValue(import.meta.env.VITE_REGISTRY_URL as string | undefined);
+  return fromEnv ?? DEFAULT_REGISTRY_URL;
+}
+
 function isLoopbackHost(hostname: string): boolean {
   return hostname === 'localhost' || hostname === '127.0.0.1';
+}
+
+function isSameOriginHttp(url: URL): boolean {
+  if (url.protocol !== 'http:' || typeof window === 'undefined') return false;
+  try {
+    return url.origin === new URL(window.location.href).origin;
+  } catch {
+    return false;
+  }
 }
 
 function isLocalHttpAllowedByHost(): boolean {
@@ -77,6 +115,7 @@ function getCustomPluginStorage(): Storage | null {
 
 function isAllowedRegistryUrl(url: URL, allowLocalHttp: boolean): boolean {
   if (url.protocol === 'https:') return true;
+  if (isSameOriginHttp(url)) return true;
   if (allowLocalHttp && url.protocol === 'http:' && isLoopbackHost(url.hostname)) return true;
   return false;
 }
@@ -117,7 +156,7 @@ export function resolvePluginAssetUrl(
   const allowLocalHttp = options?.allowLocalHttp ?? isLocalHttpAllowedByHost();
   try {
     const resolved = new URL(trimmed, manifestBaseUrl);
-    if (resolved.protocol === 'https:') {
+    if (resolved.protocol === 'https:' || isSameOriginHttp(resolved)) {
       return resolved.href;
     }
     if (allowLocalHttp && resolved.protocol === 'http:' && isLoopbackHost(resolved.hostname)) {
@@ -207,13 +246,12 @@ function preferredOrderIndex(id: string): number {
   return idx === -1 ? Number.MAX_SAFE_INTEGER : idx;
 }
 
-/** Fetches and validates the plugin registry from `overrideUrl`, `VITE_REGISTRY_URL`, or the default feed. */
+/** Fetches and validates the plugin registry from `overrideUrl`, runtime/build-time config, or the default feed. */
 export async function loadPluginRegistry(
   overrideUrl?: string,
   options?: { allowLocalHttpNetworkAccess?: boolean },
 ): Promise<LoadedRegistry> {
-  const defaultConfigured =
-    (import.meta.env.VITE_REGISTRY_URL as string | undefined) || DEFAULT_REGISTRY_URL;
+  const defaultConfigured = getConfiguredRegistryUrl();
   const trimmedOverride = overrideUrl?.trim() || undefined;
   const configured = trimmedOverride || defaultConfigured;
   const allowLocalHttp = Boolean(options?.allowLocalHttpNetworkAccess);

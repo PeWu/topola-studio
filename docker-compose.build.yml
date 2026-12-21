@@ -3,6 +3,8 @@ services:
     build:
       context: .
       dockerfile: docker/Dockerfile
+      args:
+        BUNDLE_PLUGINS: ${BUNDLE_PLUGINS:-0}
     image: topola-studio
     pull_policy: build
     container_name: topola-studio
@@ -11,3 +13,4 @@ services:
       - '${PORT:-8080}:8080'
     environment:
       - STATIC_URL=${STATIC_URL:-}
+      - REGISTRY_URL=${REGISTRY_URL:-}
