@@ -115,9 +115,9 @@ describe('Gramps URL state & recent datasets hygiene', () => {
     expect(reparsed.rootPersonId).toBe('I0001');
   });
 
-  it('does not persist ephemeral loopback URLs in recentDatasets', () => {
+  it('does not persist ephemeral loopback Gramps URLs in recentDatasets', () => {
     const before = loadRecentDatasets().length;
-    recordRecentDataset({ kind: 'url', url: 'http://127.0.0.1:8156/tree.ged' }, 'Local');
+    recordRecentDataset({ kind: 'url', url: 'http://127.0.0.1:8156/s/tok123/tree.ged' }, 'Local');
     recordRecentDataset({ kind: 'gramps', url: 'http://127.0.0.1:54321/s/tok' }, 'Gramps');
     expect(loadRecentDatasets().length).toBe(before);
   });

@@ -47,9 +47,25 @@ function isSampleSpec(spec: SourceSpec): boolean {
   return spec.kind === 'demo' || spec.kind === 'preset' || spec.kind === 'invalid';
 }
 
+function isEphemeralLoopbackSpec(spec: SourceSpec): boolean {
+  if (spec.kind === 'gramps') {
+    return isLoopbackUrl(spec.url);
+  }
+  if (spec.kind === 'url' && isLoopbackUrl(spec.url)) {
+    try {
+      const parsed = new URL(spec.url);
+      // Skip ephemeral tokenized local bridge URLs (e.g. Gramps Tier 1 `/s/<token>/tree.ged`)
+      return /^\/s\/[^/]+\//i.test(parsed.pathname);
+    } catch {
+      return false;
+    }
+  }
+  return false;
+}
+
 function sanitizeSpecForStorage(spec: SourceSpec): SourceSpec | null {
   if (spec.kind !== 'url' && spec.kind !== 'gramps') return spec;
-  if (isLoopbackUrl(spec.url)) {
+  if (isEphemeralLoopbackSpec(spec)) {
     return null;
   }
   try {
