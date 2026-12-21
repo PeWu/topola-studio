@@ -108,6 +108,7 @@ export function App() {
           activePluginKey={ws.focusedPane.pluginParam}
           activePaneSlots={ws.activePaneSlots}
           focusedSlotNumber={ws.focusedSlotNumber}
+          effectiveTheme={ws.effectiveTheme}
           hasData={ws.hasData}
           isMultiPane={ws.isMultiPane}
           devModeActive={Boolean(ws.focusedPane.devModeUrl)}
@@ -125,6 +126,7 @@ export function App() {
             activePluginKey={ws.focusedPane.pluginParam}
             activePaneSlots={ws.activePaneSlots}
             focusedSlotNumber={ws.focusedSlotNumber}
+            effectiveTheme={ws.effectiveTheme}
             hasData={ws.hasData}
             canOpenInSplit={ws.visiblePaneIds.length < 3}
             devModeActive={Boolean(ws.focusedPane.devModeUrl)}
@@ -198,6 +200,7 @@ export function App() {
                         !ws.embed && ws.hasData && ws.isMultiPane && !ws.layout.maximizedPaneId
                       }
                       isFocused={paneId === ws.focusedPaneId}
+                      isHighlighted={paneId === ws.highlightedPaneId}
                       isMaximized={ws.layout.maximizedPaneId === paneId}
                       pluginParam={rec.pluginParam}
                       plugins={ws.allPlugins}
@@ -322,6 +325,7 @@ export function App() {
             activePaneSlots={ws.activePaneSlots}
             focusedSlotNumber={ws.focusedSlotNumber}
             targetSlotNumber={ws.isMultiPane ? ws.focusedSlotNumber : null}
+            effectiveTheme={ws.effectiveTheme}
             devModeUrl={ws.focusedPane.devModeUrl}
             onSelectRegistryPlugin={
               ws.hasData
@@ -352,6 +356,7 @@ export function App() {
               pluginEntryKey(ws.infoModalPlugin) === ws.focusedPane.pluginParam
             }
             targetSlotNumber={ws.isMultiPane ? ws.focusedSlotNumber : null}
+            effectiveTheme={ws.effectiveTheme}
             onUsePlugin={
               ws.hasData
                 ? (entry) => ws.handleSelectPanePlugin(ws.focusedPaneId, entry)

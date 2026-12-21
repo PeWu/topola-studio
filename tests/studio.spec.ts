@@ -1406,13 +1406,13 @@ test('multi-pane workspace: default 70/30 layout, cross-pane sync, preset switch
   const pane1AfterReset = await page.getByTestId('workspace-pane-pane-1').boundingBox();
   expect(Math.abs(pane1AfterReset!.width - pane1Before!.width)).toBeLessThan(20);
 
-  // 4. Switch to 1 + 2 Stacked Right preset -> 3rd pane mounts Arbre-o-matic while Panes 1 & 2 stay live
+  // 4. Switch to 1 + 2 Stacked Right preset -> 3rd pane mounts Person List while Panes 1 & 2 stay live
   await page.getByTestId('layout-preset-main-two-right').click();
   await expect(page.getByTestId('workspace-pane-pane-3')).toBeVisible();
-  const arbreFrame = page.frameLocator(
-    '[data-testid="workspace-pane-pane-3"] iframe[data-oaks-plugin="arbre-o-matic-oaks"]',
+  const listFrame = page.frameLocator(
+    '[data-testid="workspace-pane-pane-3"] iframe[data-oaks-plugin="person-list-oaks"]',
   );
-  await expect(arbreFrame.locator('svg.aom-svg')).toBeVisible({ timeout: 15_000 });
+  await expect(listFrame.locator('table')).toBeVisible({ timeout: 15_000 });
   await expect(topolaFrame.locator('#topola-chart')).toBeVisible();
   await expect(infoFrame.locator('h1')).toContainText('Pierre Curie');
   await expect(page).toHaveURL(/layout=main-two-right/);
@@ -1889,4 +1889,75 @@ test('SettingsDrawer boolean per-field reset button resets switch without toggli
   await page.getByTestId(`setting-reset-${fieldKey}`).click();
   await expect(toggle).toHaveAttribute('aria-checked', initialChecked!);
   await expect(page.getByTestId(`setting-reset-${fieldKey}`)).toHaveCount(0);
+});
+
+test('left rail never steals pane focus when clicking a plugin already open in another pane', async ({
+  page,
+}) => {
+  await page.goto('/?source=preset:curie&layout=main-side');
+  await expect(page.getByTestId('workspace-pane-pane-1')).toHaveAttribute('data-focused', 'true');
+  await expect(
+    page.locator('[data-testid="workspace-pane-pane-1"] iframe[data-oaks-plugin="topola-oaks"]'),
+  ).toBeVisible({ timeout: 15_000 });
+  await expect(
+    page.locator(
+      '[data-testid="workspace-pane-pane-2"] iframe[data-oaks-plugin="person-info-oaks"]',
+    ),
+  ).toBeVisible({ timeout: 15_000 });
+
+  // 1. Browse visualizations in pane 1: Topola -> Fancy Tree
+  await page.getByTestId('rail-plugin-fancy-tree-oaks').click();
+  await expect(
+    page.locator(
+      '[data-testid="workspace-pane-pane-1"] iframe[data-oaks-plugin="fancy-tree-oaks"]',
+    ),
+  ).toBeVisible({ timeout: 15_000 });
+
+  // 2. Clicking Person Info (already open in pane 2) must keep focus on pane 1 and highlight pane 2
+  await page.getByTestId('rail-plugin-person-info-oaks').click();
+  await expect(page.getByTestId('workspace-pane-pane-1')).toHaveAttribute('data-focused', 'true');
+  await expect(page.getByTestId('workspace-pane-pane-2')).toHaveAttribute(
+    'data-highlighted',
+    'true',
+  );
+
+  // 3. Clicking another visualization still updates pane 1 (never overwriting pane 2)
+  await page.getByTestId('rail-plugin-topola-oaks').click();
+  await expect(
+    page.locator('[data-testid="workspace-pane-pane-1"] iframe[data-oaks-plugin="topola-oaks"]'),
+  ).toBeVisible({ timeout: 15_000 });
+  await expect(
+    page.locator(
+      '[data-testid="workspace-pane-pane-2"] iframe[data-oaks-plugin="person-info-oaks"]',
+    ),
+  ).toBeVisible();
+});
+
+test('Topola chart single-click selects person and double-click re-roots', async ({ page }) => {
+  await page.goto('/?source=preset:curie&layout=main-side');
+  const topolaFrame = page.frameLocator(
+    '[data-testid="workspace-pane-pane-1"] iframe[data-oaks-plugin="topola-oaks"]',
+  );
+  const infoFrame = page.frameLocator(
+    '[data-testid="workspace-pane-pane-2"] iframe[data-oaks-plugin="person-info-oaks"]',
+  );
+  await expect(topolaFrame.locator('#topola-chart')).toBeVisible({ timeout: 15_000 });
+  await expect(infoFrame.locator('h1')).toContainText('Maria Skłodowska-Curie', {
+    timeout: 15_000,
+  });
+
+  // Single-click a non-root person card (Pierre Curie) -> updates Person Info without changing root
+  const pierreCard = topolaFrame
+    .locator('#topola-chart .person-region', {
+      hasText: 'Pierre',
+    })
+    .first();
+  await expect(pierreCard).toBeVisible({ timeout: 10_000 });
+  await pierreCard.click();
+  await expect(infoFrame.locator('h1')).toContainText('Pierre Curie', { timeout: 10_000 });
+  expect(page.url()).not.toContain('root=I2');
+
+  // Double-click Pierre Curie -> re-roots chart on Pierre Curie
+  await pierreCard.dblclick();
+  await expect(page).toHaveURL(/root=/, { timeout: 10_000 });
 });

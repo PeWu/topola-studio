@@ -152,6 +152,7 @@ export function useWorkspaceController() {
   const [dismissedWikiTreeProxyBanner, setDismissedWikiTreeProxyBanner] = useState(false);
   const [workspaceToastError, setWorkspaceToastError] = useState<string | null>(null);
   const [workspaceToastInfo, setWorkspaceToastInfo] = useState<string | null>(null);
+  const [highlightedPaneId, setHighlightedPaneId] = useState<PaneId | null>(null);
   const [shareCopied, setShareCopied] = useState(false);
 
   const [dataLoaderOpen, setDataLoaderOpen] = useState(false);
@@ -196,6 +197,7 @@ export function useWorkspaceController() {
   const pendingHistoryPushRef = useRef(false);
   const shareTimerRef = useRef<number | null>(null);
   const infoToastTimerRef = useRef<number | null>(null);
+  const highlightPaneTimerRef = useRef<number | null>(null);
   const registryLoadPromiseRef = useRef<Promise<RegistryPluginEntry[]> | null>(null);
   const bootstrapRetryRef = useRef<() => void>(() => {});
   const backToDataLoaderRef = useRef<() => void>(() => {});
@@ -237,7 +239,8 @@ export function useWorkspaceController() {
     waitForPaneContainer,
   } = usePanePool(layoutRef);
 
-  const { theme, effectiveThemeRef, handleThemeChange } = useStudioTheme(getAllActivePaneSessions);
+  const { theme, effectiveTheme, effectiveThemeRef, handleThemeChange } =
+    useStudioTheme(getAllActivePaneSessions);
 
   const globalDropRef = useRef<(file: File) => void>(() => {});
   const { draggingFile, resetDrag } = useGlobalFileDrop(embed || isStaticMode, (file) =>
@@ -1040,7 +1043,32 @@ export function useWorkspaceController() {
         });
         if (existingPaneId) {
           if (dataSourceRef.current) {
-            focusPane(existingPaneId);
+            if (existingPaneId !== targetPaneId) {
+              // Option B: never silently steal pane focus from a rail click;
+              // instead visually pulse the pane where it is already open and show a brief toast.
+              const slotNumber = visibleIds.indexOf(existingPaneId) + 1;
+              const title = resolveLocalizedManifestMetadata(entry, localeRef.current).title;
+              setHighlightedPaneId(existingPaneId);
+              if (highlightPaneTimerRef.current) {
+                window.clearTimeout(highlightPaneTimerRef.current);
+              }
+              highlightPaneTimerRef.current = window.setTimeout(
+                () => setHighlightedPaneId(null),
+                1200,
+              );
+              setWorkspaceToastInfo(
+                i18n.t('railAlreadyOpenToast', {
+                  lng: localeRef.current,
+                  title,
+                  number: slotNumber,
+                }),
+              );
+              if (infoToastTimerRef.current) window.clearTimeout(infoToastTimerRef.current);
+              infoToastTimerRef.current = window.setTimeout(
+                () => setWorkspaceToastInfo(null),
+                2500,
+              );
+            }
             return;
           }
           if (existingPaneId !== targetPaneId) {
@@ -1860,6 +1888,8 @@ export function useWorkspaceController() {
     setWorkspaceToastError,
     workspaceToastInfo,
     setWorkspaceToastInfo,
+    highlightedPaneId,
+    effectiveTheme,
     popupToast,
     setPopupToast,
     shareCopied,

@@ -10,13 +10,19 @@ import { isWikiTreeAuthHost } from './wikitree-auth.js';
 const PREFERRED_PLUGIN_ORDER: readonly string[] = [
   'topola-oaks',
   'person-info-oaks',
-  'arbre-o-matic-oaks',
+  'person-list-oaks',
 ];
 
 /** Plugin manifest enriched with catalog metadata and URL resolution context. */
 export interface RegistryPluginEntry extends PluginManifest {
   curated: boolean;
   githubStars?: number;
+  /** Optional dark-theme variant of `previewImage` (2:1 card thumbnail). */
+  previewImageDark?: string;
+  /** Optional square (1:1) detail-crop thumbnail for compact/collapsed rails. */
+  previewIcon?: string;
+  /** Optional dark-theme variant of `previewIcon`. */
+  previewIconDark?: string;
   /** Resolved base URL for relative `bundleUrl` entries. */
   manifestBaseUrl: string;
   /** Present when loaded from a user-supplied custom manifest URL. */
@@ -168,11 +174,46 @@ export function resolvePluginAssetUrl(
   }
 }
 
-/** Strips registry catalog metadata (`curated`, `githubStars`, `manifestBaseUrl`, `customManifestUrl`) to a strict `PluginManifest`. */
+/** Resolves a plugin preview thumbnail for the active theme and layout variant (`card` 2:1 or `icon` 1:1). */
+export function resolvePluginPreviewUrl(
+  plugin: Pick<
+    RegistryPluginEntry,
+    'previewImage' | 'previewImageDark' | 'previewIcon' | 'previewIconDark' | 'manifestBaseUrl'
+  >,
+  effectiveTheme: 'light' | 'dark',
+  variant: 'card' | 'icon' = 'card',
+  options?: { allowLocalHttp?: boolean },
+): { url: string | undefined; isDarkAsset: boolean } {
+  const resolve = (raw: string | undefined) =>
+    resolvePluginAssetUrl(raw, plugin.manifestBaseUrl, options);
+
+  if (variant === 'icon') {
+    if (effectiveTheme === 'dark') {
+      const darkIcon = resolve(plugin.previewIconDark);
+      if (darkIcon) return { url: darkIcon, isDarkAsset: true };
+      const darkCard = resolve(plugin.previewImageDark);
+      if (darkCard) return { url: darkCard, isDarkAsset: true };
+    }
+    const lightIcon = resolve(plugin.previewIcon);
+    if (lightIcon) return { url: lightIcon, isDarkAsset: false };
+    return { url: resolve(plugin.previewImage), isDarkAsset: false };
+  }
+
+  if (effectiveTheme === 'dark') {
+    const darkCard = resolve(plugin.previewImageDark);
+    if (darkCard) return { url: darkCard, isDarkAsset: true };
+  }
+  return { url: resolve(plugin.previewImage), isDarkAsset: false };
+}
+
+/** Strips registry catalog metadata and Studio-only preview fields to a strict `PluginManifest`. */
 export function extractPluginManifest(entry: RegistryPluginEntry): PluginManifest {
   const {
     curated: _c,
     githubStars: _s,
+    previewImageDark: _pd,
+    previewIcon: _pi,
+    previewIconDark: _pid,
     manifestBaseUrl: _b,
     customManifestUrl: _u,
     ...manifest
@@ -283,13 +324,23 @@ export async function loadPluginRegistry(
   for (const item of rawPlugins) {
     if (!item || typeof item !== 'object' || Array.isArray(item)) continue;
     const record = item as Record<string, unknown>;
-    const { curated, githubStars, ...manifestFields } = record;
+    const {
+      curated,
+      githubStars,
+      previewImageDark,
+      previewIcon,
+      previewIconDark,
+      ...manifestFields
+    } = record;
     const validation = validatePluginManifest(manifestFields, {
       allowLocalHttpNetworkAccess: options?.allowLocalHttpNetworkAccess,
     });
     if (validation.valid && validation.manifest) {
       plugins.push({
         ...validation.manifest,
+        ...(typeof previewImageDark === 'string' ? { previewImageDark } : {}),
+        ...(typeof previewIcon === 'string' ? { previewIcon } : {}),
+        ...(typeof previewIconDark === 'string' ? { previewIconDark } : {}),
         // Never allow an untrusted ?registry= override to mark plugins as curated (bypassing Security Gate).
         curated: isTrustedRegistry ? curated !== false : false,
         githubStars: typeof githubStars === 'number' ? githubStars : undefined,

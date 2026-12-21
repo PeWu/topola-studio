@@ -28,12 +28,16 @@ export function useStudioTheme(
   }>,
 ) {
   const [theme, setTheme] = useState<StudioTheme>(() => loadSavedTheme());
-  const effectiveThemeRef = useRef<ThemeMode>(resolveEffectiveTheme(theme));
+  const [effectiveTheme, setEffectiveTheme] = useState<ThemeMode>(() =>
+    resolveEffectiveTheme(theme),
+  );
+  const effectiveThemeRef = useRef<ThemeMode>(effectiveTheme);
 
   useEffect(() => {
     const syncTheme = () => {
       const effective = applyThemeToDocument(theme);
       effectiveThemeRef.current = effective;
+      setEffectiveTheme(effective);
       for (const active of getAllActivePaneSessions()) {
         active.session.setTheme(effective);
         if (active.entry) active.entry.theme = effective;
@@ -51,7 +55,7 @@ export function useStudioTheme(
     saveTheme(nextTheme);
   }, []);
 
-  return { theme, effectiveThemeRef, handleThemeChange };
+  return { theme, effectiveTheme, effectiveThemeRef, handleThemeChange };
 }
 
 /** Tracks global window file drag-and-drop and invokes `onDropFile` when a file is dropped anywhere. */

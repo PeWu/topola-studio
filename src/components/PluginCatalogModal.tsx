@@ -16,7 +16,7 @@ import { useTranslation } from 'react-i18next';
 import { getPaneBadgeStyle } from '../lib/layout.js';
 import {
   pluginEntryKey,
-  resolvePluginAssetUrl,
+  resolvePluginPreviewUrl,
   type RegistryPluginEntry,
 } from '../lib/registry.js';
 import { InlineMarkdown } from './SafeMarkdown.js';
@@ -29,6 +29,7 @@ interface Props {
   activePaneSlots?: Record<string, number[]>;
   focusedSlotNumber?: number;
   targetSlotNumber?: number | null;
+  effectiveTheme?: 'light' | 'dark';
   devModeUrl: string | null;
   onSelectRegistryPlugin: (entry: RegistryPluginEntry) => void;
   onShowPluginInfo?: (entry: RegistryPluginEntry) => void;
@@ -50,6 +51,7 @@ export function PluginCatalogModal({
   activePaneSlots,
   focusedSlotNumber = 1,
   targetSlotNumber = null,
+  effectiveTheme = 'light',
   devModeUrl,
   onSelectRegistryPlugin,
   onShowPluginInfo,
@@ -140,7 +142,7 @@ export function PluginCatalogModal({
                 (slot) => slot !== focusedSlotNumber,
               );
               const isOffline = plugin.networkAccess.length === 0;
-              const previewUrl = resolvePluginAssetUrl(plugin.previewImage, plugin.manifestBaseUrl);
+              const preview = resolvePluginPreviewUrl(plugin, effectiveTheme, 'card');
               const localized = resolveLocalizedManifestMetadata(plugin, i18n.language);
               return (
                 <div
@@ -152,11 +154,15 @@ export function PluginCatalogModal({
                       : 'border-slate-200 hover:border-slate-300 dark:border-slate-700 dark:hover:border-slate-600'
                   }`}
                 >
-                  {previewUrl ? (
+                  {preview.url ? (
                     <img
-                      src={previewUrl}
+                      src={preview.url}
                       alt={localized.title}
-                      className="h-28 w-full border-b border-slate-100 bg-slate-50 object-cover dark:border-slate-800 dark:bg-slate-800"
+                      className={`h-28 w-full border-b border-slate-100 bg-slate-50 object-cover dark:border-slate-800 dark:bg-slate-800 ${
+                        effectiveTheme === 'dark' && !preview.isDarkAsset
+                          ? 'dark:brightness-90'
+                          : ''
+                      }`}
                     />
                   ) : (
                     <div className="flex h-28 items-center justify-center border-b border-slate-100 bg-slate-50 text-xs text-slate-500 dark:border-slate-800 dark:bg-slate-800 dark:text-slate-400">

@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { getPaneBadgeStyle } from '../lib/layout.js';
 import {
   pluginEntryKey,
-  resolvePluginAssetUrl,
+  resolvePluginPreviewUrl,
   type RegistryPluginEntry,
 } from '../lib/registry.js';
 import { stripInlineMarkdown } from './SafeMarkdown.js';
@@ -17,6 +17,8 @@ interface Props {
   activePaneSlots?: Record<string, number[]>;
   /** 1-based slot number of the currently focused pane when >1 pane is open. */
   focusedSlotNumber?: number;
+  /** Effective Studio color theme used to pick light/dark preview thumbnails. */
+  effectiveTheme?: 'light' | 'dark';
   /** Whether a dataset is currently loaded (affects rail click hints and slot badges). */
   hasData?: boolean;
   /** Whether the workspace can open another split pane from the rail. */
@@ -40,6 +42,7 @@ export const MobileVisualizationBar = memo(function MobileVisualizationBar({
   activePluginKey,
   activePaneSlots,
   focusedSlotNumber = 1,
+  effectiveTheme = 'light',
   hasData = false,
   isMultiPane = false,
   devModeActive,
@@ -72,7 +75,7 @@ export const MobileVisualizationBar = memo(function MobileVisualizationBar({
         const key = pluginEntryKey(plugin);
         const isActive = !devModeActive && key === activePluginKey;
         const slots = hasData ? (activePaneSlots?.[key] ?? []) : [];
-        const previewUrl = resolvePluginAssetUrl(plugin.previewImage, plugin.manifestBaseUrl);
+        const preview = resolvePluginPreviewUrl(plugin, effectiveTheme, 'icon');
         const localized = resolveLocalizedManifestMetadata(plugin, i18n.language);
         return (
           <button
@@ -89,12 +92,14 @@ export const MobileVisualizationBar = memo(function MobileVisualizationBar({
                 : 'border-slate-200 bg-white text-slate-700 hover:border-blue-300 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:border-blue-500'
             }`}
           >
-            {previewUrl && !compactMulti && (
+            {preview.url && !compactMulti && (
               <img
-                src={previewUrl}
+                src={preview.url}
                 alt=""
                 aria-hidden="true"
-                className="h-4 w-5 rounded border border-slate-200 object-cover dark:border-slate-700"
+                className={`h-4 w-5 rounded border border-slate-200 object-cover dark:border-slate-700 ${
+                  effectiveTheme === 'dark' && !preview.isDarkAsset ? 'dark:brightness-90' : ''
+                }`}
               />
             )}
             <span>{localized.title}</span>
@@ -157,6 +162,7 @@ export const VisualizationRail = memo(function VisualizationRail({
   activePluginKey,
   activePaneSlots,
   focusedSlotNumber = 1,
+  effectiveTheme = 'light',
   hasData = false,
   canOpenInSplit = false,
   devModeActive,
@@ -210,7 +216,7 @@ export const VisualizationRail = memo(function VisualizationRail({
             const key = pluginEntryKey(plugin);
             const isActive = !devModeActive && key === activePluginKey;
             const slots = hasMultiPaneSlots ? (activePaneSlots?.[key] ?? []) : [];
-            const previewUrl = resolvePluginAssetUrl(plugin.previewImage, plugin.manifestBaseUrl);
+            const preview = resolvePluginPreviewUrl(plugin, effectiveTheme, 'icon');
             const localized = resolveLocalizedManifestMetadata(plugin, i18n.language);
             return (
               <button
@@ -229,12 +235,14 @@ export const VisualizationRail = memo(function VisualizationRail({
                       : 'border-slate-200 hover:border-blue-300 dark:border-slate-700 dark:hover:border-blue-500'
                 }`}
               >
-                {previewUrl ? (
+                {preview.url ? (
                   <img
-                    src={previewUrl}
+                    src={preview.url}
                     alt=""
                     aria-hidden="true"
-                    className="h-full w-full object-cover"
+                    className={`h-full w-full object-cover ${
+                      effectiveTheme === 'dark' && !preview.isDarkAsset ? 'dark:brightness-90' : ''
+                    }`}
                   />
                 ) : (
                   <Layers className="h-4 w-4 text-slate-500 dark:text-slate-400" />
@@ -318,7 +326,7 @@ export const VisualizationRail = memo(function VisualizationRail({
           const slots = hasMultiPaneSlots ? (activePaneSlots?.[key] ?? []) : [];
           const isOffline = plugin.networkAccess.length === 0;
           const isCustomUrl = Boolean(plugin.customManifestUrl);
-          const previewUrl = resolvePluginAssetUrl(plugin.previewImage, plugin.manifestBaseUrl);
+          const preview = resolvePluginPreviewUrl(plugin, effectiveTheme, 'card');
           const localized = resolveLocalizedManifestMetadata(plugin, i18n.language);
           return (
             <div
@@ -340,12 +348,16 @@ export const VisualizationRail = memo(function VisualizationRail({
                 className="flex w-full flex-col text-left focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none focus-visible:ring-inset"
               >
                 <div className="relative aspect-[2/1] w-full shrink-0 overflow-hidden border-b border-slate-100 bg-slate-50 dark:border-slate-800 dark:bg-slate-800/60">
-                  {previewUrl ? (
+                  {preview.url ? (
                     <img
-                      src={previewUrl}
+                      src={preview.url}
                       alt=""
                       aria-hidden="true"
-                      className="h-full w-full object-cover transition duration-200 group-hover:scale-[1.03]"
+                      className={`h-full w-full object-cover transition duration-200 group-hover:scale-[1.03] ${
+                        effectiveTheme === 'dark' && !preview.isDarkAsset
+                          ? 'dark:brightness-90'
+                          : ''
+                      }`}
                     />
                   ) : (
                     <div className="flex h-full items-center justify-center gap-1.5 px-2 text-[10px] font-medium text-slate-400">

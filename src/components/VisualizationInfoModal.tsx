@@ -15,7 +15,11 @@ import {
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toStudioLocale, type StudioLocale } from '../i18n.js';
-import { resolvePluginAssetUrl, type RegistryPluginEntry } from '../lib/registry.js';
+import {
+  resolvePluginAssetUrl,
+  resolvePluginPreviewUrl,
+  type RegistryPluginEntry,
+} from '../lib/registry.js';
 import { InlineMarkdown, SafeMarkdown } from './SafeMarkdown.js';
 
 interface Props {
@@ -24,6 +28,7 @@ interface Props {
   onOpenChange: (open: boolean) => void;
   isActive: boolean;
   targetSlotNumber?: number | null;
+  effectiveTheme?: 'light' | 'dark';
   onUsePlugin: (entry: RegistryPluginEntry) => void;
 }
 
@@ -49,6 +54,7 @@ export function VisualizationInfoModal({
   onOpenChange,
   isActive,
   targetSlotNumber = null,
+  effectiveTheme = 'light',
   onUsePlugin,
 }: Props) {
   const { t, i18n } = useTranslation();
@@ -78,7 +84,7 @@ export function VisualizationInfoModal({
   const localized = plugin ? resolveLocalizedManifestMetadata(plugin, i18n.language) : null;
   const isOffline = plugin ? plugin.networkAccess.length === 0 : true;
   const previewUrl = plugin
-    ? resolvePluginAssetUrl(plugin.previewImage, plugin.manifestBaseUrl)
+    ? resolvePluginPreviewUrl(plugin, effectiveTheme, 'card').url
     : undefined;
   const screenshots = plugin
     ? (plugin.screenshots ?? [])

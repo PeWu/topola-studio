@@ -13,6 +13,7 @@ import {
   loadPluginRegistry,
   loadSavedCustomPlugins,
   resolvePluginAssetUrl,
+  resolvePluginPreviewUrl,
 } from '../registry.js';
 import {
   GedcomUrlValidationError,
@@ -409,6 +410,39 @@ describe('security, registry, approvals, and static URL resolution', () => {
           value: origDocument,
         });
       }
+    });
+
+    it('resolves light/dark card and icon preview thumbnails with clean fallbacks', () => {
+      const base = 'https://pewu.github.io/oaks-registry/registry.json';
+      const full = {
+        previewImage: './assets/p/preview.png',
+        previewImageDark: './assets/p/preview-dark.png',
+        previewIcon: './assets/p/preview-icon.png',
+        previewIconDark: './assets/p/preview-icon-dark.png',
+        manifestBaseUrl: base,
+      };
+      expect(resolvePluginPreviewUrl(full, 'light', 'card')).toEqual({
+        url: 'https://pewu.github.io/oaks-registry/assets/p/preview.png',
+        isDarkAsset: false,
+      });
+      expect(resolvePluginPreviewUrl(full, 'dark', 'card')).toEqual({
+        url: 'https://pewu.github.io/oaks-registry/assets/p/preview-dark.png',
+        isDarkAsset: true,
+      });
+      expect(resolvePluginPreviewUrl(full, 'light', 'icon')).toEqual({
+        url: 'https://pewu.github.io/oaks-registry/assets/p/preview-icon.png',
+        isDarkAsset: false,
+      });
+      expect(resolvePluginPreviewUrl(full, 'dark', 'icon')).toEqual({
+        url: 'https://pewu.github.io/oaks-registry/assets/p/preview-icon-dark.png',
+        isDarkAsset: true,
+      });
+
+      const lightOnly = { previewImage: './assets/p/preview.png', manifestBaseUrl: base };
+      expect(resolvePluginPreviewUrl(lightOnly, 'dark', 'icon')).toEqual({
+        url: 'https://pewu.github.io/oaks-registry/assets/p/preview.png',
+        isDarkAsset: false,
+      });
     });
   });
 });
