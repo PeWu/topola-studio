@@ -3,5 +3,6 @@ dist/
 playwright-report/
 test-results/
 public/registry/
+public/plugins/
 *.tsbuildinfo
 .DS_Store

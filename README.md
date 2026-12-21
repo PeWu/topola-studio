@@ -66,6 +66,24 @@ VITE_STATIC_URL=family.ged pnpm build:gh-pages
 
 Upload the resulting `dist/` directory to your web server.
 
+### Fully Offline Build (All Plugins Bundled)
+
+By default, Topola Studio fetches visualization plugins at runtime from `oaks-registry`. To produce a completely self-contained, air-gapped static bundle with all plugins and preview images mirrored locally (SHA-256 verified during build):
+
+```bash
+pnpm install
+pnpm build:offline
+```
+
+This runs `node scripts/bundle-plugins.mjs` to download the registry and plugin bundles into `public/plugins/` with relative URLs, then builds `dist/` with `VITE_REGISTRY_URL=./plugins/registry.json`. You can combine it with single-tree mode:
+
+```bash
+VITE_STATIC_URL=family.gdz pnpm build:offline
+```
+
+- **Local / LAN HTTP hosting:** When plugins are served from the same origin as Topola Studio, plain HTTP on a local network (e.g. `http://192.168.1.50:8080` or `http://nas.local:8080`) is supported for the registry and plugin assets, while third-party `http://` URLs remain blocked. Opening `dist/index.html` directly via `file://` is not supported—serve `dist/` over any local HTTP(S) server.
+- **Custom reverse proxy CSP:** If serving `dist/` behind your own Nginx/Caddy/Apache, do **not** add `script-src 'self'` to the HTTP `Content-Security-Policy` header—OAKS plugins run inside `<iframe srcdoc>` and require nonce + `blob:` scripts (see `docker/Caddyfile` for recommended headers).
+
 ## Docker Container Deployment
 
 Topola Studio can be run locally or deployed to cloud environments using Docker and Docker Compose.
@@ -135,6 +153,27 @@ To build the base image from source:
 
 ```bash
 docker build -t topola-studio -f docker/Dockerfile .
+```
+
+To build a **fully offline image with all plugins bundled** inside `/app/public/plugins/`:
+
+```bash
+docker build --build-arg BUNDLE_PLUGINS=1 -t topola-studio-offline -f docker/Dockerfile .
+```
+
+Or with Docker Compose:
+
+```bash
+BUNDLE_PLUGINS=1 docker compose -f docker-compose.build.yml up
+```
+
+You can also mount a pre-bundled `plugins/` directory (created with `pnpm bundle:plugins`) into the official image at runtime using `REGISTRY_URL`:
+
+```bash
+docker run -d -p 8080:8080 \
+  -e REGISTRY_URL=./plugins/registry.json \
+  -v "$PWD/public/plugins:/app/public/plugins:ro" \
+  ghcr.io/pewu/topola-studio:latest
 ```
 
 ### Ready-to-Use Standalone Templates
