@@ -19,7 +19,7 @@ import {
   type WorkspaceLayout,
 } from '../lib/layout.js';
 
-const MIN_PANE_WIDTH_PX = 200;
+const MIN_PANE_WIDTH_PX = 280;
 const MIN_PANE_HEIGHT_PX = 160;
 const COMPACT_TABS_CANVAS_MIN_PX = 560;
 const HANDLE_PX = 6;
@@ -439,9 +439,9 @@ export function SplitLayout({
       {isCompactTabs && (
         <div
           data-testid="mobile-pane-tabs"
-          className="flex shrink-0 items-center gap-1.5 overflow-x-auto border-b border-slate-200 bg-slate-50 px-2.5 py-1 dark:border-slate-800 dark:bg-slate-900"
+          className="flex shrink-0 items-center gap-1 overflow-x-auto border-b border-slate-200 bg-slate-50 px-2 py-0.5 dark:border-slate-800 dark:bg-slate-900"
         >
-          <div role="tablist" aria-label={t('paneTabsLabel')} className="flex items-center gap-1.5">
+          <div role="tablist" aria-label={t('paneTabsLabel')} className="flex items-center gap-1">
             {leafIds.map((paneId, tabIdx) => {
               const slot = slotMap.get(paneId) ?? 1;
               const active = paneId === layout.focusedPaneId;
@@ -479,7 +479,7 @@ export function SplitLayout({
                         document.getElementById(`mobile-pane-tab-${nextId}`)?.focus();
                       }
                     }}
-                    className="inline-flex items-center gap-1.5 px-2 py-1 text-xs font-semibold focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none focus-visible:ring-inset"
+                    className="inline-flex items-center gap-1 px-1.5 py-0.5 text-[11px] font-semibold focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none focus-visible:ring-inset"
                   >
                     <span
                       className={`inline-flex h-4 min-w-4 items-center justify-center rounded px-1 text-[10px] font-bold ${badge.badgeBg} ${badge.badgeText}`}
@@ -574,8 +574,8 @@ export function SplitLayout({
               onDoubleClick={() => onResetSplit(handle.splitId)}
               className={`group z-10 flex touch-none select-none items-center justify-center bg-slate-200 transition-colors hover:bg-blue-400 focus-visible:bg-blue-500 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none before:absolute before:content-[''] dark:bg-slate-800 dark:hover:bg-blue-500 ${
                 handle.direction === 'horizontal'
-                  ? 'cursor-col-resize before:-inset-x-1 before:inset-y-0'
-                  : 'cursor-row-resize before:inset-x-0 before:-inset-y-1'
+                  ? 'cursor-col-resize before:-inset-x-2.5 before:inset-y-0 [@media(pointer:coarse)]:before:-inset-x-4'
+                  : 'cursor-row-resize before:inset-x-0 before:-inset-y-2.5 [@media(pointer:coarse)]:before:-inset-y-4'
               } ${activeDrag?.splitId === handle.splitId ? 'bg-blue-500 dark:bg-blue-500' : ''}`}
             >
               <span

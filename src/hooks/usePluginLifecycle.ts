@@ -1,5 +1,7 @@
 import type {
   ExportFormat,
+  ExportOptions,
+  HostShortcutEvent,
   PluginManifest,
   PluginState,
   SettingsValues,
@@ -14,6 +16,7 @@ import {
 } from '@oaksjs/shell';
 import {
   useCallback,
+  useRef,
   useState,
   type Dispatch,
   type MutableRefObject,
@@ -96,6 +99,7 @@ interface UsePluginLifecycleOptions {
   setWorkspaceToastError: Dispatch<SetStateAction<string | null>>;
   onBackToDataLoader: () => void;
   onBootstrapRetry: () => void;
+  onHostShortcut?: (shortcut: HostShortcutEvent) => void;
 }
 
 /**
@@ -143,10 +147,14 @@ export function usePluginLifecycle({
   setWorkspaceToastError,
   onBackToDataLoader,
   onBootstrapRetry,
+  onHostShortcut,
 }: UsePluginLifecycleOptions) {
   const [pendingGateQueue, setPendingGateQueue] = useState<PendingGateContext[]>([]);
   const [approvals, setApprovals] = useState<PluginApprovalRecord[]>(() => loadApprovals());
   const [exportingByPane, setExportingByPane] = useState<Record<PaneId, ExportFormat | null>>({});
+  const exportingPanesRef = useRef<Set<PaneId>>(new Set());
+  const onHostShortcutRef = useRef(onHostShortcut);
+  onHostShortcutRef.current = onHostShortcut;
 
   const pendingGateCtx = pendingGateQueue[0] ?? null;
 
@@ -378,6 +386,10 @@ export function usePluginLifecycle({
               if (!isActiveEntry()) return;
               updatePaneRecord(paneId, (rec) => ({ ...rec, paneError: err.message }));
             },
+            onHostShortcut: (shortcut) => {
+              if (!isActiveEntry()) return;
+              onHostShortcutRef.current?.(shortcut);
+            },
             onSubgraphLoaded: (people) => {
               const entry = panePoolRef.current.get(paneKey);
               if (!isActiveEntry() || !entry || entry.dataSource !== dataSourceRef.current) return;
@@ -551,6 +563,10 @@ export function usePluginLifecycle({
             onFatalError: (err) => {
               if (seq !== mountSeqByPaneRef.current.get(paneId)) return;
               updatePaneRecord(paneId, (prev) => ({ ...prev, paneError: err.message }));
+            },
+            onHostShortcut: (shortcut) => {
+              if (seq !== mountSeqByPaneRef.current.get(paneId)) return;
+              onHostShortcutRef.current?.(shortcut);
             },
             onSubgraphLoaded: (people) => {
               if (seq !== mountSeqByPaneRef.current.get(paneId) || dataSourceRef.current !== ds) {
@@ -1005,21 +1021,15 @@ export function usePluginLifecycle({
   }, [evictUnapprovedPanes, handleEvictRevokedActivePanes]);
 
   const handleExport = useCallback(
-    async (paneId: PaneId, format: ExportFormat) => {
+    async (paneId: PaneId, format: ExportFormat, options?: ExportOptions) => {
       const session = getActiveSessionForPane(paneId);
       if (!session) return;
-      let alreadyExporting = false;
-      setExportingByPane((prev) => {
-        if (prev[paneId]) {
-          alreadyExporting = true;
-          return prev;
-        }
-        return { ...prev, [paneId]: format };
-      });
-      if (alreadyExporting) return;
+      if (exportingPanesRef.current.has(paneId)) return;
+      exportingPanesRef.current.add(paneId);
+      setExportingByPane((prev) => ({ ...prev, [paneId]: format }));
       setWorkspaceToastError(null);
       try {
-        const result = await session.export(format);
+        const result = await session.export(format, options);
         // Guard against stale exports resolving after the user switched plugins or datasets.
         if (getActiveSessionForPane(paneId) !== session) return;
         if (format === 'print-html') {
@@ -1035,6 +1045,7 @@ export function usePluginLifecycle({
         const msg = err instanceof Error ? err.message : String(err);
         setWorkspaceToastError(`${i18n.t('errExportFailed', { lng: localeRef.current })}: ${msg}`);
       } finally {
+        exportingPanesRef.current.delete(paneId);
         setExportingByPane((prev) => ({ ...prev, [paneId]: null }));
       }
     },

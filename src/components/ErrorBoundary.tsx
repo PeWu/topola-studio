@@ -28,8 +28,8 @@ export class ErrorBoundary extends Component<Props, State> {
     }
 
     const lng = i18n.language || 'en';
-    const title = i18n.t('paneErrorTitle', { lng });
-    const reloadLabel = i18n.t('reloadPane', { lng });
+    const title = i18n.t('appErrorTitle', { lng });
+    const reloadLabel = i18n.t('appReloadBtn', { lng });
 
     return (
       <div

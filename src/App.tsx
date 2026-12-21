@@ -103,6 +103,7 @@ export function App() {
           activePaneSlots={ws.activePaneSlots}
           focusedSlotNumber={ws.focusedSlotNumber}
           hasData={ws.hasData}
+          isMultiPane={ws.isMultiPane}
           devModeActive={Boolean(ws.focusedPane.devModeUrl)}
           onSelectPlugin={ws.handleSelectRegistryPlugin}
           onShowPluginInfo={ws.handleShowPluginInfo}
@@ -232,6 +233,16 @@ export function App() {
                 onWikiTreeLogin={ws.handleWikiTreeLogin}
                 loading={ws.sourceLoading}
                 error={ws.sourceError}
+                initialUrlValue={
+                  !ws.hasData && ws.sourceError && ws.sourceSpec.kind === 'url'
+                    ? ws.sourceSpec.url
+                    : undefined
+                }
+                initialWikiTreeId={
+                  !ws.hasData && ws.sourceError && ws.sourceSpec.kind === 'wikitree'
+                    ? ws.sourceSpec.wikitreeId
+                    : undefined
+                }
                 onClearError={ws.clearSourceErrors}
                 onUploadFile={(f) => ws.handleUploadFile(f)}
                 onSelectSource={(spec) =>
@@ -261,9 +272,7 @@ export function App() {
             )}
 
             {((ws.sourceLoading && (ws.hasData || ws.isStaticMode || ws.embed)) ||
-              ((ws.isStaticMode || ws.embed) && ws.initialBooting && !ws.hasData)) && (
-              <WorkspaceLoadingOverlay />
-            )}
+              (ws.initialBooting && !ws.hasData)) && <WorkspaceLoadingOverlay />}
           </div>
         </div>
 
@@ -304,6 +313,8 @@ export function App() {
             onOpenChange={ws.setCatalogModalOpen}
             plugins={ws.allPlugins}
             activePluginKey={ws.focusedPane.pluginParam}
+            activePaneSlots={ws.activePaneSlots}
+            focusedSlotNumber={ws.focusedSlotNumber}
             targetSlotNumber={ws.isMultiPane ? ws.focusedSlotNumber : null}
             devModeUrl={ws.focusedPane.devModeUrl}
             onSelectRegistryPlugin={

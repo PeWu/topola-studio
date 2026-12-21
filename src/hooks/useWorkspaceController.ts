@@ -1,5 +1,5 @@
 import { resolveLocalizedManifestMetadata } from '@oaksjs/plugin/manifest';
-import type { PluginState, SettingsValues } from '@oaksjs/plugin/types';
+import type { HostShortcutEvent, PluginState, SettingsValues } from '@oaksjs/plugin/types';
 import type { DataSource } from '@oaksjs/shell';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -197,6 +197,7 @@ export function useWorkspaceController() {
   const registryLoadPromiseRef = useRef<Promise<RegistryPluginEntry[]> | null>(null);
   const bootstrapRetryRef = useRef<() => void>(() => {});
   const backToDataLoaderRef = useRef<() => void>(() => {});
+  const hostShortcutRef = useRef<(shortcut: HostShortcutEvent) => void>(() => {});
 
   const singletons = useStudioSingletons(ALLOW_LOCAL_HTTP_NET);
 
@@ -471,6 +472,7 @@ export function useWorkspaceController() {
     setWorkspaceToastError,
     onBackToDataLoader: () => backToDataLoaderRef.current(),
     onBootstrapRetry: () => bootstrapRetryRef.current(),
+    onHostShortcut: (shortcut) => hostShortcutRef.current(shortcut),
   });
 
   // Document language/title sync
@@ -493,7 +495,7 @@ export function useWorkspaceController() {
 
   const visiblePaneIds = useMemo(() => getLeafPaneIds(layout.root), [layout.root]);
   useIframeFocusSync(visiblePaneIds.length, paneContainersRef, layoutRef, setLayout);
-  useWorkspaceShortcuts({
+  hostShortcutRef.current = useWorkspaceShortcuts({
     layoutRef,
     setLayout,
     dataSourceRef,
@@ -974,6 +976,13 @@ export function useWorkspaceController() {
       setCatalogModalOpen(false);
       if (dataSourceRef.current) {
         setDataLoaderOpen(false);
+      } else {
+        const title = resolveLocalizedManifestMetadata(entry, localeRef.current).title;
+        setWorkspaceToastInfo(
+          i18n.t('railSelectNeedsDataToast', { lng: localeRef.current, title }),
+        );
+        if (infoToastTimerRef.current) window.clearTimeout(infoToastTimerRef.current);
+        infoToastTimerRef.current = window.setTimeout(() => setWorkspaceToastInfo(null), 4000);
       }
       const param = pluginEntryKey(entry);
       const visibleIds = getLeafPaneIds(layoutRef.current.root);
@@ -1547,8 +1556,12 @@ export function useWorkspaceController() {
     [handleSwitchSource],
   );
   const handleExportPane = useCallback(
-    (id: PaneId, fmt: Parameters<typeof handleExport>[1]) => {
-      void handleExport(id, fmt);
+    (
+      id: PaneId,
+      fmt: Parameters<typeof handleExport>[1],
+      options?: Parameters<typeof handleExport>[2],
+    ) => {
+      void handleExport(id, fmt, options);
     },
     [handleExport],
   );

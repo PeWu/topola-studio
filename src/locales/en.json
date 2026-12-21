@@ -199,5 +199,13 @@
   "errUnsupportedUrlProtocol": "Unsupported URL protocol: {{protocol}}",
   "errUnsupportedRegistryProtocol": "Unsupported registry URL protocol: {{protocol}}",
   "errUnsupportedManifestUrl": "Custom plugin manifest URLs must use HTTPS (or localhost in developer mode).",
-  "errWikiTreeAuthFailed": "Could not complete WikiTree sign-in. Please try signing in again."
+  "errWikiTreeAuthFailed": "Could not complete WikiTree sign-in. Please try signing in again.",
+  "exportPngScaleLabel": "PNG scale",
+  "catalogOpenInPane": "In pane {{number}}",
+  "railSelectNeedsDataToast": "Selected \"{{title}}\" — open a family tree below to view it.",
+  "launcherSessionOnlyNotice": "On apps.wikitree.com, uploaded local files stay in memory for this session only.",
+  "appErrorTitle": "Something went wrong",
+  "appReloadBtn": "Reload Topola Studio",
+  "quickScrollMore": "Scroll for more options",
+  "quickHiddenCountTitle": "{{count}} more options in customization panel"
 }

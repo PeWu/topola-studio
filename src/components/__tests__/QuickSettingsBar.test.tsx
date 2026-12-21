@@ -112,4 +112,37 @@ describe('QuickSettingsBar', () => {
     expect(html).toContain('aria-live="polite"');
     expect(html).toContain('>6<');
   });
+
+  it('renders hidden option count badge and accessible pane badge aria-label', () => {
+    const largeSchema: SettingsSchema = {
+      sections: [
+        {
+          id: 'many',
+          title: 'Many',
+          fields: [
+            ...sampleSchema.sections[0]!.fields,
+            { key: 'opt4', type: 'boolean', label: 'Opt 4', default: false },
+            { key: 'opt5', type: 'boolean', label: 'Opt 5', default: false },
+            { key: 'opt6', type: 'string', label: 'Opt 6', default: '' },
+          ],
+        },
+      ],
+    };
+    const html = renderToStaticMarkup(
+      <I18nextProvider i18n={i18n}>
+        <QuickSettingsBar
+          schema={largeSchema}
+          values={{}}
+          drawerOpen={false}
+          paneBadge={{ slotNumber: 2, title: 'Person Info' }}
+          onChange={vi.fn()}
+          onResetDefaults={vi.fn()}
+          onToggleDrawer={vi.fn()}
+        />
+      </I18nextProvider>,
+    );
+    expect(html).toContain('data-testid="quick-hidden-count-badge"');
+    expect(html).toContain('>+2<');
+    expect(html).toContain('aria-label="Pane 2 · Person Info"');
+  });
 });

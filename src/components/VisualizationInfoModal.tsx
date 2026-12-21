@@ -16,7 +16,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toStudioLocale, type StudioLocale } from '../i18n.js';
 import { resolvePluginAssetUrl, type RegistryPluginEntry } from '../lib/registry.js';
-import { SafeMarkdown } from './SafeMarkdown.js';
+import { InlineMarkdown, SafeMarkdown } from './SafeMarkdown.js';
 
 interface Props {
   plugin: RegistryPluginEntry | null;
@@ -223,7 +223,7 @@ export function VisualizationInfoModal({
                             target="_blank"
                             rel="noopener noreferrer"
                             data-testid="viz-info-repo-link"
-                            className="inline-flex items-center gap-0.5 font-semibold text-blue-600 hover:underline dark:text-blue-400"
+                            className="inline-flex items-center gap-0.5 rounded font-semibold text-blue-600 hover:underline focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none dark:text-blue-400"
                           >
                             {t('vizInfoRepository')}
                             <ExternalLink className="h-3 w-3" />
@@ -237,7 +237,7 @@ export function VisualizationInfoModal({
                             href={plugin.homepageUrl}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="inline-flex items-center gap-0.5 font-semibold text-blue-600 hover:underline dark:text-blue-400"
+                            className="inline-flex items-center gap-0.5 rounded font-semibold text-blue-600 hover:underline focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none dark:text-blue-400"
                           >
                             {t('vizInfoHomepage')}
                             <ExternalLink className="h-3 w-3" />
@@ -425,7 +425,9 @@ export function VisualizationInfoModal({
                             </div>
                             <ul className="mt-1 list-disc space-y-0.5 pl-4 text-slate-600 dark:text-slate-300">
                               {entry.changes.map((line, lineIdx) => (
-                                <li key={lineIdx}>{line}</li>
+                                <li key={lineIdx}>
+                                  <InlineMarkdown text={line} />
+                                </li>
                               ))}
                             </ul>
                           </div>

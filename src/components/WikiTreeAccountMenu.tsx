@@ -118,7 +118,7 @@ export function WikiTreeAccountMenu({
           className="z-50 w-72 rounded-xl border border-slate-200 bg-white p-1.5 shadow-xl dark:border-slate-700 dark:bg-slate-900"
         >
           <div className="px-2.5 py-1.5">
-            <div className="text-[10.5px] font-semibold tracking-wide text-slate-400 uppercase">
+            <div className="text-[10.5px] font-semibold tracking-wide text-slate-500 uppercase dark:text-slate-400">
               {t('wikitreeSignedInAs')}
             </div>
             <div className="truncate font-mono text-xs font-bold text-slate-900 dark:text-slate-100">
@@ -179,7 +179,7 @@ export function WikiTreeAccountMenu({
                   }}
                   placeholder={t('wikitreeWatchlistFilterPlaceholder')}
                   aria-label={t('wikitreeWatchlistFilterPlaceholder')}
-                  className="w-full rounded-md border border-slate-200 bg-slate-50 py-1 pr-2 pl-6.5 text-xs text-slate-800 placeholder:text-slate-400 focus:border-blue-500 focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:focus:bg-slate-800"
+                  className="w-full rounded-md border border-slate-200 bg-slate-50 py-1 pr-2 pl-6.5 text-xs text-slate-800 placeholder:text-slate-400 focus:border-blue-500 focus:bg-white focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:focus:bg-slate-800"
                 />
               </div>
             </div>

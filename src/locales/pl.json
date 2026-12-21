@@ -203,5 +203,13 @@
   "errUnsupportedUrlProtocol": "Nieobsługiwany protokół URL: {{protocol}}",
   "errUnsupportedRegistryProtocol": "Nieobsługiwany protokół URL rejestru: {{protocol}}",
   "errUnsupportedManifestUrl": "Adresy manifestów własnych wtyczek muszą używać HTTPS (lub localhost w trybie deweloperskim).",
-  "errWikiTreeAuthFailed": "Nie udało się dokończyć logowania w WikiTree. Spróbuj zalogować się ponownie."
+  "errWikiTreeAuthFailed": "Nie udało się dokończyć logowania w WikiTree. Spróbuj zalogować się ponownie.",
+  "exportPngScaleLabel": "Skala PNG",
+  "catalogOpenInPane": "W panelu {{number}}",
+  "railSelectNeedsDataToast": "Wybrano „{{title}}” — otwórz drzewo rodzinne poniżej, aby je zobaczyć.",
+  "launcherSessionOnlyNotice": "Na apps.wikitree.com wczytane pliki lokalne są przechowywane w pamięci tylko przez czas tej sesji.",
+  "appErrorTitle": "Wystąpił nieoczekiwany błąd",
+  "appReloadBtn": "Przeładuj Topola Studio",
+  "quickScrollMore": "Przewiń, aby zobaczyć więcej opcji",
+  "quickHiddenCountTitle": "{{count}} więcej opcji w panelu dostosowywania"
 }

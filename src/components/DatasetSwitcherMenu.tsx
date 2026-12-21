@@ -112,7 +112,7 @@ export function DatasetSwitcherMenu({
             </DropdownMenu.Item>
 
             <DropdownMenu.Separator className="my-1.5 h-px bg-slate-100 dark:bg-slate-800" />
-            <div className="px-2.5 py-1 text-[11px] text-slate-400 dark:text-slate-500">
+            <div className="px-2.5 py-1 text-[11px] text-slate-500 dark:text-slate-400">
               {t('datasetMenuDropTip')}
             </div>
           </DropdownMenu.Content>

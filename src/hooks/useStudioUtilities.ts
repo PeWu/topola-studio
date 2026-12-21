@@ -1,4 +1,4 @@
-import type { ThemeMode } from '@oaksjs/plugin/types';
+import type { HostShortcutEvent, ThemeMode } from '@oaksjs/plugin/types';
 import type { DataSource, PaneSession } from '@oaksjs/shell';
 import {
   useCallback,
@@ -166,7 +166,24 @@ export function useIframeFocusSync(
   }, [layoutRef, paneContainersRef, setLayout, visiblePaneCount]);
 }
 
-/** Handles workspace-level keyboard shortcuts: Escape restores a maximized pane; Alt+1/2/3 focuses panes. */
+export const FOCUS_SEARCH_EVENT = 'topola-studio:focus-search';
+
+function moveDomFocusToPane(paneId: PaneId): void {
+  if (typeof document === 'undefined') return;
+  if (document.activeElement instanceof HTMLIFrameElement) {
+    document.activeElement.blur();
+  }
+  const paneEl = document.querySelector<HTMLElement>(`[data-testid="workspace-pane-${paneId}"]`);
+  paneEl?.focus({ preventScroll: true });
+}
+
+function resolveDigitShortcutIndex(key: string, code?: string): number {
+  if (/^[1-9]$/.test(key)) return Number(key) - 1;
+  if (code && /^Digit[1-9]$/.test(code)) return Number(code.slice(5)) - 1;
+  return -1;
+}
+
+/** Handles workspace-level keyboard shortcuts: Escape restores a maximized pane; Alt+1/2/3 focuses panes; forwards iframe shortcuts. */
 export function useWorkspaceShortcuts(options: {
   layoutRef: MutableRefObject<WorkspaceLayout>;
   setLayout: Dispatch<SetStateAction<WorkspaceLayout>>;
@@ -174,36 +191,91 @@ export function useWorkspaceShortcuts(options: {
   modalOpen: boolean;
 }) {
   const { layoutRef, setLayout, dataSourceRef, modalOpen } = options;
+  const modalOpenRef = useRef(modalOpen);
+  modalOpenRef.current = modalOpen;
 
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && layoutRef.current.maximizedPaneId && !modalOpen) {
-        e.preventDefault();
+  const triggerHostShortcut = useCallback(
+    (shortcut: HostShortcutEvent, fromIframe = false): boolean => {
+      if (shortcut.key === 'Escape' && layoutRef.current.maximizedPaneId && !modalOpenRef.current) {
         setLayout((prev) => {
           if (!prev.maximizedPaneId) return prev;
           const next = { ...prev, maximizedPaneId: null };
           layoutRef.current = next;
           return next;
         });
-        return;
+        return true;
       }
 
-      if (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && dataSourceRef.current) {
-        const idx = Number(e.key) - 1;
+      if (
+        shortcut.altKey &&
+        !shortcut.ctrlKey &&
+        !shortcut.metaKey &&
+        !shortcut.shiftKey &&
+        dataSourceRef.current
+      ) {
+        const idx = resolveDigitShortcutIndex(shortcut.key, shortcut.code);
         const leafIds = getLeafPaneIds(layoutRef.current.root);
         if (idx >= 0 && idx < leafIds.length) {
           const targetId = leafIds[idx]!;
-          e.preventDefault();
           setLayout((prev) => {
             if (prev.focusedPaneId === targetId) return prev;
             const next = { ...prev, focusedPaneId: targetId };
             layoutRef.current = next;
             return next;
           });
+          moveDomFocusToPane(targetId);
+          return true;
         }
+      }
+
+      if (fromIframe && !modalOpenRef.current && dataSourceRef.current) {
+        const isSearchShortcut =
+          ((shortcut.metaKey || shortcut.ctrlKey) && shortcut.key.toLowerCase() === 'k') ||
+          (shortcut.key === '/' && !shortcut.metaKey && !shortcut.ctrlKey && !shortcut.altKey);
+        if (isSearchShortcut) {
+          if (
+            typeof document !== 'undefined' &&
+            document.activeElement instanceof HTMLIFrameElement
+          ) {
+            document.activeElement.blur();
+          }
+          if (typeof window !== 'undefined') {
+            window.dispatchEvent(new CustomEvent(FOCUS_SEARCH_EVENT));
+          }
+          return true;
+        }
+      }
+
+      return false;
+    },
+    [dataSourceRef, layoutRef, setLayout],
+  );
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const handled = triggerHostShortcut(
+        {
+          key: e.key,
+          code: e.code,
+          ctrlKey: e.ctrlKey,
+          metaKey: e.metaKey,
+          altKey: e.altKey,
+          shiftKey: e.shiftKey,
+        },
+        false,
+      );
+      if (handled) {
+        e.preventDefault();
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [dataSourceRef, layoutRef, modalOpen, setLayout]);
+  }, [triggerHostShortcut]);
+
+  return useCallback(
+    (shortcut: HostShortcutEvent) => {
+      triggerHostShortcut(shortcut, true);
+    },
+    [triggerHostShortcut],
+  );
 }

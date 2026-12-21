@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { getPaneBadgeStyle } from '../lib/layout.js';
 import {
   pluginEntryKey,
   resolvePluginAssetUrl,
@@ -25,6 +26,8 @@ interface Props {
   onOpenChange: (open: boolean) => void;
   plugins: RegistryPluginEntry[];
   activePluginKey: string;
+  activePaneSlots?: Record<string, number[]>;
+  focusedSlotNumber?: number;
   targetSlotNumber?: number | null;
   devModeUrl: string | null;
   onSelectRegistryPlugin: (entry: RegistryPluginEntry) => void;
@@ -44,6 +47,8 @@ export function PluginCatalogModal({
   onOpenChange,
   plugins,
   activePluginKey,
+  activePaneSlots,
+  focusedSlotNumber = 1,
   targetSlotNumber = null,
   devModeUrl,
   onSelectRegistryPlugin,
@@ -131,6 +136,9 @@ export function PluginCatalogModal({
             {filteredPlugins.map((plugin) => {
               const key = pluginEntryKey(plugin);
               const isActive = !devModeUrl && key === activePluginKey;
+              const otherSlots = (activePaneSlots?.[key] ?? []).filter(
+                (slot) => slot !== focusedSlotNumber,
+              );
               const isOffline = plugin.networkAccess.length === 0;
               const previewUrl = resolvePluginAssetUrl(plugin.previewImage, plugin.manifestBaseUrl);
               const localized = resolveLocalizedManifestMetadata(plugin, i18n.language);
@@ -151,7 +159,7 @@ export function PluginCatalogModal({
                       className="h-28 w-full border-b border-slate-100 bg-slate-50 object-cover dark:border-slate-800 dark:bg-slate-800"
                     />
                   ) : (
-                    <div className="flex h-28 items-center justify-center border-b border-slate-100 bg-slate-50 text-xs text-slate-400 dark:border-slate-800 dark:bg-slate-800 dark:text-slate-500">
+                    <div className="flex h-28 items-center justify-center border-b border-slate-100 bg-slate-50 text-xs text-slate-500 dark:border-slate-800 dark:bg-slate-800 dark:text-slate-400">
                       {plugin.id}
                     </div>
                   )}
@@ -200,17 +208,32 @@ export function PluginCatalogModal({
                           {t('badgeCustom')}
                         </span>
                       )}
+
+                      {otherSlots.map((slot) => {
+                        const slotStyle = getPaneBadgeStyle(slot);
+                        return (
+                          <span
+                            key={slot}
+                            data-testid={`catalog-open-slot-${plugin.id}-${slot}`}
+                            className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold ${slotStyle.focusCardBg} ${slotStyle.focusTabText}`}
+                          >
+                            {t('catalogOpenInPane', { number: slot })}
+                          </span>
+                        );
+                      })}
                     </div>
 
                     <div className="mt-3 flex items-center justify-between gap-2 border-t border-slate-100 pt-2.5 dark:border-slate-800">
-                      <div className="flex items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400">
-                        <span>{plugin.author}</span>
+                      <div className="flex min-w-0 flex-1 items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400">
+                        <span title={plugin.author} className="truncate">
+                          {plugin.author}
+                        </span>
                         {plugin.repositoryUrl && (
                           <a
                             href={plugin.repositoryUrl}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="rounded text-slate-400 hover:text-blue-600 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none dark:hover:text-blue-400"
+                            className="shrink-0 rounded text-slate-400 hover:text-blue-600 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none dark:hover:text-blue-400"
                             title={t('catalogRepoTitle')}
                             aria-label={`${t('catalogRepoTitle')}: ${localized.title}`}
                           >
@@ -218,7 +241,7 @@ export function PluginCatalogModal({
                           </a>
                         )}
                       </div>
-                      <div className="flex items-center gap-1.5">
+                      <div className="flex shrink-0 items-center gap-1.5">
                         {onShowPluginInfo && (
                           <button
                             type="button"
@@ -250,7 +273,7 @@ export function PluginCatalogModal({
                           type="button"
                           data-testid={`select-plugin-${plugin.id}`}
                           onClick={() => onSelectRegistryPlugin(plugin)}
-                          className={`rounded-lg px-3 py-1 text-xs font-semibold focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none ${
+                          className={`shrink-0 rounded-lg px-3 py-1 text-xs font-semibold whitespace-nowrap focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none ${
                             isActive
                               ? 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-200'
                               : 'bg-blue-600 text-white hover:bg-blue-700'
@@ -300,7 +323,7 @@ export function PluginCatalogModal({
                 value={customUrl}
                 onChange={(e) => setCustomUrl(e.target.value)}
                 placeholder={t('customManifestPlaceholder')}
-                className="min-w-0 flex-1 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:placeholder:text-slate-500"
+                className="min-w-0 flex-1 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-500 focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:placeholder:text-slate-500"
               />
               <button
                 type="submit"
@@ -342,7 +365,7 @@ export function PluginCatalogModal({
                 disabled={Boolean(devModeUrl) || strictFrameSrc}
                 onChange={(e) => setDevUrl(e.target.value)}
                 placeholder={t('devModeUrlPlaceholder')}
-                className="min-w-0 flex-1 rounded-lg border border-amber-300 bg-white px-3 py-1.5 font-mono text-xs text-slate-900 placeholder:text-slate-400 focus:border-amber-500 focus:outline-none disabled:cursor-not-allowed disabled:bg-amber-50 disabled:text-amber-900/80 dark:border-amber-800 dark:bg-slate-900 dark:text-slate-100 dark:placeholder:text-slate-500 dark:disabled:bg-amber-950/50 dark:disabled:text-amber-200/80"
+                className="min-w-0 flex-1 rounded-lg border border-amber-300 bg-white px-3 py-1.5 font-mono text-xs text-slate-900 placeholder:text-slate-400 focus:border-amber-500 focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none disabled:cursor-not-allowed disabled:bg-amber-50 disabled:text-amber-900/80 dark:border-amber-800 dark:bg-slate-900 dark:text-slate-100 dark:placeholder:text-slate-500 dark:disabled:bg-amber-950/50 dark:disabled:text-amber-200/80"
               />
               {devModeUrl ? (
                 <button

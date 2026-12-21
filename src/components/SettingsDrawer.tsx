@@ -80,7 +80,7 @@ function NumberStepperField({
           )}
         </div>
         {field.min !== undefined && field.max !== undefined && (
-          <span className="text-[10.5px] font-medium text-slate-400">
+          <span className="text-[10.5px] font-medium text-slate-500 dark:text-slate-400">
             {field.min}–{field.max}
           </span>
         )}
@@ -154,6 +154,19 @@ export function SettingsDrawer({
   const { t } = useTranslation();
   const drawerRef = useRef<HTMLElement>(null);
   const closeBtnRef = useRef<HTMLButtonElement>(null);
+  const dockedBreakpointPx = isMultiPane ? 1536 : 1280;
+  const [isOverlay, setIsOverlay] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? window.innerWidth < dockedBreakpointPx : false,
+  );
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.matchMedia) return;
+    const mq = window.matchMedia(`(max-width: ${dockedBreakpointPx - 1}px)`);
+    const update = () => setIsOverlay(mq.matches);
+    update();
+    mq.addEventListener('change', update);
+    return () => mq.removeEventListener('change', update);
+  }, [dockedBreakpointPx]);
 
   // Move focus into the drawer on open and restore focus to the previous trigger on close
   useEffect(() => {
@@ -170,12 +183,13 @@ export function SettingsDrawer({
   // Escape closes drawer; Tab focus-trap when rendered as an overlay below the docked breakpoint
   useEffect(() => {
     if (!open) return;
-    const dockedBreakpointPx = isMultiPane ? 1536 : 1280;
     const onKeyDown = (e: KeyboardEvent) => {
       if (
         e.key === 'Escape' &&
         !e.defaultPrevented &&
-        !document.querySelector('[role="dialog"], [role="menu"]')
+        !document.querySelector(
+          '[role="dialog"]:not([data-testid="settings-drawer"]), [role="menu"]',
+        )
       ) {
         onClose();
         return;
@@ -331,7 +345,7 @@ export function SettingsDrawer({
               id={fieldId}
               value={String(current)}
               onChange={(e) => updateField(field.key, e.target.value)}
-              className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm text-slate-900 focus:border-blue-500 focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+              className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm text-slate-900 focus:border-blue-500 focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
             >
               {field.options.map((opt) => (
                 <option key={opt.value} value={opt.value}>
@@ -379,7 +393,7 @@ export function SettingsDrawer({
               type="color"
               value={String(current)}
               onChange={(e) => updateField(field.key, e.target.value)}
-              className="h-8 w-12 shrink-0 cursor-pointer rounded border border-slate-300 dark:border-slate-700"
+              className="h-8 w-12 shrink-0 cursor-pointer rounded border border-slate-300 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none dark:border-slate-700"
             />
           </div>
         );
@@ -407,7 +421,7 @@ export function SettingsDrawer({
               value={String(current)}
               placeholder={field.placeholder}
               onChange={(e) => updateField(field.key, e.target.value)}
-              className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm text-slate-900 focus:border-blue-500 focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+              className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm text-slate-900 focus:border-blue-500 focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
             />
           </div>
         );
@@ -426,6 +440,8 @@ export function SettingsDrawer({
       />
       <aside
         ref={drawerRef}
+        role={isOverlay ? 'dialog' : undefined}
+        aria-modal={isOverlay ? true : undefined}
         aria-label={t('settingsDrawerTitle')}
         data-testid="settings-drawer"
         className={`absolute top-0 right-0 bottom-0 z-40 flex w-[min(320px,90vw)] shrink-0 flex-col border-l border-slate-200 bg-white shadow-xl dark:border-slate-800 dark:bg-slate-900 ${

@@ -1,5 +1,5 @@
 import { resolveLocalizedManifestMetadata } from '@oaksjs/plugin/manifest';
-import type { ExportFormat } from '@oaksjs/plugin/types';
+import type { ExportFormat, ExportOptions } from '@oaksjs/plugin/types';
 import type { PaneSessionState } from '@oaksjs/shell';
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
 import {
@@ -11,7 +11,6 @@ import {
   Loader2,
   Maximize2,
   Minimize2,
-  Printer,
   RefreshCw,
   X,
 } from 'lucide-react';
@@ -19,6 +18,7 @@ import { memo, useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getPaneBadgeStyle, type PaneId } from '../lib/layout.js';
 import { pluginEntryKey, type RegistryPluginEntry } from '../lib/registry.js';
+import { ExportMenuItems } from './ExportMenuItems.js';
 
 const BOOTING_OVERLAY_DELAY_MS = 180;
 
@@ -39,7 +39,7 @@ interface Props {
   onRegisterContainer: (paneId: PaneId, el: HTMLDivElement | null) => void;
   onFocus: (paneId: PaneId) => void;
   onSelectPlugin: (paneId: PaneId, entry: RegistryPluginEntry) => void;
-  onExport: (paneId: PaneId, format: ExportFormat) => void;
+  onExport: (paneId: PaneId, format: ExportFormat, options?: ExportOptions) => void;
   onToggleMaximize: (paneId: PaneId) => void;
   onClose?: (paneId: PaneId) => void;
   onReload: (paneId: PaneId) => void;
@@ -100,6 +100,7 @@ export const VisualizationPane = memo(function VisualizationPane({
 
   return (
     <section
+      tabIndex={-1}
       aria-label={t('paneAriaLabel', { number: slotNumber, title })}
       data-testid={`workspace-pane-${paneId}`}
       data-focused={isFocused ? 'true' : 'false'}
@@ -109,7 +110,7 @@ export const VisualizationPane = memo(function VisualizationPane({
       onFocusCapture={() => {
         if (!isFocused) onFocus(paneId);
       }}
-      className={`relative flex h-full min-h-0 w-full min-w-0 flex-col overflow-hidden bg-white dark:bg-slate-900 ${
+      className={`relative flex h-full min-h-0 w-full min-w-0 flex-col overflow-hidden bg-white focus:outline-none dark:bg-slate-900 ${
         showHeader && isFocused
           ? `border-t-2 ${badge.focusBorderTop}`
           : showHeader
@@ -190,6 +191,7 @@ export const VisualizationPane = memo(function VisualizationPane({
                     data-testid={`pane-export-${paneId}`}
                     title={t('exportPaneTooltip', { number: slotNumber })}
                     aria-label={t('exportPaneTooltip', { number: slotNumber })}
+                    aria-busy={Boolean(exportingFormat) || undefined}
                     disabled={paneState !== 'ready' || Boolean(exportingFormat)}
                     className="inline-flex h-6 w-6 items-center justify-center rounded-md text-slate-500 transition hover:bg-white hover:text-slate-900 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none disabled:opacity-40 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-100"
                   >
@@ -204,29 +206,14 @@ export const VisualizationPane = memo(function VisualizationPane({
                   <DropdownMenu.Content
                     align="end"
                     sideOffset={4}
-                    className="z-50 min-w-[160px] rounded-xl border border-slate-200 bg-white p-1.5 shadow-xl dark:border-slate-700 dark:bg-slate-900 dark:shadow-black/50"
+                    className="z-50 min-w-[172px] rounded-xl border border-slate-200 bg-white p-1.5 shadow-xl dark:border-slate-700 dark:bg-slate-900 dark:shadow-black/50"
                   >
-                    {supportedExports.map((fmt) => (
-                      <DropdownMenu.Item
-                        key={fmt}
-                        disabled={Boolean(exportingFormat)}
-                        onSelect={() => onExport(paneId, fmt)}
-                        className="flex cursor-pointer items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs font-medium text-slate-800 outline-none data-[highlighted]:bg-blue-50 data-[highlighted]:text-blue-700 dark:text-slate-200 dark:data-[highlighted]:bg-blue-950/60 dark:data-[highlighted]:text-blue-300"
-                      >
-                        {fmt === 'print-html' ? (
-                          <Printer className="h-3.5 w-3.5" />
-                        ) : (
-                          <Download className="h-3.5 w-3.5" />
-                        )}
-                        {fmt === 'svg'
-                          ? t('exportSvg')
-                          : fmt === 'png'
-                            ? t('exportPng')
-                            : fmt === 'pdf'
-                              ? t('exportPdf')
-                              : t('exportPrint')}
-                      </DropdownMenu.Item>
-                    ))}
+                    <ExportMenuItems
+                      paneId={paneId}
+                      supportedExports={supportedExports}
+                      exportingFormat={exportingFormat}
+                      onExport={onExport}
+                    />
                   </DropdownMenu.Content>
                 </DropdownMenu.Portal>
               </DropdownMenu.Root>

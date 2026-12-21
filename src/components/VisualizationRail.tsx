@@ -41,6 +41,7 @@ export const MobileVisualizationBar = memo(function MobileVisualizationBar({
   activePaneSlots,
   focusedSlotNumber = 1,
   hasData = false,
+  isMultiPane = false,
   devModeActive,
   onSelectPlugin,
   onShowPluginInfo,
@@ -48,8 +49,9 @@ export const MobileVisualizationBar = memo(function MobileVisualizationBar({
 }: Omit<
   Props,
   'collapsed' | 'onToggleCollapse' | 'onRemoveCustomPlugin' | 'onOpenInSplit' | 'canOpenInSplit'
->) {
+> & { isMultiPane?: boolean }) {
   const { t, i18n } = useTranslation();
+  const compactMulti = hasData && isMultiPane;
   const activePlugin = !devModeActive
     ? (plugins.find((p) => pluginEntryKey(p) === activePluginKey) ?? plugins[0])
     : undefined;
@@ -62,7 +64,9 @@ export const MobileVisualizationBar = memo(function MobileVisualizationBar({
     <nav
       aria-label={t('railTitle')}
       data-testid="mobile-visualization-bar"
-      className="flex shrink-0 items-center gap-1.5 overflow-x-auto border-b border-slate-200 bg-white px-2.5 py-1 md:hidden dark:border-slate-800 dark:bg-slate-900"
+      className={`flex shrink-0 items-center gap-1 overflow-x-auto border-b border-slate-200 bg-white px-2 md:hidden dark:border-slate-800 dark:bg-slate-900 ${
+        compactMulti ? 'py-0.5' : 'py-1'
+      }`}
     >
       {plugins.map((plugin) => {
         const key = pluginEntryKey(plugin);
@@ -77,13 +81,15 @@ export const MobileVisualizationBar = memo(function MobileVisualizationBar({
             aria-pressed={isActive}
             data-testid={`mobile-rail-plugin-${plugin.id}`}
             onClick={() => onSelectPlugin(plugin)}
-            className={`inline-flex shrink-0 items-center gap-1.5 rounded-lg border px-2 py-1 text-xs font-semibold whitespace-nowrap transition focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none ${
+            className={`inline-flex shrink-0 items-center gap-1 rounded-lg border font-semibold whitespace-nowrap transition focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none ${
+              compactMulti ? 'px-1.5 py-0.5 text-[11px]' : 'gap-1.5 px-2 py-1 text-xs'
+            } ${
               isActive
-                ? `${focusedStyle.focusCardBorder} ${focusedStyle.focusCardBg} ${focusedStyle.focusTabText} shadow-2xs dark:bg-blue-950/50`
+                ? `${focusedStyle.focusCardBorder} ${focusedStyle.focusCardBg} ${focusedStyle.focusTabText} shadow-2xs`
                 : 'border-slate-200 bg-white text-slate-700 hover:border-blue-300 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:border-blue-500'
             }`}
           >
-            {previewUrl && (
+            {previewUrl && !compactMulti && (
               <img
                 src={previewUrl}
                 alt=""
@@ -319,7 +325,7 @@ export const VisualizationRail = memo(function VisualizationRail({
               key={key}
               className={`group relative shrink-0 overflow-hidden rounded-xl border transition ${
                 isActive
-                  ? `${focusedStyle.focusCardBorder} ${focusedStyle.focusCardBg} shadow-xs ring-2 ${focusedStyle.ringColor} dark:bg-blue-950/35`
+                  ? `${focusedStyle.focusCardBorder} ${focusedStyle.focusCardBg} shadow-xs ring-2 ${focusedStyle.ringColor}`
                   : slots.length > 0
                     ? 'border-slate-300 bg-slate-50/60 dark:border-slate-600 dark:bg-slate-800/70'
                     : 'border-slate-200 bg-white hover:border-blue-300 hover:bg-slate-50/70 dark:border-slate-800 dark:bg-slate-900 dark:hover:border-blue-500 dark:hover:bg-slate-800/70'
@@ -387,7 +393,9 @@ export const VisualizationRail = memo(function VisualizationRail({
                           })}
                         </span>
                       )
-                    : isActive && <span className="h-2 w-2 shrink-0 rounded-full bg-blue-600" />}
+                    : isActive && (
+                        <span className="h-2 w-2 shrink-0 rounded-full bg-blue-600 dark:bg-blue-400" />
+                      )}
                 </div>
               </button>
 

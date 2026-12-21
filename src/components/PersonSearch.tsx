@@ -2,6 +2,7 @@ import type { DataSource, SearchCandidate } from '@oaksjs/shell';
 import { AlertCircle, Loader2, Search, X } from 'lucide-react';
 import { memo, useDeferredValue, useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { FOCUS_SEARCH_EVENT } from '../hooks/useStudioUtilities.js';
 import type { PersonSearchEngine } from '../lib/person-search.js';
 
 interface Props {
@@ -76,16 +77,19 @@ export const PersonSearch = memo(function PersonSearch({
   }, [open, results]);
 
   useEffect(() => {
+    const focusSearchInput = (selectAll: boolean) => {
+      setMobileExpanded(true);
+      window.setTimeout(() => {
+        inputRef.current?.focus();
+        if (selectAll) inputRef.current?.select();
+      }, 0);
+      setOpen(true);
+    };
     const onGlobalKeyDown = (e: KeyboardEvent) => {
       if (document.querySelector('[role="dialog"]')) return;
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
-        setMobileExpanded(true);
-        window.setTimeout(() => {
-          inputRef.current?.focus();
-          inputRef.current?.select();
-        }, 0);
-        setOpen(true);
+        focusSearchInput(true);
         return;
       }
       if (e.key === '/' && !e.metaKey && !e.ctrlKey && !e.altKey) {
@@ -100,15 +104,19 @@ export const PersonSearch = memo(function PersonSearch({
           return;
         }
         e.preventDefault();
-        setMobileExpanded(true);
-        window.setTimeout(() => {
-          inputRef.current?.focus();
-        }, 0);
-        setOpen(true);
+        focusSearchInput(false);
       }
     };
+    const onForwardedFocusSearch = () => {
+      if (document.querySelector('[role="dialog"]')) return;
+      focusSearchInput(true);
+    };
     window.addEventListener('keydown', onGlobalKeyDown);
-    return () => window.removeEventListener('keydown', onGlobalKeyDown);
+    window.addEventListener(FOCUS_SEARCH_EVENT, onForwardedFocusSearch);
+    return () => {
+      window.removeEventListener('keydown', onGlobalKeyDown);
+      window.removeEventListener(FOCUS_SEARCH_EVENT, onForwardedFocusSearch);
+    };
   }, []);
 
   const selectResult = (personId: string) => {
@@ -277,7 +285,7 @@ export const PersonSearch = memo(function PersonSearch({
             setOpen(true);
           }}
           placeholder={t('searchPlaceholder')}
-          className="w-full rounded-lg border border-slate-300 bg-white py-1.5 pr-8 pl-8 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:placeholder:text-slate-500"
+          className="w-full rounded-lg border border-slate-300 bg-white py-1.5 pr-9 pl-8 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:placeholder:text-slate-500"
         />
         {query || mobileExpanded ? (
           <button
@@ -301,7 +309,7 @@ export const PersonSearch = memo(function PersonSearch({
           !open && (
             <kbd
               aria-hidden="true"
-              className="pointer-events-none absolute right-2 hidden rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-slate-400 sm:inline-block dark:border-slate-700 dark:bg-slate-900 dark:text-slate-500"
+              className="pointer-events-none absolute right-2 hidden rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-slate-500 sm:inline-block dark:border-slate-700 dark:bg-slate-900 dark:text-slate-400"
             >
               /
             </kbd>

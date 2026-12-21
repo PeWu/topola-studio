@@ -1,4 +1,4 @@
-import type { ExportFormat } from '@oaksjs/plugin/types';
+import type { ExportFormat, ExportOptions } from '@oaksjs/plugin/types';
 import type { DataSource } from '@oaksjs/shell';
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
 import {
@@ -25,6 +25,7 @@ import type { SourceSpec } from '../lib/url-state.js';
 import type { WikiTreeUser, WikiTreeWatchlistItem } from '../lib/wikitree-auth.js';
 import { BrandIcon } from './BrandIcon.js';
 import { DatasetSwitcherMenu } from './DatasetSwitcherMenu.js';
+import { ExportMenuItems } from './ExportMenuItems.js';
 import { LayoutPicker } from './LayoutPicker.js';
 import { PersonSearch } from './PersonSearch.js';
 import { StudioSettingsMenu } from './StudioSettingsMenu.js';
@@ -70,7 +71,7 @@ interface StudioTopBarProps {
   onSetRootPerson: (personId: string) => void;
   onSelectPreset: (preset: PresetLayoutId) => void;
   onShareLink: () => void;
-  onExport: (paneId: PaneId, format: ExportFormat) => void;
+  onExport: (paneId: PaneId, format: ExportFormat, options?: ExportOptions) => void;
   onWikiTreeLogin: () => void;
   onWikiTreeLogout: () => void;
   onRefreshWatchlist: () => void;
@@ -315,28 +316,13 @@ export const StudioTopBar = memo(function StudioTopBar({
                         })}
                       </div>
                     )}
-                    {focusedSupportedExports.map((fmt) => (
-                      <DropdownMenu.Item
-                        key={fmt}
-                        data-testid={`export-option-${fmt}`}
-                        disabled={Boolean(focusedExportingFormat)}
-                        onSelect={() => onExport(focusedPaneId, fmt)}
-                        className="flex cursor-pointer items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium text-slate-800 outline-none data-[disabled]:pointer-events-none data-[disabled]:opacity-50 data-[highlighted]:bg-blue-50 data-[highlighted]:text-blue-700 dark:text-slate-200 dark:data-[highlighted]:bg-blue-950/60 dark:data-[highlighted]:text-blue-300"
-                      >
-                        {fmt === 'print-html' ? (
-                          <Printer className="h-3.5 w-3.5" />
-                        ) : (
-                          <Download className="h-3.5 w-3.5" />
-                        )}
-                        {fmt === 'svg'
-                          ? t('exportSvg')
-                          : fmt === 'png'
-                            ? t('exportPng')
-                            : fmt === 'pdf'
-                              ? t('exportPdf')
-                              : t('exportPrint')}
-                      </DropdownMenu.Item>
-                    ))}
+                    <ExportMenuItems
+                      paneId={focusedPaneId}
+                      supportedExports={focusedSupportedExports}
+                      exportingFormat={focusedExportingFormat}
+                      onExport={onExport}
+                      includeTestIds
+                    />
                   </DropdownMenu.Content>
                 </DropdownMenu.Portal>
               </DropdownMenu.Root>
@@ -388,7 +374,7 @@ export const StudioTopBar = memo(function StudioTopBar({
               target="_blank"
               rel="noopener noreferrer"
               data-testid="wikitree-proxy-banner-link"
-              className="inline-flex items-center gap-1 font-semibold text-amber-950 underline decoration-amber-600/60 underline-offset-2 hover:text-blue-700 dark:text-amber-100 dark:decoration-amber-400/60 dark:hover:text-blue-300"
+              className="inline-flex items-center gap-1 rounded font-semibold text-amber-950 underline decoration-amber-600/60 underline-offset-2 hover:text-blue-700 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none dark:text-amber-100 dark:decoration-amber-400/60 dark:hover:text-blue-300"
             >
               {t('wikitreeCorsProxyLinkLabel')}
               <ExternalLink className="h-3 w-3 shrink-0" />
@@ -419,7 +405,7 @@ interface EmbedOverlayProps {
   focusedExportingFormat: ExportFormat | null;
   fullStudioHref: string;
   onSelectPerson: (personId: string) => void;
-  onExport: (paneId: PaneId, format: ExportFormat) => void;
+  onExport: (paneId: PaneId, format: ExportFormat, options?: ExportOptions) => void;
 }
 
 /** Compact floating toolbar rendered in `?embed=1` mode. */
@@ -436,11 +422,23 @@ export const EmbedModeOverlay = memo(function EmbedModeOverlay({
   onExport,
 }: EmbedOverlayProps) {
   const { t } = useTranslation();
+  const singleExportFormat =
+    focusedSupportedExports.length === 1 ? focusedSupportedExports[0]! : null;
+  const singleExportLabel =
+    singleExportFormat === 'svg'
+      ? t('exportSvg')
+      : singleExportFormat === 'png'
+        ? t('exportPng')
+        : singleExportFormat === 'pdf'
+          ? t('exportPdf')
+          : singleExportFormat === 'print-html'
+            ? t('exportPrint')
+            : t('exportTooltip');
 
   return (
     <div
       data-testid="embed-overlay"
-      className="absolute top-3 left-3 z-30 flex items-center gap-2 rounded-xl border border-slate-200/90 bg-white/95 p-1.5 shadow-md backdrop-blur-xs dark:border-slate-700/90 dark:bg-slate-900/95"
+      className="absolute top-3 right-3 z-30 flex items-center gap-2 rounded-xl border border-slate-200/90 bg-white/95 p-1.5 shadow-md backdrop-blur-xs dark:border-slate-700/90 dark:bg-slate-900/95"
     >
       <PersonSearch
         compact
@@ -449,27 +447,67 @@ export const EmbedModeOverlay = memo(function EmbedModeOverlay({
         rootPersonId={rootPersonId}
         onSelectPerson={onSelectPerson}
       />
-      {focusedSupportedExports.length > 0 && (
+      {singleExportFormat ? (
         <button
           type="button"
+          data-testid="embed-export-btn"
+          aria-busy={Boolean(focusedExportingFormat) || undefined}
           disabled={!focusedPaneReady || Boolean(focusedExportingFormat)}
           onClick={() =>
             onExport(
               focusedPaneId,
-              focusedSupportedExports.includes('svg') ? 'svg' : focusedSupportedExports[0]!,
+              singleExportFormat,
+              singleExportFormat === 'png' ? { scale: 2 } : undefined,
             )
           }
-          title={focusedSupportedExports.includes('svg') ? t('exportSvg') : t('exportTooltip')}
-          aria-label={focusedSupportedExports.includes('svg') ? t('exportSvg') : t('exportTooltip')}
+          title={singleExportLabel}
+          aria-label={singleExportLabel}
           className="rounded-lg border border-slate-200 p-1.5 text-slate-600 hover:bg-slate-100 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none disabled:opacity-40 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
         >
           {focusedExportingFormat ? (
             <Loader2 className="h-4 w-4 animate-spin text-blue-600 dark:text-blue-400" />
+          ) : singleExportFormat === 'print-html' ? (
+            <Printer className="h-4 w-4" />
           ) : (
             <Download className="h-4 w-4" />
           )}
         </button>
-      )}
+      ) : focusedSupportedExports.length > 1 ? (
+        <DropdownMenu.Root>
+          <DropdownMenu.Trigger asChild>
+            <button
+              type="button"
+              data-testid="embed-export-menu"
+              aria-busy={Boolean(focusedExportingFormat) || undefined}
+              disabled={!focusedPaneReady || Boolean(focusedExportingFormat)}
+              title={t('exportTooltip')}
+              aria-label={t('exportTooltip')}
+              className="rounded-lg border border-slate-200 p-1.5 text-slate-600 hover:bg-slate-100 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none disabled:opacity-40 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+            >
+              {focusedExportingFormat ? (
+                <Loader2 className="h-4 w-4 animate-spin text-blue-600 dark:text-blue-400" />
+              ) : (
+                <Download className="h-4 w-4" />
+              )}
+            </button>
+          </DropdownMenu.Trigger>
+          <DropdownMenu.Portal>
+            <DropdownMenu.Content
+              align="end"
+              sideOffset={6}
+              className="z-50 min-w-[180px] rounded-xl border border-slate-200 bg-white p-1.5 shadow-xl dark:border-slate-700 dark:bg-slate-900 dark:shadow-black/50"
+            >
+              <ExportMenuItems
+                paneId={focusedPaneId}
+                supportedExports={focusedSupportedExports}
+                exportingFormat={focusedExportingFormat}
+                onExport={onExport}
+                includeTestIds
+              />
+            </DropdownMenu.Content>
+          </DropdownMenu.Portal>
+        </DropdownMenu.Root>
+      ) : null}
       <a
         href={fullStudioHref}
         target="_blank"
