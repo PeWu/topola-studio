@@ -27,6 +27,10 @@ pnpm format:check     # Verify Prettier formatting
 
 By default, Topola Studio loads plugins from https://pewu.github.io/oaks-registry/registry.json. Override the registry feed during local development with `VITE_REGISTRY_URL=<url>` or via the `?registry=<url>` query parameter.
 
+## Building Visualization Plugins
+
+Want to create your own visualization plugin for Topola Studio? Follow the step-by-step **[OAKS v1 Plugin Tutorial](https://github.com/PeWu/oaks/blob/main/docs/plugin-tutorial.md)** (creating, developing, debugging live in Topola Studio, and publishing to [`oaks-registry`](https://github.com/PeWu/oaks-registry)).
+
 ## Self-Hosting
 
 Topola Studio is a 100% client-side static application. You can host the built `dist/` directory on any static web server (GitHub Pages, Netlify, Nginx, Caddy, etc.):
