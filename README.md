@@ -176,6 +176,8 @@ docker run -d -p 8080:8080 \
   ghcr.io/pewu/topola-studio:latest
 ```
 
+Note: Because the container runs as `nonroot` (UID `65532`), ensure the mounted `public/plugins` directory and its files are world-readable (for example, `chmod -R a+rX public/plugins`).
+
 ### Ready-to-Use Standalone Templates
 
 For creating completely self-contained Docker images that bundle your genealogy data and serve it instantly, see these pre-configured examples:

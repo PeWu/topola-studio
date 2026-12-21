@@ -15,11 +15,15 @@ import path from 'node:path';
 const DEFAULT_REGISTRY_URL = 'https://pewu.github.io/oaks-registry/registry.json';
 const VALID_PLUGIN_ID = /^[a-z0-9][a-z0-9-]{1,62}[a-z0-9]$/;
 
+function isHttpUrl(value) {
+  return typeof value === 'string' && /^https?:\/\//i.test(value.trim());
+}
+
 function parseArgs(argv) {
-  let registryUrl =
-    process.env.REGISTRY_URL?.trim() ||
-    process.env.VITE_REGISTRY_URL?.trim() ||
-    DEFAULT_REGISTRY_URL;
+  const envRegistryUrl = [process.env.REGISTRY_URL, process.env.VITE_REGISTRY_URL]
+    .map((v) => v?.trim())
+    .find((v) => isHttpUrl(v));
+  let registryUrl = envRegistryUrl || DEFAULT_REGISTRY_URL;
   let outDir = 'public/plugins';
 
   for (let i = 0; i < argv.length; i++) {
