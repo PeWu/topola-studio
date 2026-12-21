@@ -325,10 +325,10 @@ test('uploads local .ged file directly in center DataLoaderPanel, shows in Recen
   const infoFrame = page.frameLocator('iframe[data-oaks-plugin="person-info-oaks"]');
   await expect(infoFrame.locator('h1')).toContainText('Maria Curie-Skłodowska');
 
-  // User's uploaded file DOES appear in Recently Used when returning to DataLoaderPanel
+  // User's uploaded file appears once in saved local trees (not duplicated in Recent) when returning to DataLoaderPanel
   await page.getByTestId('btn-brand-home').click();
-  await expect(page.getByTestId('launcher-recent-datasets')).toBeVisible();
-  await page.locator('[data-testid^="launcher-recent-local:"]').first().click();
+  await expect(page.getByTestId('launcher-recent-datasets')).toHaveCount(0);
+  await page.getByTestId('data-loader-panel').getByRole('button', { name: /curie\.ged/ }).first().click();
   await expect(infoFrame.locator('h1')).toContainText('Maria Curie-Skłodowska');
 
   // Reload page: IndexedDB persistence restores the exact local tree seamlessly
