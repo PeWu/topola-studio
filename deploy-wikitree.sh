@@ -36,9 +36,9 @@ remote "cat $stage/index.html" | cmp - dist/index.html
 swap="mv $stage $live"
 if $had_live; then
   if has_dir "$live" && has_dir "$backup"; then
-    # An interrupted verification may have left both versions. Do not discard
-    # the last known good release unless the current build matches live.
-    remote "cat $live/index.html" | cmp - dist/index.html
+    # Previous deploys may have left a stale .old backup behind. Only drop it
+    # when the current live directory still has a readable, non-empty entry point.
+    test -n "$(remote "cat $live/index.html")"
     remote "rm -r $backup"
   fi
   swap="mv $live $backup

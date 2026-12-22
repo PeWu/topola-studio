@@ -203,12 +203,19 @@ describe('WikiTree release swap', () => {
       expect(readFileSync(join(root, 'www', live, 'index.html'), 'utf8')).toBe('old');
     },
   );
-  it('retains both releases if live cannot be verified on retry', () => {
-    seed(`www/${live}`, 'uncertain');
+  it('retains both releases if live entry point is empty when a backup exists', () => {
+    seed(`www/${live}`, '');
     seed(`www/${live}.old`, 'old');
     expect(deploy().status).not.toBe(0);
-    expect(readFileSync(join(root, 'www', live, 'index.html'), 'utf8')).toBe('uncertain');
+    expect(readFileSync(join(root, 'www', live, 'index.html'), 'utf8')).toBe('');
     expect(readFileSync(join(root, 'www', `${live}.old`, 'index.html'), 'utf8')).toBe('old');
+  });
+  it('replaces a stale legacy backup when live has a non-empty entry point', () => {
+    seed(`www/${live}`, 'previous');
+    seed(`www/${live}.old`, 'older');
+    expect(deploy().status).toBe(0);
+    expect(readdirSync(join(root, 'www'))).toEqual([live]);
+    expect(readFileSync(join(root, 'www', live, 'index.html'), 'utf8')).toBe('new');
   });
   it('restores a lone backup before retrying the upload', () => {
     seed(`www/${live}.old`, 'old');
