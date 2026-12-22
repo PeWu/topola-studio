@@ -7,5 +7,7 @@ docker/examples
 tests
 test-results
 playwright-report
+public/plugins
 .vscode
 *.md
+public/plugins.stage-*

@@ -77,9 +77,9 @@ const BADGE_PALETTE: readonly PaneBadgeStyle[] = [
     focusTabText: 'text-blue-800 dark:text-blue-300',
   },
   {
-    badgeBg: 'bg-teal-600',
+    badgeBg: 'bg-teal-700',
     badgeText: 'text-white',
-    dotBg: 'bg-teal-600',
+    dotBg: 'bg-teal-700',
     ringColor: 'ring-teal-500/20',
     focusBorderTop: 'border-t-teal-600',
     focusHeaderBg: 'bg-teal-50/85 dark:bg-teal-950/50',

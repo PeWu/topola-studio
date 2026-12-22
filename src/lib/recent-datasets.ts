@@ -144,6 +144,7 @@ export function recordRecentDataset(
   label: string,
   personCount?: number,
 ): RecentDatasetEntry[] {
+  if (spec.kind === 'local' && isWikiTreeAuthHost()) return loadRecentDatasets();
   if (isSampleSpec(spec)) {
     return loadRecentDatasets();
   }
@@ -165,5 +166,14 @@ export function recordRecentDataset(
 export function removeRecentDatasetByKey(key: string): RecentDatasetEntry[] {
   const next = loadRecentDatasets().filter((e) => e.key !== key);
   saveRecentDatasets(next);
+  return next;
+}
+
+/** Only prune on a successful storage listing. A failed read is not evidence of deletion. */
+export function pruneMissingLocalTrees(treeIds: readonly string[]): RecentDatasetEntry[] {
+  const ids = new Set(treeIds);
+  const current = loadRecentDatasets();
+  const next = current.filter(({ spec }) => spec.kind !== 'local' || ids.has(spec.treeId));
+  if (next.length !== current.length) saveRecentDatasets(next);
   return next;
 }

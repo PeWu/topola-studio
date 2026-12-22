@@ -57,21 +57,58 @@ export function normalizeGrampsBaseUrl(rawUrl: string): string {
   return trimmed;
 }
 
-/**
- * If `url` is a local Gramps bridge edit URL (`<grampsBaseUrl>/edit/<personId>`),
- * returns the decoded `personId`; otherwise returns `null`.
- */
+/** Actions use a reserved non-routable origin so shell HTTP link validation
+ * can run without disclosing the bridge URL. Only the active host resolves it. */
+const editBases = new Map<string, string>();
+const actionOrigin = 'https://gramps.invalid';
+function editUrl(sourceId: string, personId: string): string | null {
+  const id = personId.trim();
+  return editBases.has(sourceId) && id
+    ? `${actionOrigin}/${sourceId}/edit?person=${encodeURIComponent(id)}`
+    : null;
+}
+
 export function extractGrampsEditPersonId(url: string, grampsBaseUrl: string): string | null {
   try {
-    const normalizedBase = normalizeGrampsBaseUrl(grampsBaseUrl);
-    const prefix = `${normalizedBase}/edit/`;
-    if (!url.startsWith(prefix)) return null;
-    const rawId = url.slice(prefix.length).split(/[?#]/)[0] ?? '';
-    const decoded = decodeURIComponent(rawId).trim();
-    return decoded || null;
+    const action = new URL(url);
+    const sourceId = action.pathname.split('/')[1];
+    if (
+      !sourceId ||
+      action.origin !== actionOrigin ||
+      action.pathname !== `/${sourceId}/edit` ||
+      editBases.get(sourceId) !== normalizeGrampsBaseUrl(grampsBaseUrl)
+    )
+      return null;
+    return action.searchParams.get('person')?.trim() || null;
   } catch {
     return null;
   }
+}
+
+interface GrampsCapabilities {
+  events: boolean;
+  select: boolean;
+  edit: boolean;
+}
+const capabilities = new WeakMap<DataSource, GrampsCapabilities>();
+export function getGrampsCapabilities(source?: DataSource | null): GrampsCapabilities {
+  return (source && capabilities.get(source)) || { events: false, select: false, edit: false };
+}
+
+function registerBridge(source: DataSource, base: string, meta?: GrampsMetadataResponse) {
+  const bridge = meta?.bridge;
+  if (!isLoopbackUrl(base) || bridge?.version !== 1) return;
+  capabilities.set(source, {
+    events: bridge.events === true,
+    select: bridge.select === true,
+    edit: bridge.edit === true,
+  });
+  if (bridge.edit === true) editBases.set(source.id, normalizeGrampsBaseUrl(base));
+}
+
+function releaseBridge(source: DataSource) {
+  capabilities.delete(source);
+  editBases.delete(source.id);
 }
 
 /** Sends a reverse action (`select` or `edit`) to a local Gramps Desktop bridge. */
@@ -83,6 +120,7 @@ export async function postGrampsAction(
 ): Promise<boolean> {
   try {
     const normalized = normalizeGrampsBaseUrl(baseUrl);
+    if (!isLoopbackUrl(normalized)) return false;
     const resp = await fetchImpl(`${normalized}/${action}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -94,17 +132,26 @@ export async function postGrampsAction(
   }
 }
 
+// Mirrored from @oaksjs/datasource until the corrected adapter is published.
+// Keep the corresponding Gramps contract fixtures in sync in both repositories.
 // ---------------------------------------------------------------------------
-// Gramps Web API / Local Gramps Desktop JSON DataSource (HubData)
-// (Matches @oaksjs/datasource's GrampsDataSource; swap to package import once released.)
+// Gramps JSON Wire Types (Gramps Web API / Gramps Desktop JSON subset)
 // ---------------------------------------------------------------------------
 
+/** Gramps typed object wrapper (`{ string?: string, value?: number }`) or plain string. */
 type GrampsTypeValue = string | { string?: string; value?: number };
+
+interface GrampsSurname {
+  surname?: string;
+  prefix?: string;
+  connector?: string;
+  primary?: boolean;
+}
 
 interface GrampsName {
   type?: GrampsTypeValue;
   first_name?: string;
-  surname_list?: Array<{ surname?: string; prefix?: string; primary?: boolean }>;
+  surname_list?: GrampsSurname[];
   suffix?: string;
   title?: string;
   nick?: string;
@@ -116,15 +163,36 @@ interface GrampsDateObject {
   modifier?: number;
   quality?: number;
   text?: string;
+  calendar?: number;
 }
 
 interface GrampsEventRef {
   ref: string;
+  role?: GrampsTypeValue;
 }
 
 interface GrampsMediaRef {
   ref: string;
-  rect?: number[];
+  rect?: [number, number, number, number] | number[];
+}
+
+interface GrampsAttribute {
+  type?: GrampsTypeValue;
+  value?: string;
+  note_list?: string[];
+}
+
+interface GrampsUrl {
+  path?: string;
+  desc?: string;
+  type?: GrampsTypeValue;
+}
+
+interface GrampsProfileSummary {
+  name_given?: string;
+  name_surname?: string;
+  birth?: { date?: string; place?: string };
+  death?: { date?: string; place?: string };
 }
 
 interface GrampsPlace {
@@ -167,7 +235,7 @@ interface GrampsFamily {
   gramps_id?: string;
   father_handle?: string | null;
   mother_handle?: string | null;
-  child_ref_list?: Array<{ ref: string }>;
+  child_ref_list?: Array<{ ref: string; frel?: GrampsTypeValue; mrel?: GrampsTypeValue }>;
   event_ref_list?: GrampsEventRef[];
   note_list?: string[];
   media_list?: GrampsMediaRef[];
@@ -185,14 +253,9 @@ interface GrampsPerson {
   event_ref_list?: GrampsEventRef[];
   media_list?: GrampsMediaRef[];
   note_list?: string[];
-  attribute_list?: Array<{ type?: GrampsTypeValue; value?: string }>;
-  urls?: Array<{ path?: string; desc?: string }>;
-  profile?: {
-    name_given?: string;
-    name_surname?: string;
-    birth?: { date?: string; place?: string };
-    death?: { date?: string; place?: string };
-  };
+  attribute_list?: GrampsAttribute[];
+  urls?: GrampsUrl[];
+  profile?: GrampsProfileSummary;
   extended?: GrampsExtendedPayload;
 }
 
@@ -207,15 +270,70 @@ interface GrampsExtendedPayload {
 }
 
 interface GrampsMetadataResponse {
+  gramps_version?: string;
+  bridge?: {
+    version: number;
+    format?: 'gedcom' | 'json';
+    events?: boolean;
+    select?: boolean;
+    edit?: boolean;
+  };
   tree_name?: string;
   person_count?: number;
   default_root_id?: string | null;
-  database?: { title?: string; counts?: { people?: number } };
+  database?: {
+    title?: string;
+    counts?: {
+      people?: number;
+    };
+  };
 }
+
+/** Configuration options for constructing a `GrampsDataSource`. */
+interface GrampsDataSourceOptions {
+  /** Base URL of the Gramps Web instance or local Gramps Desktop bridge (e.g. `http://127.0.0.1:54321/s/<token>`). */
+  baseUrl: string;
+  /** API path prefix relative to `baseUrl`. Defaults to `'/api'` unless `baseUrl` already ends with `/api`. */
+  apiPrefix?: string;
+  /** Reuse the response when the host already probed the metadata endpoint. */
+  initialMetadata?: GrampsMetadataResponse;
+  /** Optional initial root person Gramps ID or handle. */
+  rootPersonId?: string | null;
+  /** Display label override. */
+  label?: string;
+  /** Optional Bearer token for authenticated Gramps Web instances. */
+  authToken?: string;
+  /**
+   * Optional URL template for `getPersonUrl(personId)` using `{id}` placeholder.
+   * Must be public: the result appears in Hub links. Loopback defaults to no link; other hosts use `${origin}/person/{id}`.
+   */
+  personUrlTemplate?: string;
+  /** Default ancestor generations for bounded `getAll`. Default `4`. */
+  defaultGetAllAncestors?: number;
+  /** Default descendant generations for bounded `getAll`. Default `3`. */
+  defaultGetAllDescendants?: number;
+  /** Custom `fetch` implementation (useful for tests or custom credentials). */
+  fetchImpl?: typeof fetch;
+}
+
+// ---------------------------------------------------------------------------
+// Conversion Helpers
+// ---------------------------------------------------------------------------
 
 function extractTypeString(val: GrampsTypeValue | undefined): string {
   if (!val) return '';
-  return (typeof val === 'string' ? val : (val.string ?? '')).trim();
+  if (typeof val === 'string') return val.trim();
+  return (val.string ?? '').trim();
+}
+
+// Older producers omit roles. Explicit non-primary participation belongs to
+// the reference, not the shared event, and must never become a personal vital.
+function participationRole({ role }: GrampsEventRef): string | undefined {
+  if (role == null) return undefined;
+  const name = extractTypeString(role);
+  if (name) return name.toLowerCase() === 'primary' ? undefined : name;
+  const code = typeof role === 'object' ? role.value : undefined;
+  return code === 1 ? undefined : String(code ?? 'Unknown');
 }
 
 function parseGrampsSex(gender: number | string | undefined): Sex {
@@ -226,13 +344,16 @@ function parseGrampsSex(gender: number | string | undefined): Sex {
 }
 
 function normalizeEventType(rawType: string): string {
-  switch (rawType.trim().toLowerCase()) {
+  const lower = rawType.trim().toLowerCase();
+  switch (lower) {
     case 'birth':
       return 'BIRT';
     case 'death':
       return 'DEAT';
     case 'burial':
       return 'BURI';
+    case 'cremation':
+      return 'CREM';
     case 'baptism':
       return 'BAPM';
     case 'christening':
@@ -241,40 +362,57 @@ function normalizeEventType(rawType: string): string {
       return 'MARR';
     case 'divorce':
       return 'DIV';
+    case 'engagement':
+      return 'ENGA';
     case 'occupation':
       return 'OCCU';
     case 'residence':
       return 'RESI';
+    case 'education':
+      return 'EDUC';
+    case 'emigration':
+      return 'EMIG';
+    case 'immigration':
+      return 'IMMI';
+    case 'census':
+      return 'CENS';
     default:
       return rawType.trim() || 'EVEN';
   }
 }
 
-function dateParts(day?: number, month?: number, year?: number): SimpleDateParts {
-  const out: SimpleDateParts = {};
-  if (typeof year === 'number' && year !== 0) out.year = year;
-  if (typeof month === 'number' && month >= 1 && month <= 12) out.month = month;
-  if (typeof day === 'number' && day >= 1 && day <= 31) out.day = day;
-  return out;
+function datePartsFromTriplet(day?: number, month?: number, year?: number): SimpleDateParts {
+  const parts: SimpleDateParts = {};
+  if (typeof year === 'number' && year !== 0) parts.year = year;
+  if (typeof month === 'number' && month >= 1 && month <= 12) parts.month = month;
+  if (typeof day === 'number' && day >= 1 && day <= 31) parts.day = day;
+  return parts;
 }
 
+/** Converts a Gramps date object or raw date string into an OAKS `SimpleDate`. */
 function parseGrampsDate(
   raw: GrampsDateObject | string | null | undefined,
 ): SimpleDate | undefined {
   if (!raw) return undefined;
   if (typeof raw === 'string') {
-    const t = raw.trim();
-    return t ? parseGedcomDateToSimple(t) : undefined;
+    const trimmed = raw.trim();
+    if (!trimmed) return undefined;
+    return parseGedcomDateToSimple(trimmed);
   }
+
   const dv = Array.isArray(raw.dateval) ? raw.dateval : [];
   const mod = raw.modifier ?? 0;
   const qual = raw.quality ?? 0;
   const text = typeof raw.text === 'string' && raw.text.trim() ? raw.text.trim() : undefined;
+
+  // MOD_TEXTONLY = 6
   if (mod === 6 || dv.length === 0) {
     return text ? (parseGedcomDateToSimple(text) ?? { raw: text }) : undefined;
   }
-  const start = dateParts(dv[0], dv[1], dv[2]);
+
+  const start = datePartsFromTriplet(dv[0], dv[1], dv[2]);
   const hasStart = start.year !== undefined || start.month !== undefined || start.day !== undefined;
+
   let qualifier: SimpleDateQualifier | undefined;
   if (mod === 1) qualifier = 'before';
   else if (mod === 2) qualifier = 'after';
@@ -287,9 +425,12 @@ function parseGrampsDate(
 
   let end: SimpleDateParts | undefined;
   if ((mod === 4 || mod === 5) && dv.length >= 7) {
-    const ep = dateParts(dv[4], dv[5], dv[6]);
-    if (ep.year !== undefined || ep.month !== undefined || ep.day !== undefined) end = ep;
+    const endParts = datePartsFromTriplet(dv[4], dv[5], dv[6]);
+    if (endParts.year !== undefined || endParts.month !== undefined || endParts.day !== undefined) {
+      end = endParts;
+    }
   }
+
   if (!hasStart && !end && !text) return undefined;
   return {
     ...start,
@@ -299,26 +440,34 @@ function parseGrampsDate(
   };
 }
 
-function grampsNameToHub(name: GrampsName | undefined, profile?: GrampsPerson['profile']): HubName {
+function grampsNameToHub(name: GrampsName | undefined, profile?: GrampsProfileSummary): HubName {
   if (!name) {
     const given = profile?.name_given?.trim() || undefined;
     const surname = profile?.name_surname?.trim() || undefined;
+    const full = [given, surname].filter(Boolean).join(' ') || 'Unknown';
     return {
       ...(given ? { given } : {}),
       ...(surname ? { surname } : {}),
-      full: [given, surname].filter(Boolean).join(' ') || 'Unknown',
+      full,
     };
   }
+
   const given = name.first_name?.trim() || undefined;
   const surnames = Array.isArray(name.surname_list) ? name.surname_list : [];
+  const primarySurnameObj = surnames.find((s) => s.primary) ?? surnames[0];
   const surnameParts = surnames
     .map((s) => [s.prefix?.trim(), s.surname?.trim()].filter(Boolean).join(' '))
     .filter(Boolean);
-  const surname = surnameParts.length > 0 ? surnameParts.join(' ') : undefined;
+  const surname =
+    surnameParts.length > 0
+      ? surnameParts.join(' ')
+      : primarySurnameObj?.surname?.trim() || undefined;
   const prefix = name.title?.trim() || undefined;
   const suffix = name.suffix?.trim() || undefined;
   const nickname = name.nick?.trim() || name.call?.trim() || undefined;
   const type = extractTypeString(name.type) || undefined;
+  const full = [prefix, given, surname, suffix].filter(Boolean).join(' ') || 'Unknown';
+
   return {
     ...(type ? { type } : {}),
     ...(given ? { given } : {}),
@@ -326,20 +475,20 @@ function grampsNameToHub(name: GrampsName | undefined, profile?: GrampsPerson['p
     ...(prefix ? { prefix } : {}),
     ...(suffix ? { suffix } : {}),
     ...(nickname ? { nickname } : {}),
-    full: [prefix, given, surname, suffix].filter(Boolean).join(' ') || 'Unknown',
+    full,
   };
 }
 
 function encodeMediaRefId(ref: GrampsMediaRef): string {
-  const r = ref.rect;
+  const rect = ref.rect;
   if (
-    Array.isArray(r) &&
-    r.length === 4 &&
-    r.every((n) => typeof n === 'number' && Number.isFinite(n)) &&
-    !(r[0] === 0 && r[1] === 0 && r[2] === 100 && r[3] === 100) &&
-    !(r[0] === 0 && r[1] === 0 && r[2] === 0 && r[3] === 0)
+    Array.isArray(rect) &&
+    rect.length === 4 &&
+    rect.every((n) => typeof n === 'number' && Number.isFinite(n)) &&
+    !(rect[0] === 0 && rect[1] === 0 && rect[2] === 100 && rect[3] === 100) &&
+    !(rect[0] === 0 && rect[1] === 0 && rect[2] === 0 && rect[3] === 0)
   ) {
-    return `${ref.ref}@${r[0]},${r[1]},${r[2]},${r[3]}`;
+    return `${ref.ref}@${rect[0]},${rect[1]},${rect[2]},${rect[3]}`;
   }
   return ref.ref;
 }
@@ -348,11 +497,11 @@ function parseMediaRefId(mediaId: string): {
   handle: string;
   rect?: [number, number, number, number];
 } {
-  const idx = mediaId.indexOf('@');
-  if (idx <= 0) return { handle: mediaId };
-  const handle = mediaId.slice(0, idx);
+  const atIdx = mediaId.indexOf('@');
+  if (atIdx <= 0) return { handle: mediaId };
+  const handle = mediaId.slice(0, atIdx);
   const nums = mediaId
-    .slice(idx + 1)
+    .slice(atIdx + 1)
     .split(',')
     .map((s) => Number(s.trim()));
   if (nums.length === 4 && nums.every((n) => Number.isFinite(n))) {
@@ -361,71 +510,111 @@ function parseMediaRefId(mediaId: string): {
   return { handle: mediaId };
 }
 
-function mergeHubData(a: HubData, b: HubData): HubData {
-  const dedup = <T extends { id: string }>(xs?: T[], ys?: T[]): T[] | undefined => {
-    const map = new Map<string, T>();
-    for (const x of xs ?? []) map.set(x.id, x);
-    for (const y of ys ?? []) map.set(y.id, y);
-    return map.size > 0 ? [...map.values()] : undefined;
-  };
-  return {
-    people: dedup(a.people, b.people) ?? [],
-    families: dedup(a.families, b.families) ?? [],
-    events: dedup(a.events, b.events),
-    places: dedup(a.places, b.places),
-    notes: dedup(a.notes, b.notes),
-    media: dedup(a.media, b.media),
-  };
+function isLoopbackHostname(hostname: string): boolean {
+  const h = hostname.toLowerCase();
+  return h === 'localhost' || h === '127.0.0.1' || h === '::1' || h === '[::1]';
 }
 
-/** Lazy `DataSource<'hub'>` talking to a Gramps Web API or local Gramps Desktop JSON bridge. */
-export class GrampsApiDataSource implements DataSource<'hub'> {
+function normalizeBaseUrl(raw: string): {
+  baseUrl: string;
+  apiBaseUrl: string;
+  origin: string;
+  hostname: string;
+} {
+  const trimmed = raw.trim().replace(/\/+$/, '');
+  const parsed = new URL(trimmed);
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+    throw new Error(`Unsupported Gramps URL protocol "${parsed.protocol}"`);
+  }
+  const baseUrl = trimmed;
+  const apiBaseUrl = /\/api$/i.test(baseUrl) ? baseUrl : `${baseUrl}/api`;
+  return { baseUrl, apiBaseUrl, origin: parsed.origin, hostname: parsed.hostname };
+}
+
+// ---------------------------------------------------------------------------
+// GrampsDataSource
+// ---------------------------------------------------------------------------
+
+let nextSourceId = 0;
+
+// Do not pass through browser/network messages, status text, JSON snippets or
+// caller-supplied abort reasons: any of them may contain the bridge session URL.
+function throwIfCancelled(signal?: AbortSignal, error?: unknown): void {
+  if (signal?.aborted || (error instanceof Error && error.name === 'AbortError')) {
+    throw new DOMException('Gramps request aborted', 'AbortError');
+  }
+}
+
+function isMissing(error: unknown): boolean {
+  return error instanceof Error && 'status' in error && error.status === 404;
+}
+
+function validateList(list: GrampsPerson[]): void {
+  if (!Array.isArray(list) || list.some((p) => !p?.handle?.trim()))
+    throw new Error('Invalid Gramps person list');
+}
+
+/**
+ * Lazy OAKS `DataSource<'hub'>` backed by the Gramps Web API or a local
+ * Gramps Desktop bridge implementing the same JSON subset.
+ *
+ * Emits normalized `HubData` (`nativeFormat: 'hub'`), which `@oaksjs/shell`
+ * automatically converts to `simple`, `gedcom`, or `wikitree` for any plugin.
+ */
+class GrampsDataSource implements DataSource<'hub'> {
   readonly id: string;
   readonly nativeFormat = 'hub' as const;
   readonly isEager = false;
 
-  private readonly baseUrl: string;
   private readonly apiBaseUrl: string;
+  private readonly authToken?: string;
   private readonly personUrlTemplate: string;
+  private readonly defaultGetAllAncestors: number;
+  private readonly defaultGetAllDescendants: number;
   private readonly fetchImpl: typeof fetch;
+
   private _label: string;
   private personCount?: number;
   private preferredRootId: string | null;
-  private discoveredDefaultRootId: string | null | undefined;
+  private discoveredDefaultRootId: string | null | undefined = undefined;
   private metadataLoaded = false;
+  private readonly detailed = new Set<string>();
+  // Different cancellation scopes must not cancel one another's reads.
+  private readonly pending = new Map<
+    AbortSignal | undefined,
+    Map<string, Promise<GrampsPerson | null>>
+  >();
 
+  // Caches keyed by Gramps handle (and secondary index from gramps_id -> handle)
   private readonly peopleByHandle = new Map<string, GrampsPerson>();
   private readonly handleByPersonId = new Map<string, string>();
   private readonly familiesByHandle = new Map<string, GrampsFamily>();
+  private readonly handleByFamilyId = new Map<string, string>();
   private readonly eventsByHandle = new Map<string, GrampsEvent>();
   private readonly placesByHandle = new Map<string, GrampsPlace>();
   private readonly notesByHandle = new Map<string, GrampsNote>();
   private readonly mediaByHandle = new Map<string, GrampsMedia>();
 
-  constructor(options: {
-    baseUrl: string;
-    rootPersonId?: string | null;
-    label?: string;
-    fetchImpl?: typeof fetch;
-    initialMetadata?: GrampsMetadataResponse;
-  }) {
-    const normalized = normalizeGrampsBaseUrl(options.baseUrl);
-    const parsed = new URL(normalized);
-    this.baseUrl = normalized;
-    this.apiBaseUrl = /\/api$/i.test(normalized) ? normalized : `${normalized}/api`;
-    this.id = `gramps:${normalized}`;
-    this._label =
-      options.label?.trim() || (isLoopbackHost(parsed.hostname) ? 'Gramps' : parsed.hostname);
-    this.preferredRootId = options.rootPersonId?.trim() || null;
-    this.personUrlTemplate = isLoopbackHost(parsed.hostname)
-      ? `${normalized}/edit/{id}`
-      : `${parsed.origin}/person/{id}`;
-    this.fetchImpl = options.fetchImpl ?? ((...args) => fetch(...args));
+  constructor(options: GrampsDataSourceOptions) {
+    const { baseUrl, apiBaseUrl, origin, hostname } = normalizeBaseUrl(options.baseUrl);
 
-    if (options.initialMetadata) {
-      this.applyMetadata(options.initialMetadata);
-      this.metadataLoaded = true;
+    if (options.apiPrefix !== undefined) {
+      const prefix = options.apiPrefix.trim().replace(/\/+$/, '');
+      this.apiBaseUrl = prefix ? `${baseUrl}/${prefix.replace(/^\/+/, '')}` : baseUrl;
+    } else {
+      this.apiBaseUrl = apiBaseUrl;
     }
+    this.id = `gramps:${++nextSourceId}`;
+    this._label = options.label?.trim() || (isLoopbackHostname(hostname) ? 'Gramps' : hostname);
+    this.authToken = options.authToken?.trim() || undefined;
+    this.preferredRootId = options.rootPersonId?.trim() || null;
+    this.personUrlTemplate =
+      options.personUrlTemplate?.trim() ||
+      (isLoopbackHostname(hostname) ? '' : `${origin}/person/{id}`);
+    this.defaultGetAllAncestors = Math.max(0, options.defaultGetAllAncestors ?? 4);
+    this.defaultGetAllDescendants = Math.max(0, options.defaultGetAllDescendants ?? 3);
+    this.fetchImpl = options.fetchImpl ?? ((...args) => fetch(...args));
+    if (options.initialMetadata) this.applyMetadata(options.initialMetadata);
   }
 
   get label(): string {
@@ -443,42 +632,43 @@ export class GrampsApiDataSource implements DataSource<'hub'> {
   }
 
   private applyMetadata(meta: GrampsMetadataResponse): void {
+    if (!meta || typeof meta !== 'object' || Array.isArray(meta))
+      throw new Error('Invalid Gramps metadata');
     const title = meta.tree_name?.trim() || meta.database?.title?.trim();
     if (title) this._label = title;
     const count = meta.person_count ?? meta.database?.counts?.people;
     if (typeof count === 'number' && Number.isFinite(count)) this.personCount = count;
-    if (meta.default_root_id && !this.discoveredDefaultRootId) {
-      this.discoveredDefaultRootId = meta.default_root_id;
+    if (meta.default_root_id?.trim()) this.discoveredDefaultRootId = meta.default_root_id.trim();
+    this.metadataLoaded = true;
+  }
+
+  async loadMetadata(options?: DataSourceQueryOptions): Promise<void> {
+    throwIfCancelled(options?.signal);
+    if (this.metadataLoaded) return;
+    try {
+      this.applyMetadata(
+        await this.fetchJson<GrampsMetadataResponse>('/metadata/', options?.signal),
+      );
+    } catch (error) {
+      if (!isMissing(error)) throw error;
+      this.metadataLoaded = true; // The endpoint is optional.
     }
   }
 
   async getDefaultRootPersonId(options?: DataSourceQueryOptions): Promise<string | null> {
+    throwIfCancelled(options?.signal);
     if (this.preferredRootId) return this.preferredRootId;
-    if (!this.metadataLoaded) {
-      this.metadataLoaded = true;
-      try {
-        const meta = await this.fetchJson<GrampsMetadataResponse>('/metadata/', options?.signal);
-        if (meta) this.applyMetadata(meta);
-      } catch {
-        // optional
-      }
-    }
+    await this.loadMetadata(options);
     if (this.discoveredDefaultRootId !== undefined) return this.discoveredDefaultRootId;
-    try {
-      const list = await this.fetchJson<GrampsPerson[]>(
-        '/people/?pagesize=1&profile=self',
-        options?.signal,
-      );
-      if (Array.isArray(list) && list.length > 0) {
-        this.ingestPerson(list[0]!);
-        this.discoveredDefaultRootId = this.canonicalPersonId(list[0]!);
-        return this.discoveredDefaultRootId;
-      }
-    } catch {
-      // ignore
-    }
-    this.discoveredDefaultRootId = null;
-    return null;
+    const list = await this.fetchJson<GrampsPerson[]>(
+      '/people/?pagesize=1&profile=self',
+      options?.signal,
+    );
+    validateList(list);
+    const first = list[0];
+    if (first) this.ingestPerson(first);
+    this.discoveredDefaultRootId = first ? this.canonicalPersonId(first) : null;
+    return this.discoveredDefaultRootId;
   }
 
   async getPeople(
@@ -486,6 +676,11 @@ export class GrampsApiDataSource implements DataSource<'hub'> {
     options?: DataSourceQueryOptions,
   ): Promise<SubgraphResponse<HubData>> {
     const depth = Math.max(0, params.depth ?? 0);
+    const includeParents = Boolean(params.includeParents);
+    const includeSpouses = Boolean(params.includeSpouses);
+    const includeChildren = Boolean(params.includeChildren);
+    const includeSiblings = Boolean(params.includeSiblings);
+
     const visitedPeople = new Set<string>();
     const visitedFamilies = new Set<string>();
     let frontier = new Set<string>();
@@ -499,61 +694,90 @@ export class GrampsApiDataSource implements DataSource<'hub'> {
     }
 
     for (let step = 0; step < depth && frontier.size > 0; step++) {
-      const famHandles = new Set<string>();
-      for (const h of frontier) {
-        const p = this.peopleByHandle.get(h);
-        if (!p) continue;
-        if (params.includeParents || params.includeSiblings) {
-          for (const fh of p.parent_family_list ?? []) famHandles.add(fh);
+      const nextFrontier = new Set<string>();
+      const familyHandlesToLoad = new Set<string>();
+
+      for (const handle of frontier) {
+        const person = this.peopleByHandle.get(handle);
+        if (!person) continue;
+        if (includeParents || includeSiblings) {
+          for (const fh of person.parent_family_list ?? []) {
+            familyHandlesToLoad.add(fh);
+          }
         }
-        if (params.includeSpouses || params.includeChildren) {
-          for (const fh of p.family_list ?? []) famHandles.add(fh);
+        if (includeSpouses || includeChildren) {
+          for (const fh of person.family_list ?? []) {
+            familyHandlesToLoad.add(fh);
+          }
         }
       }
-      const fams = await this.loadFamilies([...famHandles], options?.signal);
-      const nextPersonHandles = new Set<string>();
-      for (const fam of fams) {
+
+      const loadedFamilies = await this.loadFamilies([...familyHandlesToLoad], options?.signal);
+      const personHandlesToLoad = new Set<string>();
+
+      for (const fam of loadedFamilies) {
         visitedFamilies.add(fam.handle);
-        const isParent = (fam.child_ref_list ?? []).some((c) => frontier.has(c.ref));
-        const isSpouse =
+        const isParentFamOfFrontier = (fam.child_ref_list ?? []).some((c) => frontier.has(c.ref));
+        const isSpouseFamOfFrontier =
           (fam.father_handle ? frontier.has(fam.father_handle) : false) ||
           (fam.mother_handle ? frontier.has(fam.mother_handle) : false);
-        if (isParent) {
-          if (params.includeParents) {
-            if (fam.father_handle && !visitedPeople.has(fam.father_handle))
-              nextPersonHandles.add(fam.father_handle);
-            if (fam.mother_handle && !visitedPeople.has(fam.mother_handle))
-              nextPersonHandles.add(fam.mother_handle);
+
+        if (isParentFamOfFrontier) {
+          if (includeParents) {
+            if (fam.father_handle && !visitedPeople.has(fam.father_handle)) {
+              personHandlesToLoad.add(fam.father_handle);
+            }
+            if (fam.mother_handle && !visitedPeople.has(fam.mother_handle)) {
+              personHandlesToLoad.add(fam.mother_handle);
+            }
           }
-          if (params.includeSiblings) {
+          if (includeSiblings) {
             for (const c of fam.child_ref_list ?? []) {
-              if (!visitedPeople.has(c.ref)) nextPersonHandles.add(c.ref);
+              if (!visitedPeople.has(c.ref)) personHandlesToLoad.add(c.ref);
             }
           }
         }
-        if (isSpouse) {
-          if (params.includeSpouses) {
-            if (fam.father_handle && !visitedPeople.has(fam.father_handle))
-              nextPersonHandles.add(fam.father_handle);
-            if (fam.mother_handle && !visitedPeople.has(fam.mother_handle))
-              nextPersonHandles.add(fam.mother_handle);
+
+        if (isSpouseFamOfFrontier) {
+          if (includeSpouses) {
+            if (fam.father_handle && !visitedPeople.has(fam.father_handle)) {
+              personHandlesToLoad.add(fam.father_handle);
+            }
+            if (fam.mother_handle && !visitedPeople.has(fam.mother_handle)) {
+              personHandlesToLoad.add(fam.mother_handle);
+            }
           }
-          if (params.includeChildren) {
+          if (includeChildren) {
             for (const c of fam.child_ref_list ?? []) {
-              if (!visitedPeople.has(c.ref)) nextPersonHandles.add(c.ref);
+              if (!visitedPeople.has(c.ref)) personHandlesToLoad.add(c.ref);
             }
           }
         }
       }
-      const loaded = await this.loadPeopleByHandles([...nextPersonHandles], options?.signal);
-      const nextFrontier = new Set<string>();
-      for (const p of loaded) {
+
+      const loadedPeople = await this.loadPeopleByHandles(
+        [...personHandlesToLoad],
+        options?.signal,
+      );
+      for (const p of loadedPeople) {
         if (!visitedPeople.has(p.handle)) {
           visitedPeople.add(p.handle);
           nextFrontier.add(p.handle);
         }
       }
+
       frontier = nextFrontier;
+    }
+
+    // Also include families connecting already-visited people when depth === 0 and extended families exist
+    for (const handle of visitedPeople) {
+      const person = this.peopleByHandle.get(handle);
+      if (!person) continue;
+      for (const fh of [...(person.parent_family_list ?? []), ...(person.family_list ?? [])]) {
+        if (this.familiesByHandle.has(fh)) {
+          visitedFamilies.add(fh);
+        }
+      }
     }
 
     return {
@@ -568,43 +792,61 @@ export class GrampsApiDataSource implements DataSource<'hub'> {
     options?: DataSourceQueryOptions,
   ): Promise<SubgraphResponse<HubData>> {
     const root = await this.resolvePerson(params.personId, options?.signal);
-    if (!root) return { format: 'hub', data: { people: [], families: [] }, complete: false };
+    const generations = Math.max(0, params.generations);
+    const graph = root ? await this.walkAncestors(root, generations, options) : null;
+    return {
+      format: 'hub',
+      data: graph
+        ? this.buildHubData(graph.visitedPeople, graph.visitedFamilies)
+        : { people: [], families: [] },
+      complete: false,
+      scope: {
+        rootPersonId: root ? this.canonicalPersonId(root) : params.personId,
+        ancestorGenerations: generations,
+      },
+    };
+  }
+
+  private async walkAncestors(
+    root: GrampsPerson,
+    generations: number,
+    options?: DataSourceQueryOptions,
+  ) {
     const visitedPeople = new Set<string>([root.handle]);
     const visitedFamilies = new Set<string>();
     let frontier = new Set<string>([root.handle]);
 
-    for (let g = 0; g < Math.max(0, params.generations) && frontier.size > 0; g++) {
-      const famHandles = new Set<string>();
-      for (const h of frontier) {
-        for (const fh of this.peopleByHandle.get(h)?.parent_family_list ?? []) famHandles.add(fh);
+    for (let gen = 0; gen < generations && frontier.size > 0; gen++) {
+      const parentFamHandles = new Set<string>();
+      for (const handle of frontier) {
+        const p = this.peopleByHandle.get(handle);
+        for (const fh of p?.parent_family_list ?? []) {
+          parentFamHandles.add(fh);
+        }
       }
-      const fams = await this.loadFamilies([...famHandles], options?.signal);
-      const parentHandles = new Set<string>();
+
+      const fams = await this.loadFamilies([...parentFamHandles], options?.signal);
+      const nextParentHandles = new Set<string>();
       for (const fam of fams) {
         visitedFamilies.add(fam.handle);
-        if (fam.father_handle && !visitedPeople.has(fam.father_handle))
-          parentHandles.add(fam.father_handle);
-        if (fam.mother_handle && !visitedPeople.has(fam.mother_handle))
-          parentHandles.add(fam.mother_handle);
+        if (fam.father_handle && !visitedPeople.has(fam.father_handle)) {
+          nextParentHandles.add(fam.father_handle);
+        }
+        if (fam.mother_handle && !visitedPeople.has(fam.mother_handle)) {
+          nextParentHandles.add(fam.mother_handle);
+        }
       }
-      const parents = await this.loadPeopleByHandles([...parentHandles], options?.signal);
-      const next = new Set<string>();
-      for (const p of parents) {
+
+      const loadedParents = await this.loadPeopleByHandles([...nextParentHandles], options?.signal);
+      const nextFrontier = new Set<string>();
+      for (const p of loadedParents) {
         visitedPeople.add(p.handle);
-        next.add(p.handle);
+        nextFrontier.add(p.handle);
       }
-      frontier = next;
+      frontier = nextFrontier;
     }
 
-    return {
-      format: 'hub',
-      data: this.buildHubData(visitedPeople, visitedFamilies),
-      complete: false,
-      scope: {
-        rootPersonId: this.canonicalPersonId(root),
-        ancestorGenerations: params.generations,
-      },
-    };
+    return { visitedPeople, visitedFamilies };
   }
 
   async getDescendants(
@@ -612,68 +854,98 @@ export class GrampsApiDataSource implements DataSource<'hub'> {
     options?: DataSourceQueryOptions,
   ): Promise<SubgraphResponse<HubData>> {
     const root = await this.resolvePerson(params.personId, options?.signal);
-    if (!root) return { format: 'hub', data: { people: [], families: [] }, complete: false };
+    const generations = Math.max(0, params.generations);
+    const graph = root ? await this.walkDescendants(root, generations, options) : null;
+    return {
+      format: 'hub',
+      data: graph
+        ? this.buildHubData(graph.visitedPeople, graph.visitedFamilies)
+        : { people: [], families: [] },
+      complete: false,
+      scope: {
+        rootPersonId: root ? this.canonicalPersonId(root) : params.personId,
+        descendantGenerations: generations,
+      },
+    };
+  }
+
+  private async walkDescendants(
+    root: GrampsPerson,
+    generations: number,
+    options?: DataSourceQueryOptions,
+  ) {
     const visitedPeople = new Set<string>([root.handle]);
     const visitedFamilies = new Set<string>();
     let frontier = new Set<string>([root.handle]);
 
-    for (let g = 0; g < Math.max(0, params.generations) && frontier.size > 0; g++) {
-      const famHandles = new Set<string>();
-      for (const h of frontier) {
-        for (const fh of this.peopleByHandle.get(h)?.family_list ?? []) famHandles.add(fh);
-      }
-      const fams = await this.loadFamilies([...famHandles], options?.signal);
-      const spouses = new Set<string>();
-      const children = new Set<string>();
-      for (const fam of fams) {
-        visitedFamilies.add(fam.handle);
-        if (fam.father_handle && !visitedPeople.has(fam.father_handle))
-          spouses.add(fam.father_handle);
-        if (fam.mother_handle && !visitedPeople.has(fam.mother_handle))
-          spouses.add(fam.mother_handle);
-        for (const c of fam.child_ref_list ?? []) {
-          if (!visitedPeople.has(c.ref)) children.add(c.ref);
+    for (let gen = 0; gen < generations && frontier.size > 0; gen++) {
+      const spouseFamHandles = new Set<string>();
+      for (const handle of frontier) {
+        const p = this.peopleByHandle.get(handle);
+        for (const fh of p?.family_list ?? []) {
+          spouseFamHandles.add(fh);
         }
       }
-      for (const s of await this.loadPeopleByHandles([...spouses], options?.signal)) {
+
+      const fams = await this.loadFamilies([...spouseFamHandles], options?.signal);
+      const spouseHandles = new Set<string>();
+      const childHandles = new Set<string>();
+      for (const fam of fams) {
+        visitedFamilies.add(fam.handle);
+        if (fam.father_handle && !visitedPeople.has(fam.father_handle)) {
+          spouseHandles.add(fam.father_handle);
+        }
+        if (fam.mother_handle && !visitedPeople.has(fam.mother_handle)) {
+          spouseHandles.add(fam.mother_handle);
+        }
+        for (const c of fam.child_ref_list ?? []) {
+          if (!visitedPeople.has(c.ref)) childHandles.add(c.ref);
+        }
+      }
+
+      const loadedSpouses = await this.loadPeopleByHandles([...spouseHandles], options?.signal);
+      for (const s of loadedSpouses) {
         visitedPeople.add(s.handle);
       }
-      const next = new Set<string>();
-      for (const c of await this.loadPeopleByHandles([...children], options?.signal)) {
+
+      const loadedChildren = await this.loadPeopleByHandles([...childHandles], options?.signal);
+      const nextFrontier = new Set<string>();
+      for (const c of loadedChildren) {
         visitedPeople.add(c.handle);
-        next.add(c.handle);
+        nextFrontier.add(c.handle);
       }
-      frontier = next;
+      frontier = nextFrontier;
     }
 
-    return {
-      format: 'hub',
-      data: this.buildHubData(visitedPeople, visitedFamilies),
-      complete: false,
-      scope: {
-        rootPersonId: this.canonicalPersonId(root),
-        descendantGenerations: params.generations,
-      },
-    };
+    return { visitedPeople, visitedFamilies };
   }
 
   async getAll(
     options?: DataSourceQueryOptions & { rootPersonId?: string },
   ): Promise<SubgraphResponse<HubData>> {
     const rootId = options?.rootPersonId ?? (await this.getDefaultRootPersonId(options));
-    if (!rootId) return { format: 'hub', data: { people: [], families: [] }, complete: false };
+    if (!rootId) {
+      return { format: 'hub', data: { people: [], families: [] }, complete: false };
+    }
+
+    const root = await this.resolvePerson(rootId, options?.signal);
+    if (!root) return { format: 'hub', data: { people: [], families: [] }, complete: false };
     const [anc, desc] = await Promise.all([
-      this.getAncestors({ personId: rootId, generations: 4 }, options),
-      this.getDescendants({ personId: rootId, generations: 3 }, options),
+      this.walkAncestors(root, this.defaultGetAllAncestors, options),
+      this.walkDescendants(root, this.defaultGetAllDescendants, options),
     ]);
+    // Resolve every edge against the same final ID map, regardless of fetch order.
     return {
       format: 'hub',
-      data: mergeHubData(anc.data, desc.data),
+      data: this.buildHubData(
+        new Set([...anc.visitedPeople, ...desc.visitedPeople]),
+        new Set([...anc.visitedFamilies, ...desc.visitedFamilies]),
+      ),
       complete: false,
       scope: {
-        rootPersonId: anc.scope?.rootPersonId ?? rootId,
-        ancestorGenerations: 4,
-        descendantGenerations: 3,
+        rootPersonId: this.canonicalPersonId(root),
+        ancestorGenerations: this.defaultGetAllAncestors,
+        descendantGenerations: this.defaultGetAllDescendants,
         truncated: true,
         reason: 'gramps_bounded_neighborhood',
       },
@@ -682,222 +954,323 @@ export class GrampsApiDataSource implements DataSource<'hub'> {
 
   async getMedia(mediaId: string, options?: DataSourceQueryOptions): Promise<MediaAsset | null> {
     const { handle, rect } = parseMediaRefId(mediaId);
-    const enc = encodeURIComponent(handle);
-    const urls = rect
-      ? [
-          `${this.apiBaseUrl}/media/${enc}/cropped/${rect[0]}/${rect[1]}/${rect[2]}/${rect[3]}`,
-          `${this.apiBaseUrl}/media/${enc}/file`,
-        ]
-      : [`${this.apiBaseUrl}/media/${enc}/file`];
+    const encodedHandle = encodeURIComponent(handle);
+    const urls: string[] = [];
+    if (rect) {
+      urls.push(
+        `${this.apiBaseUrl}/media/${encodedHandle}/cropped/${rect[0]}/${rect[1]}/${rect[2]}/${rect[3]}`,
+      );
+    }
+    urls.push(`${this.apiBaseUrl}/media/${encodedHandle}/file`);
 
     for (const url of urls) {
       try {
-        const resp = await this.fetchImpl(url, { signal: options?.signal });
+        const resp = await this.fetchImpl(url, {
+          headers: this.buildHeaders(),
+          signal: options?.signal,
+        });
         if (!resp.ok) continue;
         const mimeType =
           resp.headers.get('content-type')?.split(';')[0]?.trim() ||
           this.mediaByHandle.get(handle)?.mime ||
           'application/octet-stream';
-        return { mimeType, data: await resp.arrayBuffer() };
+        const data = await resp.arrayBuffer();
+        return { mimeType, data };
       } catch (err) {
-        if (options?.signal?.aborted) throw err;
+        throwIfCancelled(options?.signal, err);
       }
     }
     return null;
   }
 
   getPersonUrl(personId: string): string | null {
-    const t = personId.trim();
-    return t ? this.personUrlTemplate.replace('{id}', encodeURIComponent(t)) : null;
+    const trimmed = personId.trim();
+    if (!trimmed || !this.personUrlTemplate) return null;
+    const link = this.personUrlTemplate.replace('{id}', encodeURIComponent(trimmed));
+    return this.isPublicLink(link) ? link : null;
+  }
+
+  private isPublicLink(path: string): boolean {
+    try {
+      const url = new URL(path);
+      return (
+        ['http:', 'https:'].includes(url.protocol) &&
+        !isLoopbackHostname(url.hostname) &&
+        url.hostname !== 'gramps.invalid'
+      );
+    } catch {
+      return false;
+    }
   }
 
   getPersonWebLinks(personId: string): string[] {
-    const h = this.handleByPersonId.get(personId) ?? personId;
-    const p = this.peopleByHandle.get(h);
+    const handle = this.handleByPersonId.get(personId) ?? personId;
+    const person = this.peopleByHandle.get(handle);
+    if (!person?.urls) return [];
     const links: string[] = [];
-    for (const u of p?.urls ?? []) {
+    for (const u of person.urls) {
       const path = u.path?.trim();
-      if (path && /^https?:\/\//i.test(path) && !links.includes(path)) links.push(path);
+      if (path && this.isPublicLink(path) && !links.includes(path)) {
+        links.push(path);
+      }
     }
     return links;
   }
 
   getSearchablePeople(): SearchCandidate[] {
-    return [...this.peopleByHandle.values()].map((p) => this.toSearchCandidate(p, 'local'));
+    const out: SearchCandidate[] = [];
+    for (const person of this.peopleByHandle.values()) {
+      out.push(this.personToSearchCandidate(person, 'local'));
+    }
+    return out;
   }
 
   async searchRemote(query: string, options?: DataSourceQueryOptions): Promise<SearchCandidate[]> {
-    const q = query.trim();
-    if (!q) return [];
-    const params = new URLSearchParams({ query: q, pagesize: '25', profile: 'self' });
-    const hits = await this.fetchJson<GrampsPerson[]>(
+    const trimmed = query.trim();
+    if (!trimmed) return [];
+    const params = new URLSearchParams({
+      query: trimmed,
+      pagesize: '25',
+      profile: 'self',
+    });
+    const results = await this.fetchJson<GrampsPerson[]>(
       `/people/?${params.toString()}`,
       options?.signal,
     );
-    if (!Array.isArray(hits)) return [];
-    return hits.map((p) => {
-      this.ingestPerson(p);
-      return this.toSearchCandidate(p, 'remote');
-    });
+    validateList(results);
+    const candidates: SearchCandidate[] = [];
+    for (const person of results) {
+      this.ingestPerson(person);
+      candidates.push(
+        this.personToSearchCandidate(this.peopleByHandle.get(person.handle)!, 'remote'),
+      );
+    }
+    return candidates;
   }
 
   dispose(): void {
+    this.pending.clear();
+    this.detailed.clear();
     this.peopleByHandle.clear();
     this.handleByPersonId.clear();
     this.familiesByHandle.clear();
+    this.handleByFamilyId.clear();
     this.eventsByHandle.clear();
     this.placesByHandle.clear();
     this.notesByHandle.clear();
     this.mediaByHandle.clear();
   }
 
+  // -------------------------------------------------------------------------
+  // Internal HTTP + Cache Helpers
+  // -------------------------------------------------------------------------
+
+  private buildHeaders(): Record<string, string> {
+    const headers: Record<string, string> = { Accept: 'application/json' };
+    if (this.authToken) {
+      headers['Authorization'] = `Bearer ${this.authToken}`;
+    }
+    return headers;
+  }
+
   private async fetchJson<T>(path: string, signal?: AbortSignal): Promise<T> {
-    const url = `${this.apiBaseUrl}${path}`;
-    const resp = await this.fetchImpl(url, { headers: { Accept: 'application/json' }, signal });
-    if (!resp.ok) throw new Error(`HTTP ${resp.status} ${resp.statusText} loading ${url}`);
-    return (await resp.json()) as T;
+    const url = `${this.apiBaseUrl}${path.startsWith('/') ? path : `/${path}`}`;
+    let resp: Response;
+    throwIfCancelled(signal);
+    try {
+      resp = await this.fetchImpl(url, { headers: this.buildHeaders(), signal });
+    } catch (error) {
+      throwIfCancelled(signal, error);
+      throw new Error('Gramps request failed');
+    }
+    throwIfCancelled(signal);
+    if (!resp.ok) {
+      const code =
+        resp.status === 404
+          ? 'NOT_FOUND'
+          : [401, 403].includes(resp.status)
+            ? 'FORBIDDEN'
+            : 'HTTP_ERROR';
+      throw Object.assign(new Error(`Gramps HTTP ${resp.status}`), { status: resp.status, code });
+    }
+    try {
+      const result = await resp.json();
+      throwIfCancelled(signal);
+      return result as T;
+    } catch (error) {
+      throwIfCancelled(signal, error);
+      throw new Error('Invalid Gramps JSON');
+    }
   }
 
-  private canonicalPersonId(p: GrampsPerson): string {
-    return p.gramps_id?.trim() || p.handle;
+  private canonicalPersonId(person: GrampsPerson): string {
+    return person.gramps_id?.trim() || person.handle;
   }
 
-  private canonicalFamilyId(f: GrampsFamily): string {
-    return f.gramps_id?.trim() || f.handle;
+  private canonicalFamilyId(family: GrampsFamily): string {
+    return family.gramps_id?.trim() || family.handle;
   }
 
   private ingestExtended(ext: GrampsExtendedPayload | undefined): void {
     if (!ext) return;
-    for (const e of ext.events ?? []) if (e.handle) this.eventsByHandle.set(e.handle, e);
-    for (const pl of ext.places ?? []) if (pl.handle) this.placesByHandle.set(pl.handle, pl);
-    for (const n of ext.notes ?? []) if (n.handle) this.notesByHandle.set(n.handle, n);
-    for (const m of ext.media ?? []) if (m.handle) this.mediaByHandle.set(m.handle, m);
+    for (const e of ext.events ?? []) {
+      if (e.handle) this.eventsByHandle.set(e.handle, e);
+    }
+    for (const pl of ext.places ?? []) {
+      if (pl.handle) this.placesByHandle.set(pl.handle, pl);
+    }
+    for (const n of ext.notes ?? []) {
+      if (n.handle) this.notesByHandle.set(n.handle, n);
+    }
+    for (const m of ext.media ?? []) {
+      if (m.handle) this.mediaByHandle.set(m.handle, m);
+    }
     for (const f of [...(ext.families ?? []), ...(ext.parent_families ?? [])]) {
       if (f.handle) this.ingestFamily(f);
     }
-    for (const p of ext.people ?? []) if (p.handle) this.ingestPerson(p);
+    for (const p of ext.people ?? []) {
+      if (p.handle) this.ingestPerson(p);
+    }
   }
 
-  private ingestPerson(p: GrampsPerson): void {
-    if (!p.handle) return;
-    const prev = this.peopleByHandle.get(p.handle);
-    const merged: GrampsPerson = prev
+  private ingestPerson(person: GrampsPerson): void {
+    if (!person.handle || this.detailed.has(person.handle)) return;
+    const existing = this.peopleByHandle.get(person.handle);
+    // Preserve richer existing record when a minimal profile-only search hit arrives
+    const merged: GrampsPerson = existing
       ? {
-          ...prev,
-          ...p,
-          family_list: p.family_list ?? prev.family_list,
-          parent_family_list: p.parent_family_list ?? prev.parent_family_list,
-          event_ref_list: p.event_ref_list ?? prev.event_ref_list,
-          media_list: p.media_list ?? prev.media_list,
-          note_list: p.note_list ?? prev.note_list,
-          attribute_list: p.attribute_list ?? prev.attribute_list,
-          urls: p.urls ?? prev.urls,
+          ...existing,
+          ...person,
+          family_list: person.family_list ?? existing.family_list,
+          parent_family_list: person.parent_family_list ?? existing.parent_family_list,
+          event_ref_list: person.event_ref_list ?? existing.event_ref_list,
+          media_list: person.media_list ?? existing.media_list,
+          note_list: person.note_list ?? existing.note_list,
+          attribute_list: person.attribute_list ?? existing.attribute_list,
+          urls: person.urls ?? existing.urls,
         }
-      : p;
+      : person;
     this.peopleByHandle.set(merged.handle, merged);
     this.handleByPersonId.set(merged.handle, merged.handle);
-    if (merged.gramps_id) this.handleByPersonId.set(merged.gramps_id.trim(), merged.handle);
-    if (p.extended) this.ingestExtended(p.extended);
+    if (merged.gramps_id) {
+      this.handleByPersonId.set(merged.gramps_id.trim(), merged.handle);
+    }
+    if (person.extended) {
+      this.ingestExtended(person.extended);
+    }
   }
 
-  private ingestFamily(f: GrampsFamily): void {
-    if (!f.handle) return;
-    this.familiesByHandle.set(f.handle, f);
-    if (f.extended) this.ingestExtended(f.extended);
+  private ingestFamily(family: GrampsFamily): void {
+    if (!family.handle) return;
+    this.familiesByHandle.set(family.handle, family);
+    this.handleByFamilyId.set(family.handle, family.handle);
+    if (family.gramps_id) {
+      this.handleByFamilyId.set(family.gramps_id.trim(), family.handle);
+    }
+    if (family.extended) {
+      this.ingestExtended(family.extended);
+    }
   }
 
-  private async resolvePerson(key: string, signal?: AbortSignal): Promise<GrampsPerson | null> {
-    const k = key.trim();
-    if (!k) return null;
-    const cachedH = this.handleByPersonId.get(k);
-    if (cachedH) {
-      const c = this.peopleByHandle.get(cachedH);
-      if (c && c.family_list !== undefined) return c;
-    }
+  private async resolvePerson(
+    idOrHandle: string,
+    signal?: AbortSignal,
+    byHandle = false,
+  ): Promise<GrampsPerson | null> {
+    throwIfCancelled(signal);
+    const key = idOrHandle.trim();
+    if (!key) return null;
+    const handle = byHandle ? key : this.handleByPersonId.get(key);
+    if (handle && this.detailed.has(handle)) return this.peopleByHandle.get(handle)!;
+    const requestKey = handle ? `handle:${handle}` : `id:${key}`;
+    const requests = this.pending.get(signal) ?? new Map<string, Promise<GrampsPerson | null>>();
+    const pending = requests.get(requestKey);
+    if (pending) return pending;
+    this.pending.set(signal, requests);
+    const request = this.fetchPerson(handle ?? key, !!handle, signal);
+    requests.set(requestKey, request);
     try {
-      const byId = await this.fetchJson<GrampsPerson[]>(
-        `/people/?gramps_id=${encodeURIComponent(k)}&extend=all&profile=self`,
-        signal,
-      );
-      if (Array.isArray(byId) && byId.length > 0) {
-        this.ingestPerson(byId[0]!);
-        return this.peopleByHandle.get(byId[0]!.handle) ?? null;
-      }
-    } catch (err) {
-      if (signal?.aborted) throw err;
+      return await request;
+    } finally {
+      requests.delete(requestKey);
+      if (!requests.size) this.pending.delete(signal);
     }
-    try {
-      const byH = await this.fetchJson<GrampsPerson>(
-        `/people/${encodeURIComponent(k)}?extend=all&profile=self`,
-        signal,
-      );
-      if (byH?.handle) {
-        this.ingestPerson(byH);
-        return this.peopleByHandle.get(byH.handle) ?? null;
+  }
+
+  private async fetchPerson(
+    key: string,
+    byHandle: boolean,
+    signal?: AbortSignal,
+  ): Promise<GrampsPerson | null> {
+    const encoded = encodeURIComponent(key);
+    let person: GrampsPerson | undefined;
+    if (!byHandle) {
+      try {
+        const list = await this.fetchJson<GrampsPerson[]>(
+          `/people/?gramps_id=${encoded}&extend=all&profile=self`,
+          signal,
+        );
+        validateList(list);
+        person = list[0];
+      } catch (error) {
+        if (!isMissing(error)) throw error;
       }
-    } catch (err) {
-      if (signal?.aborted) throw err;
     }
-    return cachedH ? (this.peopleByHandle.get(cachedH) ?? null) : null;
+    if (!person) {
+      try {
+        person = await this.fetchJson<GrampsPerson>(
+          `/people/${encoded}?extend=all&profile=self`,
+          signal,
+        );
+        if (person?.handle !== key) throw new Error('Invalid Gramps person');
+      } catch (error) {
+        if (isMissing(error)) return null;
+        throw error;
+      }
+    }
+    this.ingestPerson(person);
+    this.detailed.add(person.handle);
+    return this.peopleByHandle.get(person.handle)!;
   }
 
   private async loadPeopleByHandles(
     handles: string[],
     signal?: AbortSignal,
   ): Promise<GrampsPerson[]> {
-    const out: GrampsPerson[] = [];
-    const missing: string[] = [];
-    for (const h of handles) {
-      const c = this.peopleByHandle.get(h);
-      if (c && c.family_list !== undefined) out.push(c);
-      else missing.push(h);
-    }
-    await Promise.all(
-      missing.map(async (h) => {
-        try {
-          const p = await this.fetchJson<GrampsPerson>(
-            `/people/${encodeURIComponent(h)}?extend=all&profile=self`,
-            signal,
-          );
-          if (p?.handle) {
-            this.ingestPerson(p);
-            const stored = this.peopleByHandle.get(p.handle);
-            if (stored) out.push(stored);
-          }
-        } catch (err) {
-          if (signal?.aborted) throw err;
-        }
-      }),
-    );
-    return out;
+    const people = await Promise.all(handles.map((h) => this.resolvePerson(h, signal, true)));
+    return people.filter((p): p is GrampsPerson => p !== null);
   }
 
   private async loadFamilies(handles: string[], signal?: AbortSignal): Promise<GrampsFamily[]> {
-    const out: GrampsFamily[] = [];
-    const missing: string[] = [];
-    for (const h of handles) {
-      const c = this.familiesByHandle.get(h);
-      if (c) out.push(c);
-      else missing.push(h);
-    }
-    await Promise.all(
-      missing.map(async (h) => {
+    const families = await Promise.all(
+      handles.map(async (h) => {
+        const cached = this.familiesByHandle.get(h);
+        if (cached) return cached;
         try {
-          const f = await this.fetchJson<GrampsFamily>(
+          const family = await this.fetchJson<GrampsFamily>(
             `/families/${encodeURIComponent(h)}?extend=all`,
             signal,
           );
-          if (f?.handle) {
-            this.ingestFamily(f);
-            const stored = this.familiesByHandle.get(f.handle);
-            if (stored) out.push(stored);
-          }
-        } catch (err) {
-          if (signal?.aborted) throw err;
+          if (family?.handle !== h) throw new Error('Invalid Gramps family');
+          this.ingestFamily(family);
+          return family;
+        } catch (error) {
+          if (isMissing(error)) return null;
+          throw error;
         }
       }),
     );
-    return out;
+    return families.filter((f): f is GrampsFamily => f !== null);
+  }
+
+  private personIdForHandle(handle: string): string {
+    const p = this.peopleByHandle.get(handle);
+    return p ? this.canonicalPersonId(p) : handle;
+  }
+
+  private familyIdForHandle(handle: string): string {
+    const f = this.familiesByHandle.get(handle);
+    return f ? this.canonicalFamilyId(f) : handle;
   }
 
   private buildHubData(personHandles: Set<string>, familyHandles: Set<string>): HubData {
@@ -908,64 +1281,70 @@ export class GrampsApiDataSource implements DataSource<'hub'> {
     const usedNotes = new Map<string, HubNote>();
     const usedMedia = new Map<string, HubMedia>();
 
-    const collectNote = (nh: string): string | undefined => {
-      const raw = this.notesByHandle.get(nh);
+    const collectNote = (noteHandle: string): string | undefined => {
+      const raw = this.notesByHandle.get(noteHandle);
       if (!raw) return undefined;
-      if (!usedNotes.has(nh)) {
+      if (!usedNotes.has(noteHandle)) {
         const text = typeof raw.text === 'string' ? raw.text : (raw.text?.string ?? '');
         const type = extractTypeString(raw.type) || undefined;
-        usedNotes.set(nh, { id: raw.gramps_id?.trim() || nh, text, ...(type ? { type } : {}) });
+        usedNotes.set(noteHandle, {
+          id: raw.gramps_id?.trim() || noteHandle,
+          text,
+          ...(type ? { type } : {}),
+        });
       }
-      return usedNotes.get(nh)!.id;
+      return usedNotes.get(noteHandle)!.id;
     };
 
-    const collectPlace = (ph: string): HubPlace | undefined => {
-      const raw = this.placesByHandle.get(ph);
+    const collectPlace = (placeHandle: string): HubPlace | undefined => {
+      const raw = this.placesByHandle.get(placeHandle);
       if (!raw) return undefined;
-      if (!usedPlaces.has(ph)) {
+      if (!usedPlaces.has(placeHandle)) {
         const name =
           raw.title?.trim() ||
           (typeof raw.name === 'string' ? raw.name : raw.name?.value)?.trim() ||
-          ph;
+          placeHandle;
         const lat = raw.lat !== undefined && raw.lat !== '' ? Number(raw.lat) : NaN;
         const lng = raw.long !== undefined && raw.long !== '' ? Number(raw.long) : NaN;
-        usedPlaces.set(ph, {
-          id: raw.gramps_id?.trim() || ph,
+        usedPlaces.set(placeHandle, {
+          id: raw.gramps_id?.trim() || placeHandle,
           name,
           ...(raw.title?.trim() ? { title: raw.title.trim() } : {}),
           ...(Number.isFinite(lat) && Number.isFinite(lng) ? { coordinates: { lat, lng } } : {}),
         });
       }
-      return usedPlaces.get(ph);
+      return usedPlaces.get(placeHandle);
     };
 
     const collectMedia = (ref: GrampsMediaRef): string => {
-      const id = encodeMediaRefId(ref);
+      const encodedId = encodeMediaRefId(ref);
       const raw = this.mediaByHandle.get(ref.ref);
-      if (!usedMedia.has(id)) {
-        usedMedia.set(id, {
-          id,
+      if (!usedMedia.has(encodedId)) {
+        usedMedia.set(encodedId, {
+          id: encodedId,
           ...(raw?.desc?.trim() ? { title: raw.desc.trim() } : {}),
           ...(raw?.mime?.trim() ? { mimeType: raw.mime.trim() } : {}),
           ...(raw?.path?.trim() ? { filename: raw.path.trim() } : {}),
         });
       }
-      return id;
+      return encodedId;
     };
 
-    const collectEvent = (ref: GrampsEventRef): string | undefined => {
-      const raw = this.eventsByHandle.get(ref.ref);
+    const collectEvent = (eventRef: GrampsEventRef): string | undefined => {
+      const raw = this.eventsByHandle.get(eventRef.ref);
       if (!raw) return undefined;
-      const eid = raw.gramps_id?.trim() || raw.handle;
-      if (!usedEvents.has(eid)) {
+      const eventId = raw.gramps_id?.trim() || raw.handle;
+      if (!usedEvents.has(eventId)) {
         const rawType = extractTypeString(raw.type);
         const type = normalizeEventType(rawType);
         const date = parseGrampsDate(raw.date);
         const place = raw.place ? collectPlace(raw.place) : undefined;
-        const notes = (raw.note_list ?? []).map(collectNote).filter((x): x is string => Boolean(x));
+        const notes = (raw.note_list ?? [])
+          .map(collectNote)
+          .filter((id): id is string => Boolean(id));
         const mediaIds = (raw.media_list ?? []).map(collectMedia);
-        usedEvents.set(eid, {
-          id: eid,
+        usedEvents.set(eventId, {
+          id: eventId,
           type,
           ...(rawType && rawType !== type ? { label: rawType } : {}),
           ...(date ? { date } : {}),
@@ -975,46 +1354,78 @@ export class GrampsApiDataSource implements DataSource<'hub'> {
           ...(mediaIds.length > 0 ? { mediaIds } : {}),
         });
       }
-      return eid;
+      return eventId;
     };
 
-    for (const h of personHandles) {
-      const raw = this.peopleByHandle.get(h);
+    for (const handle of personHandles) {
+      const raw = this.peopleByHandle.get(handle);
       if (!raw) continue;
       const id = this.canonicalPersonId(raw);
-      const events = (raw.event_ref_list ?? [])
-        .map(collectEvent)
-        .filter((x): x is string => Boolean(x));
+      const primaryName = grampsNameToHub(raw.primary_name, raw.profile);
+      const alternateNames = (raw.alternate_names ?? []).map((n) => grampsNameToHub(n));
+      const events: string[] = [];
+      const participation: HubAttribute[] = [];
+      for (const ref of raw.event_ref_list ?? []) {
+        const role = participationRole(ref);
+        const eventId = collectEvent(ref);
+        if (role) participation.push({ type: `GRAMPS_ROLE:${role}`, value: eventId ?? ref.ref });
+        else if (eventId) events.push(eventId);
+      }
       const mediaIds = (raw.media_list ?? []).map(collectMedia);
-      const notes = (raw.note_list ?? []).map(collectNote).filter((x): x is string => Boolean(x));
+      const notes = (raw.note_list ?? [])
+        .map(collectNote)
+        .filter((nid): nid is string => Boolean(nid));
       const attributes: HubAttribute[] = (raw.attribute_list ?? [])
-        .map((a) => ({ type: extractTypeString(a.type) || 'ATTR', value: (a.value ?? '').trim() }))
+        .map((a) => ({
+          type:
+            extractTypeString(a.type).toLowerCase() === 'occupation'
+              ? 'OCCU'
+              : extractTypeString(a.type) || 'ATTR',
+          value: (a.value ?? '').trim(),
+        }))
         .filter((a) => a.value.length > 0);
+      attributes.push(...participation);
       const externalLinks: ExternalLink[] = [];
       const profileUrl = this.getPersonUrl(id);
-      if (profileUrl) externalLinks.push({ label: 'Gramps', url: profileUrl });
+      if (profileUrl) {
+        externalLinks.push({ label: 'Gramps', url: profileUrl });
+      }
       for (const u of raw.urls ?? []) {
         const path = u.path?.trim();
-        if (path && /^https?:\/\//i.test(path)) {
-          externalLinks.push({ ...(u.desc?.trim() ? { label: u.desc.trim() } : {}), url: path });
+        if (path && this.isPublicLink(path)) {
+          externalLinks.push({
+            ...(u.desc?.trim() ? { label: u.desc.trim() } : {}),
+            url: path,
+          });
         }
       }
+
+      // Hub pedigree is family-wide. Do not collapse differing or incomplete
+      // per-parent relationships into a claim about both parents.
+      const parentFamilyLinks = (raw.parent_family_list ?? []).flatMap((fh) => {
+        const family = this.familiesByHandle.get(fh);
+        const child = family?.child_ref_list?.find((c) => c.ref === handle);
+        if (!family || !child) return [];
+        const relations = [
+          ...(family.father_handle ? [extractTypeString(child.frel).toLowerCase()] : []),
+          ...(family.mother_handle ? [extractTypeString(child.mrel).toLowerCase()] : []),
+        ];
+        const pedigree = relations[0];
+        return pedigree &&
+          ['birth', 'adopted', 'foster'].includes(pedigree) &&
+          relations.every((r) => r === pedigree)
+          ? [{ familyId: this.canonicalFamilyId(family), pedigree }]
+          : [];
+      });
       people.push({
+        ...(parentFamilyLinks.length ? { parentFamilyLinks } : {}),
         id,
-        primaryName: grampsNameToHub(raw.primary_name, raw.profile),
-        ...(raw.alternate_names?.length
-          ? { alternateNames: raw.alternate_names.map((n) => grampsNameToHub(n)) }
-          : {}),
+        primaryName,
+        ...(alternateNames.length > 0 ? { alternateNames } : {}),
         sex: parseGrampsSex(raw.gender),
         events,
-        parentFamilyIds: (raw.parent_family_list ?? []).map((fh) => {
-          const f = this.familiesByHandle.get(fh);
-          return f ? this.canonicalFamilyId(f) : fh;
-        }),
-        spouseFamilyIds: (raw.family_list ?? []).map((fh) => {
-          const f = this.familiesByHandle.get(fh);
-          return f ? this.canonicalFamilyId(f) : fh;
-        }),
+        parentFamilyIds: (raw.parent_family_list ?? []).map((fh) => this.familyIdForHandle(fh)),
+        spouseFamilyIds: (raw.family_list ?? []).map((fh) => this.familyIdForHandle(fh)),
         mediaIds,
         ...(mediaIds[0] ? { primaryMediaId: mediaIds[0] } : {}),
         ...(notes.length > 0 ? { notes } : {}),
@@ -1023,23 +1434,22 @@ export class GrampsApiDataSource implements DataSource<'hub'> {
       });
     }
 
-    for (const h of familyHandles) {
-      const raw = this.familiesByHandle.get(h);
+    for (const handle of familyHandles) {
+      const raw = this.familiesByHandle.get(handle);
       if (!raw) continue;
-      const pId = (ph: string) => {
-        const p = this.peopleByHandle.get(ph);
-        return p ? this.canonicalPersonId(p) : ph;
-      };
       const events = (raw.event_ref_list ?? [])
         .map(collectEvent)
-        .filter((x): x is string => Boolean(x));
-      const notes = (raw.note_list ?? []).map(collectNote).filter((x): x is string => Boolean(x));
+        .filter((eid): eid is string => Boolean(eid));
+      const notes = (raw.note_list ?? [])
+        .map(collectNote)
+        .filter((nid): nid is string => Boolean(nid));
       const mediaIds = (raw.media_list ?? []).map(collectMedia);
+
       families.push({
         id: this.canonicalFamilyId(raw),
-        ...(raw.father_handle ? { partner1Id: pId(raw.father_handle) } : {}),
-        ...(raw.mother_handle ? { partner2Id: pId(raw.mother_handle) } : {}),
-        childIds: (raw.child_ref_list ?? []).map((c) => pId(c.ref)),
+        ...(raw.father_handle ? { partner1Id: this.personIdForHandle(raw.father_handle) } : {}),
+        ...(raw.mother_handle ? { partner2Id: this.personIdForHandle(raw.mother_handle) } : {}),
+        childIds: (raw.child_ref_list ?? []).map((c) => this.personIdForHandle(c.ref)),
         events,
         ...(notes.length > 0 ? { notes } : {}),
         ...(mediaIds.length > 0 ? { mediaIds } : {}),
@@ -1056,101 +1466,147 @@ export class GrampsApiDataSource implements DataSource<'hub'> {
     };
   }
 
-  private toSearchCandidate(p: GrampsPerson, source: 'local' | 'remote'): SearchCandidate {
-    const birthYear = p.profile?.birth?.date
-      ? parseGedcomDateToSimple(p.profile.birth.date)?.year
-      : undefined;
-    const deathYear = p.profile?.death?.date
-      ? parseGedcomDateToSimple(p.profile.death.date)?.year
-      : undefined;
+  private personToSearchCandidate(
+    person: GrampsPerson,
+    source: 'local' | 'remote',
+  ): SearchCandidate {
+    const name = grampsNameToHub(person.primary_name, person.profile).full;
+    let birthYear: number | undefined;
+    let deathYear: number | undefined;
+    let birthPlace: string | undefined;
+
+    if (person.profile?.birth?.date) {
+      birthYear = parseGedcomDateToSimple(person.profile.birth.date)?.year;
+    }
+    if (person.profile?.birth?.place) {
+      birthPlace = person.profile.birth.place;
+    }
+    if (person.profile?.death?.date) {
+      deathYear = parseGedcomDateToSimple(person.profile.death.date)?.year;
+    }
+
+    if (birthYear === undefined || deathYear === undefined) {
+      for (const ref of person.event_ref_list ?? []) {
+        if (participationRole(ref)) continue;
+        const ev = this.eventsByHandle.get(ref.ref);
+        if (!ev) continue;
+        const t = normalizeEventType(extractTypeString(ev.type));
+        if (t === 'BIRT' && birthYear === undefined) {
+          birthYear = parseGrampsDate(ev.date)?.year;
+          if (!birthPlace && ev.place) {
+            const pl = this.placesByHandle.get(ev.place);
+            birthPlace =
+              pl?.title?.trim() ||
+              (typeof pl?.name === 'string' ? pl.name : pl?.name?.value)?.trim() ||
+              undefined;
+          }
+        } else if (t === 'DEAT' && deathYear === undefined) {
+          deathYear = parseGrampsDate(ev.date)?.year;
+        }
+      }
+    }
+
     return {
-      id: this.canonicalPersonId(p),
-      name: grampsNameToHub(p.primary_name, p.profile).full,
+      id: this.canonicalPersonId(person),
+      name,
       ...(birthYear !== undefined ? { birthYear } : {}),
       ...(deathYear !== undefined ? { deathYear } : {}),
-      ...(p.profile?.birth?.place ? { birthPlace: p.profile.birth.place } : {}),
+      ...(birthPlace ? { birthPlace } : {}),
       source,
     };
   }
 }
 
-/**
- * Loads a Gramps DataSource from `baseUrl`:
- * 1. Probes `<baseUrl>/api/metadata/` (Tier 3 Gramps JSON / Gramps Web API).
- * 2. Falls back to `<baseUrl>/tree.ged` (Tier 2 GEDCOM-backed Gramps Desktop bridge),
- *    attaching `getPersonUrl(id) -> <baseUrl>/edit/<id>` for reverse editing.
- */
+export class GrampsApiDataSource extends GrampsDataSource {
+  constructor(options: GrampsDataSourceOptions) {
+    super(options);
+    registerBridge(this, options.baseUrl, options.initialMetadata);
+  }
+  override getPersonUrl(personId: string): string | null {
+    return editUrl(this.id, personId) ?? super.getPersonUrl(personId);
+  }
+  override dispose(): void {
+    releaseBridge(this);
+    super.dispose();
+  }
+}
+
+/** Probe JSON once. A missing endpoint or explicit snapshot declaration
+ * supports GEDCOM; do not silently downgrade on outages or permission errors. */
 export async function loadGrampsDataSource(
   rawBaseUrl: string,
   options?: { rootPersonId?: string | null; fetchImpl?: typeof fetch },
 ): Promise<DataSource> {
   const baseUrl = normalizeGrampsBaseUrl(rawBaseUrl);
   const fetchImpl = options?.fetchImpl ?? ((...args) => fetch(...args));
-
-  // Probe Tier 3 JSON API first
-  const apiBase = /\/api$/i.test(baseUrl) ? baseUrl : `${baseUrl}/api`;
+  const { apiBaseUrl } = normalizeBaseUrl(baseUrl);
+  let resp: Response;
   try {
-    const resp = await fetchImpl(`${apiBase}/metadata/`, {
-      headers: { Accept: 'application/json' },
-    });
-    if (resp.ok) {
-      const contentType = resp.headers.get('content-type') ?? '';
-      if (contentType.includes('application/json')) {
-        const meta = (await resp.json()) as GrampsMetadataResponse;
-        return new GrampsApiDataSource({
-          baseUrl,
-          rootPersonId: options?.rootPersonId,
-          fetchImpl,
-          initialMetadata: meta,
-        });
-      }
+    resp = await fetchImpl(`${apiBaseUrl}/metadata/`, { headers: { Accept: 'application/json' } });
+  } catch (error) {
+    throwIfCancelled(undefined, error);
+    throw new Error('Gramps metadata request failed');
+  }
+  let meta: GrampsMetadataResponse | undefined;
+  if (resp.ok) {
+    if (!resp.headers.get('content-type')?.toLowerCase().includes('application/json'))
+      throw new Error('Invalid Gramps metadata');
+    meta = (await resp.json().catch((error) => {
+      throwIfCancelled(undefined, error);
+      throw new Error('Invalid Gramps metadata');
+    })) as GrampsMetadataResponse;
+    if (!meta || typeof meta !== 'object' || Array.isArray(meta))
+      throw new Error('Invalid Gramps metadata');
+    if (meta.bridge?.version !== 1 || meta.bridge.format !== 'gedcom') {
+      return new GrampsApiDataSource({
+        baseUrl,
+        rootPersonId: options?.rootPersonId,
+        fetchImpl,
+        initialMetadata: meta,
+      });
     }
-  } catch {
-    // Fall through to GEDCOM bridge fallback below
+  } else if (resp.status !== 404) {
+    throw new Error(`Gramps HTTP ${resp.status}`);
   }
 
-  // Fallback to Tier 2 GEDCOM bridge (`<baseUrl>/tree.ged`)
-  const gedcomUrl = `${baseUrl}/tree.ged`;
-  const loaded = await loadGedcomFromUrl({
-    url: gedcomUrl,
+  const { dataSource: inner } = await loadGedcomFromUrl({
+    url: `${baseUrl}/tree.ged`,
     useCorsProxy: false,
     allowCorsProxyFallback: false,
     label: 'Gramps',
     fetchImpl,
+  }).catch((error) => {
+    throwIfCancelled(undefined, error);
+    throw new Error('Gramps snapshot request failed');
   });
-
-  const inner = loaded.dataSource;
-  if (!isLoopbackUrl(baseUrl)) {
-    return inner;
-  }
-
-  // Wrap getPersonUrl so plugins can trigger "Edit in Gramps" via Studio's windowOpener interceptor
-  return {
-    get id() {
-      return `gramps:${baseUrl}`;
-    },
-    get label() {
-      return inner.label;
-    },
-    get nativeFormat() {
-      return inner.nativeFormat;
-    },
-    get isEager() {
-      return inner.isEager;
-    },
-    getSourceInfo: () => ({ ...inner.getSourceInfo(), id: `gramps:${baseUrl}`, label: 'Gramps' }),
+  const id = `gramps:${++nextSourceId}`;
+  const snapshot: DataSource = {
+    id,
+    label: 'Gramps',
+    nativeFormat: inner.nativeFormat,
+    isEager: inner.isEager,
+    getSourceInfo: () => ({ ...inner.getSourceInfo(), id, label: 'Gramps' }),
     getDefaultRootPersonId: () => inner.getDefaultRootPersonId(),
     getPeople: (p, o) => inner.getPeople(p, o),
     getAncestors: (p, o) => inner.getAncestors(p, o),
     getDescendants: (p, o) => inner.getDescendants(p, o),
     getAll: (o) => inner.getAll(o),
-    getMedia: (id, o) => inner.getMedia(id, o),
-    getPersonUrl: (personId) =>
-      personId.trim() ? `${baseUrl}/edit/${encodeURIComponent(personId.trim())}` : null,
-    getPersonWebLinks: (personId) => inner.getPersonWebLinks(personId),
+    getMedia: (mediaId, o) =>
+      inner.getMedia(mediaId, o).catch((error) => {
+        throwIfCancelled(o?.signal, error);
+        throw new Error('Gramps media request failed');
+      }),
+    getPersonUrl: (personId) => editUrl(id, personId),
+    getPersonWebLinks: async (personId) =>
+      (await inner.getPersonWebLinks(personId)).filter((url) => !isLoopbackUrl(url)),
     ...(inner.getSearchablePeople
       ? { getSearchablePeople: () => inner.getSearchablePeople!() }
       : {}),
-    dispose: () => inner.dispose(),
+    dispose: () => {
+      releaseBridge(snapshot);
+      inner.dispose();
+    },
   };
+  registerBridge(snapshot, baseUrl, meta);
+  return snapshot;
 }

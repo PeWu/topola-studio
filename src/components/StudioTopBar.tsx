@@ -204,7 +204,7 @@ export const StudioTopBar = memo(function StudioTopBar({
                 data-testid="btn-brand-home"
                 onClick={onBrandHomeClick}
                 title={t('backToStartScreen')}
-                aria-label={t('backToStartScreen')}
+                aria-label={`${t('appTitle')} — ${t('backToStartScreen')}`}
                 className="flex shrink-0 cursor-pointer items-center gap-2 rounded-lg font-bold tracking-tight text-slate-900 hover:opacity-85 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none dark:text-slate-100"
               >
                 <BrandIcon className="h-8 w-8 shrink-0 rounded-lg shadow-xs" />
@@ -236,33 +236,35 @@ export const StudioTopBar = memo(function StudioTopBar({
 
           {/* Right: Gramps Bridge Controls, Layout Picker, Share, Export, Gear Menu */}
           <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
-            {hasData && isLocalGramps && (
+            {hasData && isLocalGramps && (onToggleGrampsSync || onEditInGramps) && (
               <div
                 data-testid="gramps-bridge-controls"
                 className="flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-1.5 py-1 text-xs dark:border-slate-700 dark:bg-slate-800/80"
               >
-                <span
-                  data-testid="gramps-bridge-status"
-                  title={
-                    grampsBridgeStatus === 'connected'
-                      ? t('grampsStatusConnected')
-                      : grampsBridgeStatus === 'connecting'
-                        ? t('grampsStatusConnecting')
-                        : t('grampsStatusDisconnected')
-                  }
-                  className="inline-flex items-center gap-1.5 px-1 font-medium text-slate-700 dark:text-slate-200"
-                >
+                {grampsBridgeStatus !== 'idle' && (
                   <span
-                    className={`h-2 w-2 rounded-full ${
+                    data-testid="gramps-bridge-status"
+                    title={
                       grampsBridgeStatus === 'connected'
-                        ? 'bg-emerald-500'
+                        ? t('grampsStatusConnected')
                         : grampsBridgeStatus === 'connecting'
-                          ? 'animate-pulse bg-amber-500'
-                          : 'bg-rose-500'
-                    }`}
-                  />
-                  <span className="hidden xl:inline">Gramps</span>
-                </span>
+                          ? t('grampsStatusConnecting')
+                          : t('grampsStatusDisconnected')
+                    }
+                    className="inline-flex items-center gap-1.5 px-1 font-medium text-slate-700 dark:text-slate-200"
+                  >
+                    <span
+                      className={`h-2 w-2 rounded-full ${
+                        grampsBridgeStatus === 'connected'
+                          ? 'bg-emerald-500'
+                          : grampsBridgeStatus === 'connecting'
+                            ? 'animate-pulse bg-amber-500'
+                            : 'bg-rose-500'
+                      }`}
+                    />
+                    <span className="hidden xl:inline">Gramps</span>
+                  </span>
+                )}
                 {onToggleGrampsSync && (
                   <button
                     type="button"
@@ -314,9 +316,7 @@ export const StudioTopBar = memo(function StudioTopBar({
                 aria-label={
                   shareCopied
                     ? t('shareCopied')
-                    : isUnshareableLocal
-                      ? t('shareLocalNotice')
-                      : t('shareTooltip')
+                    : `${t('shareBtn')} — ${isUnshareableLocal ? t('shareLocalNotice') : t('shareTooltip')}`
                 }
                 className={`flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none ${
                   shareCopied

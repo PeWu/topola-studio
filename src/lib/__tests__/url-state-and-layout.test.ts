@@ -13,6 +13,10 @@ import {
 import { parseStudioUrl, serializeStudioUrl } from '../url-state.js';
 
 describe('url-state', () => {
+  it('keeps explicit English in shared and reloaded links', () => {
+    const url = serializeStudioUrl(parseStudioUrl('?locale=en&source=demo'));
+    expect(new URLSearchParams(url).get('locale')).toBe('en');
+  });
   it('round-trips multi-pane URLs including commas in custom plugin manifest URLs', () => {
     const customUrl = 'https://example.org/plugins/a,b/manifest.json';
     const initial = parseStudioUrl(
@@ -105,7 +109,7 @@ describe('layout', () => {
     expect(clampRatio(0.99)).toBe(0.82);
 
     expect(getPaneBadgeStyle(Number.NaN).badgeBg).toBe('bg-blue-600');
-    expect(getPaneBadgeStyle(2.7).badgeBg).toBe('bg-teal-600');
+    expect(getPaneBadgeStyle(2.7).badgeBg).toBe('bg-teal-700');
   });
 
   it('updates, resets, and switches workspace presets cleanly', () => {

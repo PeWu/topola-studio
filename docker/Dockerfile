@@ -7,8 +7,9 @@ RUN pnpm install --frozen-lockfile
 COPY . .
 ARG BUNDLE_PLUGINS=0
 ARG REGISTRY_URL=https://pewu.github.io/oaks-registry/registry.json
+ARG BUNDLE_REGISTRY_URL=${REGISTRY_URL}
 RUN if [ "$BUNDLE_PLUGINS" = "1" ]; then \
-      node scripts/bundle-plugins.mjs --registry "$REGISTRY_URL" --out public/plugins && \
+      node scripts/bundle-plugins.mjs --registry "$BUNDLE_REGISTRY_URL" --out public/plugins && \
       VITE_BASE_URL=./ VITE_STRICT_FRAME_SRC=1 VITE_REGISTRY_URL=./plugins/registry.json pnpm build; \
     else \
       VITE_BASE_URL=./ VITE_STRICT_FRAME_SRC=1 pnpm build; \

@@ -6,7 +6,7 @@ Privacy-first genealogy visualization studio and [OAKS](https://github.com/PeWu/
 
 ## Features
 
-- **100% client-side privacy:** Local GEDCOM and GEDZIP files stay in your browser (persisted locally via IndexedDB for quick recall).
+- **Local imports:** Studio processes local GEDCOM and GEDZIP files in the browser. Local trees normally persist in IndexedDB; on the shared WikiTree host they remain in memory. Archive portraits are available locally. Linked images are off by default: opting in for an upload or saved file allows the host to contact image servers for that activation only. Reloading, following a local bookmark, or dropping onto the workspace does not opt in. This is separate from plugin network approval.
 - **Multi-pane synchronized workspace:** View multiple visualizations side-by-side (default 70/30 main + inspector layout, 1+2 stacked layout, or single pane) with resizable splitters, synchronized person selection/root, and mobile tab fallback.
 - **Sandboxed OAKS plugins:** Visualizations run in an isolated sandbox with verified code integrity, keeping plugins safely separated from the app and your stored data.
 - **Live plugin catalog & custom manifests:** Loads curated plugins from [`oaks-registry`](https://github.com/PeWu/oaks-registry) (Topola Tree Chart, Fancy Tree, Person Info Page, and more) plus any custom OAKS manifest URL.
@@ -80,6 +80,10 @@ This runs `node scripts/bundle-plugins.mjs` to download the registry and plugin 
 ```bash
 VITE_STATIC_URL=family.gdz pnpm build:offline
 ```
+
+The download source is `--registry <absolute-http(s)-url>` (highest priority) or `BUNDLE_REGISTRY_URL`. For compatibility, absolute `REGISTRY_URL` and then `VITE_REGISTRY_URL` still work. Relative runtime paths such as `./plugins/registry.json` are ignored during download; without a source the public OAKS feed is used. Set `BUNDLE_REGISTRY_URL` explicitly for private feeds (Docker: `--build-arg BUNDLE_REGISTRY_URL=...`). Invalid explicit sources fail instead of falling back.
+
+The mirror checks every bundle against its required SHA-256 digest and downloads card and icon previews for both themes and screenshots. Missing optional images are omitted. Refreshes stage a complete sibling snapshot before replacing the destination; allow space for both copies, use a dedicated output directory and run one writer at a time.
 
 - **Local / LAN HTTP hosting:** When plugins are served from the same origin as Topola Studio, plain HTTP on a local network (e.g. `http://192.168.1.50:8080` or `http://nas.local:8080`) is supported for the registry and plugin assets, while third-party `http://` URLs remain blocked. Opening `dist/index.html` directly via `file://` is not supported—serve `dist/` over any local HTTP(S) server.
 - **Custom reverse proxy CSP:** If serving `dist/` behind your own Nginx/Caddy/Apache, do **not** add `script-src 'self'` to the HTTP `Content-Security-Policy` header—OAKS plugins run inside `<iframe srcdoc>` and require nonce + `blob:` scripts (see `docker/Caddyfile` for recommended headers).
@@ -175,6 +179,12 @@ docker run -d -p 8080:8080 \
   -v "$PWD/public/plugins:/app/public/plugins:ro" \
   ghcr.io/pewu/topola-studio:latest
 ```
+
+Base Docker builds exclude generated `public/plugins` even after an offline build. The container runs as UID `65532`; make the mounted mirror readable and traversable (for example, `chmod -R a+rX public/plugins`). For updates, generate a fresh versioned directory (`node scripts/bundle-plugins.mjs --out mirrors/release-2`), then recreate the container with that directory mounted. Renaming a host directory does not retarget a running bind mount. Keep the old version until the new registry and bundles load.
+
+### WikiTree deployment recovery
+
+Run only one deployment at a time. After an interrupted SFTP session, inspect `www/topola-studio`, `.old` and `.new` on the server. If live is missing, restore `topola-studio.old` to `topola-studio` before serving traffic (a retry also does this before uploading). If both live and backup exist, compare the live `index.html` with the intended build and check its assets before retrying. To revert, move the suspect live directory aside and rename `.old` back to live. Never promote an unverified `.new` directory. A completed deployment compares the live entry point byte-for-byte with the local build before deleting its backup.
 
 ### Ready-to-Use Standalone Templates
 

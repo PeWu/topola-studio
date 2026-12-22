@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { buildWikiTreeStudioHref, WIKITREE_STUDIO_URL } from '../links.js';
 import {
   loadRecentDatasets,
+  pruneMissingLocalTrees,
   recordRecentDataset,
   removeRecentDatasetByKey,
   sourceSpecKey,
@@ -52,6 +53,14 @@ describe('recent-datasets and links', () => {
       writable: true,
       value: originalWindow,
     });
+  });
+
+  it('forgets labels for missing local trees but keeps available and remote sources', () => {
+    recordRecentDataset({ kind: 'local', treeId: 'gone' }, 'Lost.ged');
+    recordRecentDataset({ kind: 'local', treeId: 'keep' }, 'Keep.ged');
+    recordRecentDataset({ kind: 'wikitree', wikitreeId: 'Windsor-1' }, 'Windsor');
+    expect(pruneMissingLocalTrees(['keep']).map((e) => e.label)).toEqual(['Windsor', 'Keep.ged']);
+    expect(JSON.stringify(loadRecentDatasets())).not.toContain('Lost.ged');
   });
 
   it('preserves benign URL query params, strips hash, and skips credentialed/token URLs', () => {

@@ -6,6 +6,7 @@ export type GrampsBridgeStatus = 'idle' | 'connecting' | 'connected' | 'disconne
 
 interface UseGrampsBridgeOptions {
   sourceSpec: SourceSpec;
+  capabilities?: { events: boolean; select: boolean; edit: boolean };
   onActivePersonFromGramps: (personId: string) => void;
   onDatabaseChangedFromGramps: () => void;
   onActionFailed?: () => void;
@@ -19,6 +20,7 @@ const DB_RELOAD_DEBOUNCE_MS = 250;
  */
 export function useGrampsBridge({
   sourceSpec,
+  capabilities,
   onActivePersonFromGramps,
   onDatabaseChangedFromGramps,
   onActionFailed,
@@ -26,7 +28,10 @@ export function useGrampsBridge({
   const isLocalGramps = sourceSpec.kind === 'gramps' && isLoopbackUrl(sourceSpec.url);
   const grampsBaseUrl = isLocalGramps ? normalizeGrampsBaseUrl(sourceSpec.url) : null;
 
-  const [status, setStatus] = useState<GrampsBridgeStatus>(isLocalGramps ? 'connecting' : 'idle');
+  const events = isLocalGramps && !!capabilities?.events;
+  const canSelect = isLocalGramps && !!capabilities?.select;
+  const canEdit = isLocalGramps && !!capabilities?.edit;
+  const [status, setStatus] = useState<GrampsBridgeStatus>('idle');
   const [syncEnabled, setSyncEnabled] = useState(true);
 
   const syncEnabledRef = useRef(syncEnabled);
@@ -40,7 +45,7 @@ export function useGrampsBridge({
   onActionFailedRef.current = onActionFailed;
 
   useEffect(() => {
-    if (!grampsBaseUrl || typeof EventSource === 'undefined') {
+    if (!events || !grampsBaseUrl || typeof EventSource === 'undefined') {
       setStatus('idle');
       return;
     }
@@ -93,11 +98,12 @@ export function useGrampsBridge({
       es.removeEventListener('db-changed', handleDbChanged as EventListener);
       es.close();
     };
-  }, [grampsBaseUrl]);
+  }, [events, grampsBaseUrl]);
 
   const notifySelectPerson = useCallback(
     (personId: string | null) => {
       if (
+        !canSelect ||
         !grampsBaseUrl ||
         !personId ||
         !syncEnabledRef.current ||
@@ -107,19 +113,19 @@ export function useGrampsBridge({
       }
       void postGrampsAction(grampsBaseUrl, 'select', personId);
     },
-    [grampsBaseUrl],
+    [canSelect, grampsBaseUrl],
   );
 
   const editPersonInGramps = useCallback(
     async (personId: string | null) => {
-      if (!grampsBaseUrl || !personId) return false;
+      if (!canEdit || !grampsBaseUrl || !personId) return false;
       const ok = await postGrampsAction(grampsBaseUrl, 'edit', personId);
       if (!ok) {
         onActionFailedRef.current?.();
       }
       return ok;
     },
-    [grampsBaseUrl],
+    [canEdit, grampsBaseUrl],
   );
 
   const toggleSync = useCallback(() => {
@@ -128,6 +134,8 @@ export function useGrampsBridge({
 
   return {
     isLocalGramps,
+    canSync: canSelect || events,
+    canEdit,
     grampsBaseUrl,
     status,
     syncEnabled,

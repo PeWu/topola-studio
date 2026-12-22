@@ -226,6 +226,11 @@ export class PersonSearchEngine {
 
   /** Replaces or merges searchable individuals into the local index, preserving spouse surnames. */
   upsert(candidates: readonly SearchCandidate[]): void {
+    this.addCandidates(candidates);
+    this.entries = Array.from(this.byId.values());
+  }
+
+  private addCandidates(candidates: readonly SearchCandidate[]): void {
     for (const candidate of candidates) {
       const foldedName = foldDiacritics(candidate.name);
       const foldedId = foldDiacritics(candidate.id);
@@ -247,7 +252,6 @@ export class PersonSearchEngine {
       };
       this.byId.set(candidate.id, entry);
     }
-    this.entries = Array.from(this.byId.values());
   }
 
   private addSpouseSurnames(personId: string, surnames: readonly string[]): void {
@@ -277,11 +281,22 @@ export class PersonSearchEngine {
 
   /** Indexes spouse surname relationships and family graph edges from parsed GEDCOM records. */
   indexGedcomRecords(records: readonly GedcomRecord[], gedcomVersion?: string): void {
+    for (const _ of this.indexFamilies(records, gedcomVersion)) {
+      // Small scoped updates are synchronous. Initial indexing yields between batches.
+    }
+  }
+
+  private *indexFamilies(
+    records: readonly GedcomRecord[],
+    gedcomVersion?: string,
+  ): Generator<void> {
+    let processed = 0;
     const gedcom7 = isGedcom7({ records: [...records], gedcomVersion });
     const surnamesById = new Map<string, string[]>();
     const families: Array<{ partners: string[]; children: string[] }> = [];
 
     for (const rec of records) {
+      if (++processed % 1024 === 0) yield;
       if (rec.tag === 'INDI') {
         const id = pointerToId(rec.pointer);
         if (id) {
@@ -313,6 +328,7 @@ export class PersonSearchEngine {
     }
 
     for (const { partners, children } of families) {
+      if (++processed % 1024 === 0) yield;
       for (let a = 0; a < partners.length; a++) {
         const personId = partners[a]!;
         for (let b = 0; b < partners.length; b++) {
@@ -386,20 +402,34 @@ export class PersonSearchEngine {
   async indexFromDataSource(
     dataSource: DataSource,
     preloadedPeople?: readonly SearchCandidate[],
+    isCurrent: () => boolean = () => true,
   ): Promise<void> {
     this.clear();
     const gen = this.generation;
-    if (preloadedPeople) {
-      this.upsert(preloadedPeople);
-    } else if (dataSource.getSearchablePeople) {
-      const list = await dataSource.getSearchablePeople();
-      if (gen !== this.generation) return;
-      this.upsert(list);
+    const stale = () => gen !== this.generation || !isCurrent();
+    // Keep the main thread responsive while constructing a private candidate index.
+    // Yield by time rather than a delay per record; materialize entries only once.
+    let deadline = performance.now() + 12;
+    const yieldToHost = async () => {
+      await new Promise<void>((resolve) => setTimeout(resolve, 0));
+      deadline = performance.now() + 12;
+    };
+    const people = preloadedPeople ?? (await dataSource.getSearchablePeople?.()) ?? [];
+    if (stale()) return;
+    for (let i = 0; i < people.length; i += 512) {
+      this.addCandidates(people.slice(i, i + 512));
+      if (performance.now() >= deadline) await yieldToHost();
+      if (stale()) return;
     }
+    this.entries = Array.from(this.byId.values());
     if (dataSource.isEager && dataSource.nativeFormat === 'gedcom') {
       const all = await dataSource.getAll();
-      if (gen !== this.generation) return;
-      this.indexSubgraph(all);
+      if (stale()) return;
+      const data = all.data as GedcomData;
+      for (const _ of this.indexFamilies(data.records, data.gedcomVersion)) {
+        if (performance.now() >= deadline) await yieldToHost();
+        if (stale()) return;
+      }
     }
   }
 
@@ -440,6 +470,7 @@ export class PersonSearchEngine {
 
   /** Synchronous instant local search (< 50 ms even for 50k individuals). */
   searchLocal(rawQuery: string, limit = 25): SearchCandidate[] {
+    if (limit <= 0) return [];
     const distances = this.getDistances();
     const q = foldDiacritics(rawQuery.trim());
     if (!q) {
@@ -568,8 +599,13 @@ export class PersonSearchEngine {
     dataSource: DataSource,
     options?: { limit?: number; signal?: AbortSignal; localResults?: SearchCandidate[] },
   ): HybridSearchResult {
-    const limit = options?.limit ?? 25;
-    const local = options?.localResults ?? this.searchLocal(rawQuery, limit);
+    const limit = Math.max(0, Math.floor(options?.limit ?? 25));
+    const supplied = options?.localResults;
+    const local = supplied
+      ? supplied.length > limit
+        ? supplied.slice(0, limit)
+        : supplied
+      : this.searchLocal(rawQuery, limit);
     if (!dataSource.searchRemote || rawQuery.trim().length < 2) {
       return { local };
     }
@@ -579,11 +615,11 @@ export class PersonSearchEngine {
         const seen = new Set(local.map((c) => c.id));
         const merged = [...local];
         for (const hit of remoteHits) {
+          if (merged.length >= limit) break;
           if (!seen.has(hit.id)) {
             seen.add(hit.id);
             merged.push({ ...hit, source: 'remote' });
           }
-          if (merged.length >= limit) break;
         }
         return merged;
       });

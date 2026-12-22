@@ -1,4 +1,9 @@
-import { loadGedcomFromUrl, WikiTreeDataSource, type StoredTreeMetadata } from '@oaksjs/datasource';
+import {
+  GedcomDataSource,
+  loadGedcomFromUrl,
+  WikiTreeDataSource,
+  type StoredTreeMetadata,
+} from '@oaksjs/datasource';
 import type { WikiTreePerson } from '@oaksjs/plugin/types';
 import type { DataSource, SearchCandidate } from '@oaksjs/shell';
 import {
@@ -11,13 +16,18 @@ import {
 import { createDemoDataSource } from '../demo-tree.js';
 import { i18n, type StudioLocale } from '../i18n.js';
 import { trackSourceLoad, type SourceCacheStatus } from '../lib/analytics.js';
-import { isLoopbackUrl, loadGrampsDataSource } from '../lib/gramps-bridge.js';
+import {
+  getGrampsCapabilities,
+  isLoopbackUrl,
+  loadGrampsDataSource,
+} from '../lib/gramps-bridge.js';
+import { localMediaOnly } from '../lib/local-media.js';
+import { PersonSearchEngine } from '../lib/person-search.js';
 import type { PaneId } from '../lib/layout.js';
 import {
   loadRecentDatasets,
   recordRecentDataset,
-  removeRecentDatasetByKey,
-  sourceSpecKey,
+  pruneMissingLocalTrees,
   type RecentDatasetEntry,
 } from '../lib/recent-datasets.js';
 import { GedcomUrlValidationError, resolveGedcomUrl } from '../lib/static-url.js';
@@ -172,21 +182,31 @@ export function useDatasetLoader({
   const [recentDatasets, setRecentDatasets] = useState<RecentDatasetEntry[]>(() =>
     loadRecentDatasets(),
   );
+  const [grampsCapabilities, setGrampsCapabilities] = useState(() => getGrampsCapabilities());
   const [sourceLoading, setSourceLoading] = useState(false);
+  const [failedSource, setFailedSource] = useState<SourceSpec | null>(null);
   const [sourceError, setSourceError] = useState<string | null>(null);
   const [corsRetrySpec, setCorsRetrySpec] = useState<SourceSpec | null>(null);
   const [wtAuthPromptForError, setWtAuthPromptForError] = useState(false);
 
   const clearSourceErrors = useCallback(() => {
     setSourceError(null);
+    setFailedSource(null);
     setCorsRetrySpec(null);
     setWtAuthPromptForError(false);
   }, []);
+
+  const cancelSourceLoad = useCallback(() => {
+    ++sourceSeqRef.current;
+    setSourceLoading(false);
+    clearSourceErrors();
+  }, [sourceSeqRef, clearSourceErrors]);
 
   const refreshStoredTrees = useCallback(async () => {
     try {
       const list = await singletons.treeStore.listStoredTrees();
       setStoredTrees(list);
+      setRecentDatasets(pruneMissingLocalTrees(list.map((tree) => tree.id)));
     } catch {
       setStoredTrees([]);
     }
@@ -203,15 +223,18 @@ export function useDatasetLoader({
         resetPluginState?: boolean;
         fromUpload?: boolean;
         preloadedDataSource?: DataSource;
+        allowLinkedImages?: boolean;
         deferPrevDispose?: boolean;
       },
     ): Promise<ActivateSourceResult | null> => {
       const seq = ++sourceSeqRef.current;
       setSourceLoading(true);
       setSourceError(null);
+      setFailedSource(null);
       setCorsRetrySpec(null);
       setWtAuthPromptForError(false);
       setWorkspaceToastError(null);
+      let candidate: DataSource | undefined;
       try {
         let ds: DataSource;
         let wtRootProfile: WikiTreePerson | null = null;
@@ -258,10 +281,13 @@ export function useDatasetLoader({
             corsProxyUrl: CORS_PROXY_URL,
             ...(onWt ? { fetchImpl: createCredentialedWikiTreeFetch() } : {}),
           });
+          candidate = wt;
           wtRootProfile = await wt.validateRoot();
           ds = wt;
         }
 
+        if (spec.kind === 'local' && !options?.allowLinkedImages) ds = localMediaOnly(ds);
+        candidate = ds;
         if (seq !== sourceSeqRef.current) {
           ds.dispose();
           return null;
@@ -275,7 +301,6 @@ export function useDatasetLoader({
         }
 
         if (info.personCount === 0 || (ds.isEager && defaultRoot === null)) {
-          ds.dispose();
           throw new CodedError(
             i18n.t('errNoIndividuals', { lng: localeRef.current }),
             'NO_INDIVIDUALS',
@@ -303,18 +328,26 @@ export function useDatasetLoader({
         const nextRoot = validRoot;
         const nextSelected = validSelected;
 
-        await singletons.searchEngine.indexFromDataSource(ds, preloadedPeople);
+        // Never clear or populate the visible tree's search index during a speculative load.
+        const nextSearch = new PersonSearchEngine();
+        await nextSearch.indexFromDataSource(
+          ds,
+          preloadedPeople,
+          () => seq === sourceSeqRef.current,
+        );
         if (seq !== sourceSeqRef.current) {
           ds.dispose();
           return null;
         }
         if (wtRootProfile) {
-          singletons.searchEngine.indexWikiTreePeople([wtRootProfile]);
+          nextSearch.indexWikiTreePeople([wtRootProfile]);
         }
         if (spec.kind === 'wikitree' && wtWatchlistRef.current.length > 0) {
-          singletons.searchEngine.upsert(watchlistToSearchCandidates(wtWatchlistRef.current));
+          nextSearch.upsert(watchlistToSearchCandidates(wtWatchlistRef.current));
         }
-        ds = singletons.searchEngine.observeDataSource(ds);
+        // The search proxy has a different identity from the registered bridge.
+        const capabilities = getGrampsCapabilities(ds);
+        ds = nextSearch.observeDataSource(ds);
 
         if (!isStaticMode) {
           setRecentDatasets(recordRecentDataset(spec, info.label, info.personCount));
@@ -335,7 +368,11 @@ export function useDatasetLoader({
         }
 
         const prevDs = dataSourceRef.current;
+        singletons.searchEngine.clear();
+        singletons.searchEngine = nextSearch;
         dataSourceRef.current = ds;
+        candidate = undefined;
+        setGrampsCapabilities(capabilities);
         setDataSource(ds);
         if (!options?.deferPrevDispose) {
           prevDs?.dispose();
@@ -363,10 +400,9 @@ export function useDatasetLoader({
         }
         return { ds, prevDs, nextRoot, nextSelected };
       } catch (err) {
-        if (options?.preloadedDataSource) {
-          options.preloadedDataSource.dispose();
-        }
+        candidate?.dispose();
         if (seq !== sourceSeqRef.current) return null;
+        setFailedSource(spec);
         const msg = formatSourceError(spec, err, localeRef.current, Boolean(wtUserRef.current));
         setSourceError(msg);
         if (
@@ -421,7 +457,7 @@ export function useDatasetLoader({
   );
 
   const handleUploadFileToStore = useCallback(
-    async (file: File) => {
+    async (file: File, uploadSeq: number) => {
       const buf = await file.arrayBuffer();
       if (buf.byteLength === 0) {
         throw new CodedError(
@@ -432,11 +468,28 @@ export function useDatasetLoader({
       const existing = (await singletons.treeStore.listStoredTrees()).find(
         (t) => t.filename === file.name,
       );
+      if (uploadSeq !== sourceSeqRef.current) return null;
+      // Published 0.2.6 persists before returning metadata. Check a replacement before
+      // handing the store an existing ID: deleting an invalid save cannot roll it back.
+      if (existing) {
+        const preview = GedcomDataSource.fromBuffer(existing.id, file.name, buf);
+        try {
+          if (!preview.individualCount || !(await preview.getDefaultRootPersonId())) {
+            throw new CodedError(
+              i18n.t('errNoIndividuals', { lng: localeRef.current }),
+              'NO_INDIVIDUALS',
+            );
+          }
+        } finally {
+          preview.dispose();
+        }
+      }
+      if (uploadSeq !== sourceSeqRef.current) return null;
       const saved = await singletons.treeStore.saveFile(file.name, buf, existing?.id);
       if (saved.metadata.individualCount === 0) {
         saved.dataSource.dispose();
         try {
-          await singletons.treeStore.deleteTree(saved.metadata.id);
+          if (!existing) await singletons.treeStore.deleteTree(saved.metadata.id);
         } catch {
           // ignore cleanup failure
         }
@@ -454,7 +507,7 @@ export function useDatasetLoader({
         dataSource: saved.dataSource,
       };
     },
-    [localeRef, refreshStoredTrees, singletons],
+    [localeRef, refreshStoredTrees, singletons, sourceSeqRef],
   );
 
   const createUploadHandler = useCallback(
@@ -465,17 +518,20 @@ export function useDatasetLoader({
           openLoaderOnError?: boolean;
           fromUpload?: boolean;
           preloadedDataSource?: DataSource;
+          allowLinkedImages?: boolean;
         },
       ) => Promise<void>,
     ) =>
-      async (file: File, options?: { fromGlobalDrop?: boolean }) => {
+      async (file: File, options?: { fromGlobalDrop?: boolean; allowLinkedImages?: boolean }) => {
         const uploadSeq = ++sourceSeqRef.current;
         resetDrag();
         setSourceLoading(true);
         setSourceError(null);
+        setFailedSource(null);
         setWorkspaceToastError(null);
         try {
-          const saved = await handleUploadFileToStore(file);
+          const saved = await handleUploadFileToStore(file, uploadSeq);
+          if (!saved) return;
           if (uploadSeq !== sourceSeqRef.current) {
             saved.dataSource.dispose();
             return;
@@ -485,6 +541,7 @@ export function useDatasetLoader({
             {
               openLoaderOnError: Boolean(dataSourceRef.current),
               fromUpload: true,
+              allowLinkedImages: options?.allowLinkedImages,
               preloadedDataSource: saved.dataSource,
             },
           );
@@ -515,7 +572,6 @@ export function useDatasetLoader({
       try {
         await singletons.treeStore.deleteTree(id);
         await refreshStoredTrees();
-        setRecentDatasets(removeRecentDatasetByKey(sourceSpecKey({ kind: 'local', treeId: id })));
         if (sourceSpecRef.current.kind === 'local' && sourceSpecRef.current.treeId === id) {
           onActiveTreeDeleted();
         }
@@ -530,13 +586,16 @@ export function useDatasetLoader({
 
   return {
     storedTrees,
+    grampsCapabilities,
     recentDatasets,
     sourceLoading,
     sourceError,
+    failedSource,
     corsRetrySpec,
     wtAuthPromptForError,
     setWtAuthPromptForError,
     clearSourceErrors,
+    cancelSourceLoad,
     refreshStoredTrees,
     activateSourceSpec,
     createUploadHandler,

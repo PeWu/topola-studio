@@ -16,6 +16,10 @@ import type { ActivateSourceResult } from './useDatasetLoader.js';
 import { buildInitialPanesMap, type PaneRecord, type WarmPaneEntry } from './usePanePool.js';
 
 interface UsePopStateSyncOptions {
+  navigationRevisionRef: MutableRefObject<number>;
+  cancelSourceLoad: () => void;
+  pendingHistoryPushRef: MutableRefObject<boolean>;
+  syncUrl: (push: boolean) => void;
   isStaticMode: boolean;
   staticGedcomUrl: string | null;
   popStateSeqRef: MutableRefObject<number>;
@@ -78,6 +82,10 @@ interface UsePopStateSyncOptions {
 
 /** Restores locale, layout, dataset, per-pane settings, and pluginState on browser Back/Forward (`popstate`). */
 export function usePopStateSync({
+  navigationRevisionRef,
+  cancelSourceLoad,
+  pendingHistoryPushRef,
+  syncUrl,
   isStaticMode,
   staticGedcomUrl,
   popStateSeqRef,
@@ -114,6 +122,9 @@ export function usePopStateSync({
   useEffect(() => {
     const onPopState = () => {
       const popSeq = ++popStateSeqRef.current;
+      // A same-source Forward also invalidates a still pending Back activation.
+      cancelSourceLoad();
+      pendingHistoryPushRef.current = false;
       skipHistoryPushRef.current = true;
       const finishPopState = () => {
         if (popStateSeqRef.current === popSeq) {
@@ -128,22 +139,25 @@ export function usePopStateSync({
         !parsed.hasExplicitSource &&
         !parsed.panes.some((p) => isCustomManifestUrl(p));
 
-      setLocale(parsed.locale);
-      localeRef.current = parsed.locale;
-      void i18n.changeLanguage(parsed.locale);
-      for (const active of getAllActivePaneSessions()) {
-        active.session.setLocale(parsed.locale);
-        if (active.entry) active.entry.locale = parsed.locale;
-      }
+      const applyPresentation = () => {
+        setLocale(parsed.locale);
+        localeRef.current = parsed.locale;
+        void i18n.changeLanguage(parsed.locale);
+        for (const active of getAllActivePaneSessions()) {
+          active.session.setLocale(parsed.locale);
+          if (active.entry) active.entry.locale = parsed.locale;
+        }
 
-      const nextLayout = createWorkspaceLayout(parsed.layout, {
-        ratios: parsed.ratios,
-        focusedPaneId: layoutRef.current.focusedPaneId,
-      });
-      setLayout(nextLayout);
-      layoutRef.current = nextLayout;
+        const nextLayout = createWorkspaceLayout(parsed.layout, {
+          ratios: parsed.ratios,
+          focusedPaneId: layoutRef.current.focusedPaneId,
+        });
+        setLayout(nextLayout);
+        layoutRef.current = nextLayout;
+      };
 
       if (shouldBeEmpty) {
+        applyPresentation();
         resetWorkspaceForEmpty(buildInitialPanesMap(parsed));
         queueMicrotask(finishPopState);
         return;
@@ -161,7 +175,7 @@ export function usePopStateSync({
       slotIds.forEach((paneId, idx) => {
         const pluginParam = parsed.panes[idx] ?? DEFAULT_SLOT_PLUGINS[idx] ?? 'topola-oaks';
         const nextSettings = parsed.paneSettings[paneId] ?? {};
-        settingsByPanePluginRef.current[`${paneId}::${pluginParam}`] = nextSettings;
+
         explicitPanes[paneId] = {
           pluginParam,
           settings: nextSettings,
@@ -169,6 +183,13 @@ export function usePopStateSync({
         };
       });
 
+      const commitPresentation = () => {
+        applyPresentation();
+        for (const [paneId, target] of Object.entries(explicitPanes)) {
+          settingsByPanePluginRef.current[`${paneId}::${target.pluginParam}`] =
+            target.settings ?? {};
+        }
+      };
       if (sourceChanged) {
         void (async () => {
           try {
@@ -176,9 +197,16 @@ export function usePopStateSync({
               parsed.source,
               parsed.rootPersonId,
               parsed.selectedPersonId,
-              { openLoaderOnError: false },
+              { openLoaderOnError: true },
             );
-            if (!res || popSeq !== popStateSeqRef.current) return;
+            if (popSeq !== popStateSeqRef.current) return;
+            if (!res) {
+              // Leave the working layout intact and display the loader error.
+              finishPopState();
+              if (dataSourceRef.current) syncUrl(false);
+              return;
+            }
+            commitPresentation();
             clearWarmPool();
             destroyDevPane();
             activePaneKeysRef.current.clear();
@@ -201,7 +229,9 @@ export function usePopStateSync({
               (await dataSourceRef.current?.getDefaultRootPersonId()) ??
               null;
             if (popSeq !== popStateSeqRef.current) return;
+            commitPresentation();
             const targetSelected = parsed.selectedPersonId ?? targetRoot;
+            navigationRevisionRef.current++;
             setRootPersonId(targetRoot);
             rootPersonIdRef.current = targetRoot;
             setSelectedPersonId(targetSelected);
@@ -282,6 +312,10 @@ export function usePopStateSync({
     return () => window.removeEventListener('popstate', onPopState);
   }, [
     activateSourceSpec,
+    navigationRevisionRef,
+    cancelSourceLoad,
+    pendingHistoryPushRef,
+    syncUrl,
     activePaneKeysRef,
     clearWarmPool,
     dataSourceRef,

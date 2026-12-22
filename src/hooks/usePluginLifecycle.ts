@@ -47,10 +47,37 @@ import {
   type RegistryPluginEntry,
 } from '../lib/registry.js';
 import { isCustomManifestUrl } from '../lib/url-state.js';
-import type { PaneRecord, PendingGateContext, WarmPaneEntry } from './usePanePool.js';
+import type {
+  DevPaneEntry,
+  PaneRecord,
+  PendingGateContext,
+  SourceSnapshot,
+  WarmPaneEntry,
+} from './usePanePool.js';
 import type { StudioSingletons } from './useStudioSingletons.js';
 
+interface ActivationOptions {
+  manifestBaseUrl: string;
+  identity: string;
+  isCustom: boolean;
+  pluginParam: string;
+  settings: SettingsValues;
+  pluginState: PluginState;
+  explicitPluginState?: boolean;
+  pushHistory?: boolean;
+}
+
+interface RetryTarget {
+  pluginParam: string;
+  pluginsList: RegistryPluginEntry[];
+  activation?: { manifest: PluginManifest; options: ActivationOptions };
+  settings?: SettingsValues;
+  pluginState?: PluginState;
+}
+
 interface UsePluginLifecycleOptions {
+  navigationRevisionRef: MutableRefObject<number>;
+  exportTimeoutMs?: number;
   allowLocalHttpNet: boolean;
   embed: boolean;
   isStaticMode: boolean;
@@ -67,17 +94,13 @@ interface UsePluginLifecycleOptions {
   allPluginsRef: MutableRefObject<RegistryPluginEntry[]>;
   registryLoadPromiseRef: MutableRefObject<Promise<RegistryPluginEntry[]> | null>;
   settingsByPanePluginRef: MutableRefObject<Record<string, SettingsValues>>;
-  lastPluginTargetByPaneRef: MutableRefObject<
-    Map<PaneId, { pluginParam: string; pluginsList: RegistryPluginEntry[] }>
-  >;
+  lastPluginTargetByPaneRef: MutableRefObject<Map<PaneId, RetryTarget>>;
   resolveSeqByPaneRef: MutableRefObject<Map<PaneId, number>>;
   pendingHistoryPushRef: MutableRefObject<boolean>;
   paneContainersRef: MutableRefObject<Map<PaneId, HTMLDivElement>>;
   panePoolRef: MutableRefObject<Map<string, WarmPaneEntry>>;
   activePaneKeysRef: MutableRefObject<Map<PaneId, string>>;
-  devSessionsRef: MutableRefObject<
-    Map<PaneId, { paneId: PaneId; url: string; session: PaneSession; wrapperEl: HTMLDivElement }>
-  >;
+  devSessionsRef: MutableRefObject<Map<PaneId, DevPaneEntry>>;
   mountSeqByPaneRef: MutableRefObject<Map<PaneId, number>>;
   getActiveSessionForPane: (paneId: PaneId) => PaneSession | null;
   getAllActivePaneSessions: () => Array<{
@@ -109,6 +132,8 @@ interface UsePluginLifecycleOptions {
  * Dev Mode sessions, SecurityGate approval queue/revocation, and pane exports.
  */
 export function usePluginLifecycle({
+  navigationRevisionRef,
+  exportTimeoutMs = 60_000,
   allowLocalHttpNet,
   embed,
   isStaticMode,
@@ -155,7 +180,26 @@ export function usePluginLifecycle({
   const [pendingGateQueue, setPendingGateQueue] = useState<PendingGateContext[]>([]);
   const [approvals, setApprovals] = useState<PluginApprovalRecord[]>(() => loadApprovals());
   const [exportingByPane, setExportingByPane] = useState<Record<PaneId, ExportFormat | null>>({});
-  const exportingPanesRef = useRef<Set<PaneId>>(new Set());
+  const exportingPanesRef = useRef(new Map<PaneId, AbortController>());
+  const cancelPaneExport = useCallback((paneId: PaneId) => {
+    const operation = exportingPanesRef.current.get(paneId);
+    if (!operation) return;
+    exportingPanesRef.current.delete(paneId);
+    operation.abort();
+    setExportingByPane((prev) => ({ ...prev, [paneId]: null }));
+  }, []);
+
+  // A history snapshot remains authoritative until a newer navigation commits.
+  const readNavigation = useCallback(
+    (revision: number, rootId: string | null, selId: string | null) =>
+      revision === navigationRevisionRef.current
+        ? { rootId, selId }
+        : {
+            rootId: rootPersonIdRef.current,
+            selId: selectedPersonIdRef.current,
+          },
+    [navigationRevisionRef, rootPersonIdRef, selectedPersonIdRef],
+  );
   const onHostShortcutRef = useRef(onHostShortcut);
   onHostShortcutRef.current = onHostShortcut;
 
@@ -190,14 +234,26 @@ export function usePluginLifecycle({
       selId: string | null,
       mountSettings: SettingsValues,
       mountPluginState: PluginState,
-      meta: { pluginParam: string; identity: string; isCustom: boolean },
+      meta: {
+        pluginParam: string;
+        identity: string;
+        isCustom: boolean;
+        explicitPluginState?: boolean;
+      },
+      revision = navigationRevisionRef.current,
     ) => {
       // Increment sequence synchronously BEFORE awaiting container so concurrent mounts cannot race.
       const seq = (mountSeqByPaneRef.current.get(paneId) ?? 0) + 1;
       mountSeqByPaneRef.current.set(paneId, seq);
 
       const container = await waitForPaneContainer(paneId);
-      if (!container || seq !== mountSeqByPaneRef.current.get(paneId)) return;
+      if (
+        !container ||
+        seq !== mountSeqByPaneRef.current.get(paneId) ||
+        ds !== dataSourceRef.current
+      )
+        return;
+      cancelPaneExport(paneId);
 
       const paneKey = `${paneId}::${meta.pluginParam}::${manifest.sha256}`;
       destroyDevPane(paneId);
@@ -221,7 +277,7 @@ export function usePluginLifecycle({
       const warm = panePoolRef.current.get(paneKey);
       const hasConflictingExplicitPluginState =
         warm !== undefined &&
-        mountPluginState !== null &&
+        (meta.explicitPluginState || mountPluginState !== null) &&
         JSON.stringify(warm.pluginState) !== JSON.stringify(mountPluginState);
       if (
         warm &&
@@ -260,6 +316,7 @@ export function usePluginLifecycle({
           warm.theme = effectiveThemeRef.current;
           warm.session.setTheme(effectiveThemeRef.current);
         }
+        ({ rootId, selId } = readNavigation(revision, rootId, selId));
         if (warm.rootPersonId !== rootId) {
           warm.rootPersonId = rootId;
           warm.session.setRootPerson(rootId);
@@ -309,7 +366,13 @@ export function usePluginLifecycle({
           manifestBaseUrl,
         );
         const liveContainer = paneContainersRef.current.get(paneId);
-        if (seq !== mountSeqByPaneRef.current.get(paneId) || !liveContainer) return;
+        if (
+          seq !== mountSeqByPaneRef.current.get(paneId) ||
+          !liveContainer ||
+          ds !== dataSourceRef.current
+        )
+          return;
+        ({ rootId, selId } = readNavigation(revision, rootId, selId));
 
         const wrapperEl = document.createElement('div');
         wrapperEl.className = 'h-full w-full';
@@ -410,6 +473,7 @@ export function usePluginLifecycle({
           pluginParam: meta.pluginParam,
           wrapperEl,
           session,
+          cancelExport: () => cancelPaneExport(paneId),
           manifest,
           manifestBaseUrl,
           identity: meta.identity,
@@ -430,7 +494,7 @@ export function usePluginLifecycle({
 
         await session.mountBundle(verified);
         if (seq !== mountSeqByPaneRef.current.get(paneId)) {
-          evictWarmPane(paneKey);
+          if (panePoolRef.current.get(paneKey) === createdEntry) evictWarmPane(paneKey);
         } else {
           trackPluginLoad(
             meta.isCustom ? 'custom' : manifest.id,
@@ -439,11 +503,11 @@ export function usePluginLifecycle({
         }
       } catch (err) {
         if (createdEntry) {
-          evictWarmPane(paneKey);
+          if (panePoolRef.current.get(paneKey) === createdEntry) evictWarmPane(paneKey);
         } else {
           createdWrapper?.remove();
         }
-        if (seq !== mountSeqByPaneRef.current.get(paneId)) return;
+        if (seq !== mountSeqByPaneRef.current.get(paneId) || ds !== dataSourceRef.current) return;
         const msg = err instanceof Error ? err.message : String(err);
         updatePaneRecord(paneId, (rec) => ({
           ...rec,
@@ -457,6 +521,10 @@ export function usePluginLifecycle({
       allowLocalHttpNet,
       broadcastRootPerson,
       broadcastSelectedPerson,
+      cancelPaneExport,
+      navigationRevisionRef,
+      readNavigation,
+      windowOpener,
       dataSourceRef,
       destroyDevPane,
       effectiveThemeRef,
@@ -483,13 +551,20 @@ export function usePluginLifecycle({
       ds: DataSource,
       rId: string | null,
       sId: string | null,
+      revision = navigationRevisionRef.current,
     ) => {
       // Increment sequence synchronously BEFORE awaiting container so concurrent mounts cannot race.
       const seq = (mountSeqByPaneRef.current.get(paneId) ?? 0) + 1;
       mountSeqByPaneRef.current.set(paneId, seq);
 
       const container = await waitForPaneContainer(paneId);
-      if (!container || seq !== mountSeqByPaneRef.current.get(paneId)) return;
+      if (
+        !container ||
+        seq !== mountSeqByPaneRef.current.get(paneId) ||
+        ds !== dataSourceRef.current
+      )
+        return;
+      cancelPaneExport(paneId);
 
       updatePaneRecord(paneId, (rec) => ({
         ...rec,
@@ -513,14 +588,15 @@ export function usePluginLifecycle({
         createdWrapper = wrapperEl;
 
         const rec = panesByIdRef.current[paneId];
+        const ids = readNavigation(revision, rId, sId);
         const session = new PaneSession({
           paneId,
           container: wrapperEl,
           dataSource: ds,
           locale: localeRef.current,
           theme: effectiveThemeRef.current,
-          rootPersonId: rId,
-          selectedPersonId: sId,
+          rootPersonId: ids.rootId,
+          selectedPersonId: ids.selId,
           settings: rec?.settings ?? {},
           pluginState: rec?.pluginState ?? null,
           mediaProxy: singletons.mediaProxy,
@@ -584,7 +660,13 @@ export function usePluginLifecycle({
           },
         });
         createdSession = session;
-        devSessionsRef.current.set(paneId, { paneId, url: localhostUrl, session, wrapperEl });
+        devSessionsRef.current.set(paneId, {
+          paneId,
+          url: localhostUrl,
+          session,
+          wrapperEl,
+          cancelExport: () => cancelPaneExport(paneId),
+        });
         await session.mountDevMode({
           url: localhostUrl,
           supportedFormats: ['simple', 'hub', 'gedcom', 'wikitree'],
@@ -616,6 +698,10 @@ export function usePluginLifecycle({
       activePaneKeysRef,
       broadcastRootPerson,
       broadcastSelectedPerson,
+      cancelPaneExport,
+      navigationRevisionRef,
+      readNavigation,
+      windowOpener,
       dataSourceRef,
       destroyDevPane,
       devSessionsRef,
@@ -632,45 +718,23 @@ export function usePluginLifecycle({
     ],
   );
 
-  // Request loading a plugin into a pane — NEVER destroys active session until SecurityGate is approved!
-  const requestPluginActivationForPane = useCallback(
+  const activateApprovedPlugin = useCallback(
     async (
       paneId: PaneId,
       manifest: PluginManifest,
-      options: {
-        manifestBaseUrl: string;
-        identity: string;
-        isCustom: boolean;
-        pluginParam: string;
-        settings: SettingsValues;
-        pluginState: PluginState;
-        pushHistory?: boolean;
-      },
-      overrideSource?: { ds: DataSource; rootId: string | null; selId: string | null },
+      options: ActivationOptions,
+      overrideSource?: SourceSnapshot,
     ) => {
-      if (
-        !hasPluginApproval(manifest, { identity: options.identity, isCustom: options.isCustom })
-      ) {
-        setPendingGateQueue((prev) => [
-          ...prev.filter((item) => item.targetPaneId !== paneId),
-          {
-            targetPaneId: paneId,
-            request: {
-              manifest,
-              manifestBaseUrl: options.manifestBaseUrl,
-              identity: options.identity,
-              isCustom: options.isCustom,
-            },
-            pluginParam: options.pluginParam,
-            settings: options.settings,
-            pluginState: options.pluginState,
-            overrideSource,
-          },
-        ]);
-        return;
-      }
-
-      setPendingGateQueue((prev) => prev.filter((item) => item.targetPaneId !== paneId));
+      const ds = overrideSource?.ds ?? dataSourceRef.current;
+      if (ds !== dataSourceRef.current) return;
+      resolveSeqByPaneRef.current.set(paneId, (resolveSeqByPaneRef.current.get(paneId) ?? 0) + 1);
+      // Both direct picks and gate approvals must replace a previous resolution target.
+      lastPluginTargetByPaneRef.current.set(paneId, {
+        pluginParam: options.pluginParam,
+        pluginsList: registryPluginsRef.current,
+        activation: { manifest, options: { ...options, pushHistory: false } },
+      });
+      settingsByPanePluginRef.current[`${paneId}::${options.pluginParam}`] = options.settings;
       if (isCustomManifestUrl(options.pluginParam)) {
         upsertCustomPlugin(manifest, options.pluginParam);
       }
@@ -686,7 +750,6 @@ export function usePluginLifecycle({
         pluginState: options.pluginState,
       }));
 
-      const ds = overrideSource?.ds ?? dataSourceRef.current;
       const rId = overrideSource ? overrideSource.rootId : rootPersonIdRef.current;
       const sId = overrideSource ? overrideSource.selId : selectedPersonIdRef.current;
       if (ds) {
@@ -703,12 +766,18 @@ export function usePluginLifecycle({
             pluginParam: options.pluginParam,
             identity: options.identity,
             isCustom: options.isCustom,
+            explicitPluginState: options.explicitPluginState,
           },
+          overrideSource?.navigationRevision,
         );
       }
     },
     [
       dataSourceRef,
+      lastPluginTargetByPaneRef,
+      registryPluginsRef,
+      resolveSeqByPaneRef,
+      settingsByPanePluginRef,
       mountVerifiedPluginForPane,
       pendingHistoryPushRef,
       rootPersonIdRef,
@@ -716,6 +785,47 @@ export function usePluginLifecycle({
       updatePaneRecord,
       upsertCustomPlugin,
     ],
+  );
+
+  // Request loading a plugin into a pane — NEVER destroys active session until SecurityGate is approved!
+  const requestPluginActivationForPane = useCallback(
+    async (
+      paneId: PaneId,
+      manifest: PluginManifest,
+      options: ActivationOptions,
+      overrideSource?: SourceSnapshot,
+    ) => {
+      if (overrideSource && overrideSource.ds !== dataSourceRef.current) return;
+      if (overrideSource && overrideSource.navigationRevision === undefined) {
+        overrideSource = { ...overrideSource, navigationRevision: navigationRevisionRef.current };
+      }
+      if (
+        !hasPluginApproval(manifest, { identity: options.identity, isCustom: options.isCustom })
+      ) {
+        setPendingGateQueue((prev) => [
+          ...prev.filter((item) => item.targetPaneId !== paneId),
+          {
+            targetPaneId: paneId,
+            request: {
+              manifest,
+              manifestBaseUrl: options.manifestBaseUrl,
+              identity: options.identity,
+              isCustom: options.isCustom,
+            },
+            pluginParam: options.pluginParam,
+            settings: options.settings,
+            pluginState: options.pluginState,
+            explicitPluginState: options.explicitPluginState,
+            overrideSource,
+          },
+        ]);
+        return;
+      }
+
+      setPendingGateQueue((prev) => prev.filter((item) => item.targetPaneId !== paneId));
+      await activateApprovedPlugin(paneId, manifest, options, overrideSource);
+    },
+    [activateApprovedPlugin, dataSourceRef, navigationRevisionRef],
   );
 
   // Resolve a plugin param (registry ID or custom manifest URL) for a specific pane
@@ -733,13 +843,28 @@ export function usePluginLifecycle({
     ) => {
       const resolveSeq = (resolveSeqByPaneRef.current.get(paneId) ?? 0) + 1;
       resolveSeqByPaneRef.current.set(paneId, resolveSeq);
-      lastPluginTargetByPaneRef.current.set(paneId, { pluginParam, pluginsList });
+      const source = options?.overrideSource?.ds ?? dataSourceRef.current;
+      const isCurrent = () =>
+        resolveSeq === resolveSeqByPaneRef.current.get(paneId) && source === dataSourceRef.current;
+      if (!isCurrent()) return;
+      const overrideSource = options?.overrideSource && {
+        ...options.overrideSource,
+        navigationRevision: navigationRevisionRef.current,
+      };
+      const rememberFailure = () =>
+        lastPluginTargetByPaneRef.current.set(paneId, {
+          pluginParam,
+          pluginsList,
+          settings: options?.settings,
+          pluginState: options?.pluginState,
+        });
       const remembered = settingsByPanePluginRef.current[`${paneId}::${pluginParam}`];
       const targetSettings = options?.settings ?? remembered ?? {};
       const targetPluginState = options?.pluginState ?? null;
 
       if (isCustomManifestUrl(pluginParam)) {
         if (!isAllowedPluginUrl(pluginParam, { allowLocalHttp: allowLocalHttpNet })) {
+          rememberFailure();
           updatePaneRecord(paneId, (rec) => ({
             ...rec,
             paneState: 'error',
@@ -749,7 +874,7 @@ export function usePluginLifecycle({
         }
         try {
           const manifest = await singletons.bundleLoader.fetchManifest(pluginParam);
-          if (resolveSeq !== resolveSeqByPaneRef.current.get(paneId)) return;
+          if (!isCurrent()) return;
           await requestPluginActivationForPane(
             paneId,
             manifest,
@@ -760,12 +885,14 @@ export function usePluginLifecycle({
               pluginParam,
               settings: targetSettings,
               pluginState: targetPluginState,
+              explicitPluginState: options?.pluginState !== undefined,
               pushHistory: options?.pushHistory,
             },
-            options?.overrideSource,
+            overrideSource,
           );
         } catch (err) {
-          if (resolveSeq !== resolveSeqByPaneRef.current.get(paneId)) return;
+          if (!isCurrent()) return;
+          rememberFailure();
           updatePaneRecord(paneId, (rec) => ({
             ...rec,
             paneState: 'error',
@@ -783,13 +910,13 @@ export function usePluginLifecycle({
           // fall through to not-found error below
         }
       }
-      if (resolveSeq !== resolveSeqByPaneRef.current.get(paneId)) return;
-      lastPluginTargetByPaneRef.current.set(paneId, { pluginParam, pluginsList: effectivePlugins });
+      if (!isCurrent()) return;
 
       const found = pluginParam
         ? effectivePlugins.find((p) => p.id === pluginParam)
         : effectivePlugins[0];
       if (!found) {
+        rememberFailure();
         updatePaneRecord(paneId, (rec) => ({
           ...rec,
           paneState: 'error',
@@ -808,15 +935,18 @@ export function usePluginLifecycle({
           pluginParam: found.id,
           settings: targetSettings,
           pluginState: targetPluginState,
+          explicitPluginState: options?.pluginState !== undefined,
           pushHistory: options?.pushHistory,
         },
-        options?.overrideSource,
+        overrideSource,
       );
     },
     [
       allowLocalHttpNet,
+      dataSourceRef,
       lastPluginTargetByPaneRef,
       localeRef,
+      navigationRevisionRef,
       registryLoadPromiseRef,
       requestPluginActivationForPane,
       resolveSeqByPaneRef,
@@ -859,7 +989,10 @@ export function usePluginLifecycle({
           return resolveAndRequestPluginForPane(paneId, pluginParam, pluginsList, {
             overrideSource: { ds, rootId, selId },
             settings: explicit?.settings ?? existing?.settings,
-            pluginState: explicit?.pluginState ?? existing?.pluginState ?? null,
+            pluginState:
+              explicit?.pluginState !== undefined
+                ? explicit.pluginState
+                : (existing?.pluginState ?? null),
           });
         }),
       );
@@ -887,54 +1020,23 @@ export function usePluginLifecycle({
       setPendingGateQueue((prev) => prev.slice(1));
       if (!ctx) return;
 
-      const paneId = ctx.targetPaneId;
-      if (isCustomManifestUrl(ctx.pluginParam)) {
-        upsertCustomPlugin(req.manifest, ctx.pluginParam);
-      }
-
-      updatePaneRecord(paneId, (rec) => ({
-        ...rec,
-        pluginParam: ctx.pluginParam,
-        settings: ctx.settings,
-        pluginState: ctx.pluginState,
-      }));
-
-      // Only use ctx.overrideSource if it is still the active live DataSource (never a disposed one).
-      const liveDs = dataSourceRef.current;
-      const overrideStillLive = Boolean(ctx.overrideSource && ctx.overrideSource.ds === liveDs);
-      const ds = overrideStillLive ? ctx.overrideSource!.ds : liveDs;
-      const rId = overrideStillLive ? ctx.overrideSource!.rootId : rootPersonIdRef.current;
-      const sId = overrideStillLive ? ctx.overrideSource!.selId : selectedPersonIdRef.current;
-
-      if (ds) {
-        pendingHistoryPushRef.current = true;
-        void mountVerifiedPluginForPane(
-          paneId,
-          req.manifest,
-          req.manifestBaseUrl,
-          ds,
-          rId,
-          sId,
-          ctx.settings,
-          ctx.pluginState,
-          {
-            pluginParam: ctx.pluginParam,
-            identity: req.identity,
-            isCustom: req.isCustom,
-          },
-        );
-      }
+      void activateApprovedPlugin(
+        ctx.targetPaneId,
+        req.manifest,
+        {
+          manifestBaseUrl: req.manifestBaseUrl,
+          identity: req.identity,
+          isCustom: req.isCustom,
+          pluginParam: ctx.pluginParam,
+          settings: ctx.settings,
+          pluginState: ctx.pluginState,
+          explicitPluginState: ctx.explicitPluginState,
+          pushHistory: true,
+        },
+        ctx.overrideSource,
+      );
     },
-    [
-      dataSourceRef,
-      mountVerifiedPluginForPane,
-      pendingGateCtx,
-      pendingHistoryPushRef,
-      rootPersonIdRef,
-      selectedPersonIdRef,
-      updatePaneRecord,
-      upsertCustomPlugin,
-    ],
+    [activateApprovedPlugin, pendingGateCtx],
   );
 
   const handleCancelGate = useCallback(() => {
@@ -1030,13 +1132,20 @@ export function usePluginLifecycle({
       const session = getActiveSessionForPane(paneId);
       if (!session) return;
       if (exportingPanesRef.current.has(paneId)) return;
-      exportingPanesRef.current.add(paneId);
+      const operation = new AbortController();
+      exportingPanesRef.current.set(paneId, operation);
+      const ownsExport = () =>
+        exportingPanesRef.current.get(paneId) === operation &&
+        getActiveSessionForPane(paneId) === session;
       setExportingByPane((prev) => ({ ...prev, [paneId]: format }));
       setWorkspaceToastError(null);
       try {
-        const result = await session.export(format, options);
+        const result = await session.export(format, options, {
+          signal: operation.signal,
+          timeoutMs: exportTimeoutMs,
+        });
         // Guard against stale exports resolving after the user switched plugins or datasets.
-        if (getActiveSessionForPane(paneId) !== session) return;
+        if (!ownsExport()) return;
         if (format === 'print-html') {
           const html =
             typeof result.data === 'string' ? result.data : new TextDecoder().decode(result.data);
@@ -1046,20 +1155,42 @@ export function usePluginLifecycle({
           triggerBlobDownload(blob, filename);
         }
       } catch (err) {
-        if (getActiveSessionForPane(paneId) !== session) return;
+        if (!ownsExport()) return;
         const msg = err instanceof Error ? err.message : String(err);
         setWorkspaceToastError(`${i18n.t('errExportFailed', { lng: localeRef.current })}: ${msg}`);
       } finally {
-        exportingPanesRef.current.delete(paneId);
-        setExportingByPane((prev) => ({ ...prev, [paneId]: null }));
+        if (exportingPanesRef.current.get(paneId) === operation) {
+          exportingPanesRef.current.delete(paneId);
+          setExportingByPane((prev) => ({ ...prev, [paneId]: null }));
+        }
       }
     },
-    [getActiveSessionForPane, localeRef, setWorkspaceToastError],
+    [exportTimeoutMs, getActiveSessionForPane, localeRef, setWorkspaceToastError],
   );
 
   const handleReloadPane = useCallback(
     (paneId: PaneId) => {
       const session = getActiveSessionForPane(paneId);
+      const lastTarget = lastPluginTargetByPaneRef.current.get(paneId);
+      // Resolution can fail while the previous session is still on screen.
+      if (
+        lastTarget &&
+        !lastTarget.activation &&
+        panesByIdRef.current[paneId]?.paneState === 'error' &&
+        (registryPluginsRef.current.length > 0 || isCustomManifestUrl(lastTarget.pluginParam))
+      ) {
+        void resolveAndRequestPluginForPane(
+          paneId,
+          lastTarget.pluginParam,
+          registryPluginsRef.current,
+          {
+            settings: lastTarget.settings,
+            pluginState: lastTarget.pluginState,
+          },
+        );
+        return;
+      }
+      cancelPaneExport(paneId);
       if (session) {
         void session.reload().catch((err: unknown) => {
           if (getActiveSessionForPane(paneId) !== session) return;
@@ -1072,22 +1203,24 @@ export function usePluginLifecycle({
         });
         return;
       }
+      if (lastTarget?.activation) {
+        const { manifest, options } = lastTarget.activation;
+        void requestPluginActivationForPane(paneId, manifest, options);
+        return;
+      }
       if (registryPluginsRef.current.length === 0) {
         updatePaneRecord(paneId, (rec) => ({ ...rec, paneState: 'idle', paneError: null }));
         onBootstrapRetry();
         return;
       }
-      const lastTarget = lastPluginTargetByPaneRef.current.get(paneId);
-      if (lastTarget) {
-        void resolveAndRequestPluginForPane(paneId, lastTarget.pluginParam, lastTarget.pluginsList);
-        return;
-      }
       const param = panesByIdRef.current[paneId]?.pluginParam;
-      if (registryPluginsRef.current.length > 0 && dataSourceRef.current && param) {
+      if (dataSourceRef.current && param) {
         void resolveAndRequestPluginForPane(paneId, param, registryPluginsRef.current);
       }
     },
     [
+      cancelPaneExport,
+      requestPluginActivationForPane,
       dataSourceRef,
       getActiveSessionForPane,
       lastPluginTargetByPaneRef,
@@ -1113,6 +1246,7 @@ export function usePluginLifecycle({
     handleCancelGate,
     handleRevokeApproval,
     handleClearApprovals,
+    cancelPaneExport,
     handleExport,
     handleReloadPane,
   };

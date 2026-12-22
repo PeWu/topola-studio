@@ -42,6 +42,7 @@ export interface WarmPaneEntry {
   pluginParam: string;
   wrapperEl: HTMLDivElement;
   session: PaneSession;
+  cancelExport?: () => void;
   manifest: PluginManifest;
   manifestBaseUrl: string;
   identity: string;
@@ -57,11 +58,19 @@ export interface WarmPaneEntry {
   pluginState: PluginState;
 }
 
-interface DevPaneEntry {
+export interface DevPaneEntry {
+  cancelExport?: () => void;
   paneId: PaneId;
   url: string;
   session: PaneSession;
   wrapperEl: HTMLDivElement;
+}
+
+export interface SourceSnapshot {
+  ds: DataSource;
+  rootId: string | null;
+  selId: string | null;
+  navigationRevision?: number;
 }
 
 export interface PendingGateContext {
@@ -70,7 +79,8 @@ export interface PendingGateContext {
   pluginParam: string;
   settings: SettingsValues;
   pluginState: PluginState;
-  overrideSource?: { ds: DataSource; rootId: string | null; selId: string | null };
+  overrideSource?: SourceSnapshot;
+  explicitPluginState?: boolean;
 }
 
 export function paneHasConfigurableSettings(rec: PaneRecord | undefined): boolean {
@@ -158,12 +168,14 @@ export function usePanePool(layoutRef: MutableRefObject<WorkspaceLayout>) {
     if (paneId) {
       const dev = devSessionsRef.current.get(paneId);
       if (!dev) return;
+      dev.cancelExport?.();
       dev.session.destroy();
       dev.wrapperEl.remove();
       devSessionsRef.current.delete(paneId);
       return;
     }
     for (const dev of devSessionsRef.current.values()) {
+      dev.cancelExport?.();
       dev.session.destroy();
       dev.wrapperEl.remove();
     }
@@ -174,11 +186,12 @@ export function usePanePool(layoutRef: MutableRefObject<WorkspaceLayout>) {
     const entry = panePoolRef.current.get(key);
     if (!entry) return;
     panePoolRef.current.delete(key);
-    entry.session.destroy();
-    entry.wrapperEl.remove();
     if (activePaneKeysRef.current.get(entry.paneId) === key) {
       activePaneKeysRef.current.delete(entry.paneId);
+      entry.cancelExport?.();
     }
+    entry.session.destroy();
+    entry.wrapperEl.remove();
   }, []);
 
   const evictWarmPanesForPane = useCallback(

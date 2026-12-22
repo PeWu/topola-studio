@@ -191,6 +191,7 @@ export function useWorkspaceController() {
   );
 
   const sourceSeqRef = useRef(0);
+  const navigationRevisionRef = useRef(0);
   const popStateSeqRef = useRef(0);
   const resolveSeqByPaneRef = useRef<Map<PaneId, number>>(new Map());
   const skipHistoryPushRef = useRef(false);
@@ -272,13 +273,16 @@ export function useWorkspaceController() {
 
   const {
     storedTrees,
+    grampsCapabilities,
     recentDatasets,
     sourceLoading,
     sourceError,
+    failedSource,
     corsRetrySpec,
     wtAuthPromptForError,
     setWtAuthPromptForError,
     clearSourceErrors,
+    cancelSourceLoad,
     refreshStoredTrees,
     activateSourceSpec,
     createUploadHandler,
@@ -337,6 +341,7 @@ export function useWorkspaceController() {
   // Sync URL permalinks + browser history (only while a dataset is loaded)
   const syncUrl = useCallback(
     (push: boolean, overrides?: Partial<StudioUrlState>) => {
+      if (skipHistoryPushRef.current) return;
       const currentLayout = layoutRef.current;
       const slotIds = PRESET_PANE_IDS[currentLayout.preset];
       const currentPanes = panesByIdRef.current;
@@ -383,7 +388,7 @@ export function useWorkspaceController() {
       ) {
         return;
       }
-      safeHistoryUpdate(push && !skipHistoryPushRef.current, nextUrl);
+      safeHistoryUpdate(push, nextUrl);
     },
     [embed, isStaticMode, registryUrlParam],
   );
@@ -391,6 +396,7 @@ export function useWorkspaceController() {
   // Broadcast selection/root changes across all mounted panes
   const broadcastSelectedPerson = useCallback(
     (pid: string | null, originPaneId?: PaneId) => {
+      navigationRevisionRef.current++;
       setSelectedPersonId(pid);
       selectedPersonIdRef.current = pid;
       grampsNotifySelectRef.current(pid);
@@ -408,6 +414,7 @@ export function useWorkspaceController() {
 
   const broadcastRootPerson = useCallback(
     (pid: string | null, pushHistory: boolean) => {
+      navigationRevisionRef.current++;
       setRootPersonId(pid);
       rootPersonIdRef.current = pid;
       setSelectedPersonId(pid);
@@ -428,6 +435,7 @@ export function useWorkspaceController() {
 
   const grampsBridge = useGrampsBridge({
     sourceSpec,
+    capabilities: dataSource ? grampsCapabilities : undefined,
     onActivePersonFromGramps: (pid) => {
       broadcastRootPerson(pid, false);
     },
@@ -440,7 +448,7 @@ export function useWorkspaceController() {
   });
   grampsNotifySelectRef.current = grampsBridge.notifySelectPerson;
   grampsEditPersonRef.current = grampsBridge.editPersonInGramps;
-  grampsBaseUrlRef.current = grampsBridge.grampsBaseUrl;
+  grampsBaseUrlRef.current = grampsBridge.canEdit ? grampsBridge.grampsBaseUrl : null;
 
   const grampsWindowOpener = useCallback((url: string) => {
     const base = grampsBaseUrlRef.current;
@@ -451,7 +459,9 @@ export function useWorkspaceController() {
         return {};
       }
     }
-    return window.open(url, '_blank', 'noopener,noreferrer');
+    // A noopener window handle is intentionally null even after successful dispatch.
+    window.open(url, '_blank', 'noopener,noreferrer');
+    return true;
   }, []);
 
   const {
@@ -459,6 +469,7 @@ export function useWorkspaceController() {
     setPendingGateQueue,
     approvals,
     exportingByPane,
+    cancelPaneExport,
     mountDevServerForPane,
     requestPluginActivationForPane,
     resolveAndRequestPluginForPane,
@@ -470,6 +481,7 @@ export function useWorkspaceController() {
     handleExport,
     handleReloadPane,
   } = usePluginLifecycle({
+    navigationRevisionRef,
     allowLocalHttpNet: ALLOW_LOCAL_HTTP_NET,
     embed,
     isStaticMode,
@@ -717,7 +729,8 @@ export function useWorkspaceController() {
   // Shared teardown for returning to empty start screen (used by both brand/delete reset and popstate)
   const resetWorkspaceForEmpty = useCallback(
     (nextPanesOverride?: Record<PaneId, PaneRecord>) => {
-      sourceSeqRef.current += 1;
+      cancelSourceLoad();
+      pendingHistoryPushRef.current = false;
       for (const paneId of Array.from(mountSeqByPaneRef.current.keys())) {
         mountSeqByPaneRef.current.set(paneId, (mountSeqByPaneRef.current.get(paneId) ?? 0) + 1);
       }
@@ -763,6 +776,7 @@ export function useWorkspaceController() {
     },
     [
       activePaneKeysRef,
+      cancelSourceLoad,
       clearSourceErrors,
       clearWarmPool,
       destroyDevPane,
@@ -774,6 +788,8 @@ export function useWorkspaceController() {
 
   const handleBackToDataLoader = useCallback(() => {
     if (isStaticMode) return;
+    ++popStateSeqRef.current;
+    skipHistoryPushRef.current = false;
     resetWorkspaceForEmpty();
     const params = new URLSearchParams();
     if (localeRef.current !== 'en') params.set('locale', localeRef.current);
@@ -784,6 +800,10 @@ export function useWorkspaceController() {
   backToDataLoaderRef.current = handleBackToDataLoader;
 
   usePopStateSync({
+    navigationRevisionRef,
+    cancelSourceLoad,
+    pendingHistoryPushRef,
+    syncUrl,
     isStaticMode,
     staticGedcomUrl,
     popStateSeqRef,
@@ -821,6 +841,8 @@ export function useWorkspaceController() {
   // Cleanup on unmount
   useEffect(() => {
     return () => {
+      ++sourceSeqRef.current;
+      ++popStateSeqRef.current;
       clearWarmPool();
       destroyDevPane();
       dataSourceRef.current?.dispose();
@@ -850,10 +872,13 @@ export function useWorkspaceController() {
         openLoaderOnError?: boolean;
         fromUpload?: boolean;
         preloadedDataSource?: DataSource;
+        allowLinkedImages?: boolean;
         preserveSelection?: boolean;
         pushHistory?: boolean;
       },
     ) => {
+      ++popStateSeqRef.current;
+      skipHistoryPushRef.current = false;
       const preserve = Boolean(options?.preserveSelection);
       const res = await activateSourceSpec(
         spec,
@@ -905,6 +930,7 @@ export function useWorkspaceController() {
                 paneError: null,
               }));
               try {
+                cancelPaneExport(paneId);
                 await liveSession.switchDataSource(res.ds, {
                   rootPersonId: res.nextRoot,
                   selectedPersonId: res.nextSelected,
@@ -978,6 +1004,7 @@ export function useWorkspaceController() {
     },
     [
       activateSourceSpec,
+      cancelPaneExport,
       activePaneKeysRef,
       clearWarmPool,
       destroyDevPane,
@@ -1304,6 +1331,17 @@ export function useWorkspaceController() {
         pluginState: PluginState;
       }> = [];
 
+      // The slot IDs are compacted; remembered settings belong to the surviving pane.
+      const previousSettings = settingsByPanePluginRef.current;
+      const movedSettings: Record<string, SettingsValues> = {};
+      for (const [key, values] of Object.entries(previousSettings)) {
+        const separator = key.indexOf('::');
+        const owner = key.slice(0, separator);
+        const index = remainingIds.indexOf(owner);
+        if (index >= 0) movedSettings[nextLeafIds[index]! + key.slice(separator)] = values;
+        else if (!currentLeafIds.includes(owner)) movedSettings[key] = values;
+      }
+      settingsByPanePluginRef.current = movedSettings;
       remainingIds.forEach((oldPaneId, idx) => {
         const newPaneId = nextLeafIds[idx]!;
         const sourceRec = panesByIdRef.current[oldPaneId];
@@ -1312,6 +1350,7 @@ export function useWorkspaceController() {
           nextPanesMap[newPaneId] = sourceRec;
           return;
         }
+        movedSettings[`${newPaneId}::${sourceRec.pluginParam}`] = { ...sourceRec.settings };
         nextPanesMap[newPaneId] = {
           ...createPaneRecord(
             newPaneId,
@@ -1874,6 +1913,7 @@ export function useWorkspaceController() {
     recentDatasets,
     sourceLoading,
     sourceError,
+    failedSource,
     corsRetrySpec,
     wtAuthPromptForError,
     onWikiTreeAuthHost,
@@ -1946,7 +1986,7 @@ export function useWorkspaceController() {
     grampsBridgeStatus: grampsBridge.status,
     grampsSyncEnabled: grampsBridge.syncEnabled,
     selectedPersonId,
-    handleToggleGrampsSync: grampsBridge.toggleSync,
-    handleEditInGramps,
+    handleToggleGrampsSync: grampsBridge.canSync ? grampsBridge.toggleSync : undefined,
+    handleEditInGramps: grampsBridge.canEdit ? handleEditInGramps : undefined,
   };
 }

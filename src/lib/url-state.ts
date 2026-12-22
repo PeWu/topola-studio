@@ -309,7 +309,7 @@ export function serializeStudioUrl(
 ): string {
   const params = new URLSearchParams();
   if (state.embed) params.set('embed', '1');
-  if (state.locale !== 'en') params.set('locale', state.locale);
+  params.set('locale', state.locale);
   if (state.registryUrl) params.set('registry', state.registryUrl);
 
   if (options?.omitSource) {

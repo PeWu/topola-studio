@@ -7,22 +7,58 @@ if [[ ! -s dist/index.html ]]; then
 fi
 : "${LFTP_PASSWORD:?LFTP_PASSWORD must be set}"
 
-echo Copying files...
-# Upload staged build first; if mirror fails, live deployment is untouched.
-lftp --env-password sftp://wiech13@apps-sftp.wikitree.com << 'EOF'
-  set cmd:fail-exit yes
-  mkdir -p -f www/topola-studio.new
-  mirror -R --delete -p dist/ www/topola-studio.new/
-EOF
+remote() {
+  lftp --env-password sftp://wiech13@apps-sftp.wikitree.com <<COMMANDS
+set cmd:fail-exit yes
+cd www
+$1
+COMMANDS
+}
 
-# Perform the backup removal + live directory swap in a single SFTP session to minimize the swap window.
-# rm -r -f ignores missing .old while failing on real errors; mv of live dir tolerates first-time deploys.
-lftp --env-password sftp://wiech13@apps-sftp.wikitree.com << 'EOF'
-  set cmd:fail-exit yes
-  rm -r -f www/topola-studio.old
-  set cmd:fail-exit no
-  mv www/topola-studio www/topola-studio.old
-  set cmd:fail-exit yes
-  mv www/topola-studio.new www/topola-studio
-EOF
+live=topola-studio
+backup=$live.old
+stage=$live.new
+# A failed listing must not be mistaken for a first deployment.
+entries=$(remote 'cls -1')
+has_dir() { grep -Fxq -e "$1" -e "$1/" <<< "$entries"; }
+had_live=false
+if has_dir "$live"; then
+  had_live=true
+elif has_dir "$backup"; then
+  remote "mv $backup $live"
+  had_live=true
+fi
+
+remote "mkdir -p -f $stage
+mirror -R --delete -p dist/ $stage/"
+remote "cat $stage/index.html" | cmp - dist/index.html
+
+swap="mv $stage $live"
+if $had_live; then
+  if has_dir "$live" && has_dir "$backup"; then
+    # An interrupted verification may have left both versions. Do not discard
+    # the last known good release unless the current build matches live.
+    remote "cat $live/index.html" | cmp - dist/index.html
+    remote "rm -r $backup"
+  fi
+  swap="mv $live $backup
+$swap"
+fi
+# Keep both renames in one session. A lost reply may mean promotion actually
+# succeeded, so inspect the remote state before attempting a restore.
+if ! remote "$swap"; then
+  entries=$(remote 'cls -1')
+  if $had_live && ! has_dir "$live" && has_dir "$backup"; then
+    remote "mv $backup $live"
+  fi
+  exit 1
+fi
+if ! remote "cat $live/index.html" | cmp - dist/index.html; then
+  if $had_live; then
+    remote "mv $live $stage
+mv $backup $live"
+  fi
+  exit 1
+fi
+if $had_live; then remote "rm -r $backup"; fi
 echo Done.

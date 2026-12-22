@@ -937,7 +937,10 @@ test('opens Visualization About modal from subtle info icon on rail cards (scree
 
   // 1. Before loading data: verify rail thumbnails load real PNGs cleanly, then inspect inactive Fancy Tree
   const railThumb = page.getByTestId('rail-plugin-topola-oaks').locator('img');
-  await expect(railThumb).toHaveAttribute('src', /\/assets\/topola-oaks\/preview\.png$/);
+  await expect(railThumb).toHaveAttribute(
+    'src',
+    /\/(?:assets|plugins)\/topola-oaks\/preview\.png$/,
+  );
   await expect
     .poll(async () =>
       railThumb.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth),
@@ -1728,7 +1731,9 @@ test('UX improvements: non-destructive brand home, pre-data calm chrome, split b
   // 1. Pre-data start screen hides premature LayoutPicker & rail target hint, and shows privacy subtitle
   await expect(page.getByTestId('layout-picker')).toHaveCount(0);
   await expect(page.getByTestId('rail-target-pane-hint')).toHaveCount(0);
-  await expect(page.getByTestId('launcher-privacy-subtitle')).toContainText('100% private');
+  await expect(page.getByTestId('launcher-privacy-subtitle')).toContainText(
+    'Linked images are off by default',
+  );
 
   // 2. Load sample -> brand logo opens DataLoaderPanel non-destructively with Back to current tree
   await page.getByTestId('preset-dataset-curie').click();
@@ -1776,6 +1781,8 @@ test('UX improvements: non-destructive brand home, pre-data calm chrome, split b
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(page.getByTestId('mobile-pane-tabs')).toBeVisible();
   await expect(page.getByTestId('mobile-pane-add')).toBeVisible();
+  await page.getByTestId('mobile-pane-tab-pane-2').click();
+  await expect(page.getByRole('tablist').getByRole('button')).toHaveCount(0);
   await page.getByTestId('mobile-pane-close-pane-2').click();
   await expect(page.getByTestId('mobile-pane-tabs')).toHaveCount(0);
   await page.getByTestId('btn-studio-menu').click();
@@ -1960,4 +1967,201 @@ test('Topola chart single-click selects person and double-click re-roots', async
   // Double-click Pierre Curie -> re-roots chart on Pierre Curie
   await pierreCard.dblclick();
   await expect(page).toHaveURL(/root=/, { timeout: 10_000 });
+});
+
+test('rejected replacement keeps the original local tree and bookmark', async ({ page }) => {
+  const upload = async (text: string) =>
+    page.getByTestId('launcher-file-input').setInputFiles({
+      name: 'kept.ged',
+      mimeType: 'text/plain',
+      buffer: Buffer.from(text),
+    });
+  await page.goto('/');
+  await upload(SAMPLE_REMOTE_GED);
+  const heading = page.frameLocator('iframe[data-oaks-plugin="person-info-oaks"]').locator('h1');
+  await expect(heading).toContainText('Curie');
+  const bookmark = page.url();
+  await page.getByTestId('btn-brand-home').click();
+  await upload('0 HEAD\n1 CHAR UTF-8\n0 TRLR');
+  await expect(page.getByTestId('launcher-error')).toContainText('no people');
+  await expect(page.locator('[data-testid^="stored-tree-"]')).toHaveCount(1);
+  await page.goto(bookmark);
+  await expect(heading).toContainText('Curie');
+});
+
+test('Forward supersedes a late Back response even when both trees have I1', async ({ page }) => {
+  const first = `${fixtureOrigin}/alice.ged`;
+  const second = `${fixtureOrigin}/bob.ged`;
+  let release!: () => void;
+  const barrier = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  let visits = 0;
+  await page.route(/\/(alice|bob)\.ged$/, async (route) => {
+    const alice = route.request().url() === first;
+    if (alice && ++visits > 1) await barrier;
+    await route.fulfill({
+      contentType: 'text/plain',
+      headers: { 'Access-Control-Allow-Origin': '*' },
+      body: `0 HEAD\n1 CHAR UTF-8\n0 @I1@ INDI\n1 NAME ${alice ? 'Alice' : 'Bob'} /Example/\n0 TRLR`,
+    });
+  });
+  const heading = page.frameLocator('iframe[data-oaks-plugin="person-info-oaks"]').locator('h1');
+  await page.goto(`/?source=${encodeURIComponent(`url:${first}`)}`);
+  await expect(heading).toContainText('Alice');
+  await page.getByTestId('btn-dataset-switcher').click();
+  await page.getByTestId('switcher-open-data-loader').click();
+  await page.getByTestId('launcher-url-input').fill(second);
+  await page.getByTestId('launcher-url-input').press('Enter');
+  await expect(heading).toContainText('Bob');
+  await expect(page).toHaveURL(/bob\.ged/);
+  const request = page.waitForRequest(first);
+  await page.goBack();
+  await request;
+  const response = page.waitForResponse(first);
+  await page.goForward();
+  await expect(page).toHaveURL(/bob\.ged/);
+  release();
+  await (await response).finished();
+  await page.getByTestId('person-search-input').fill('Example');
+  await expect(page.getByTestId('person-search-result-I1')).toContainText('Bob');
+  await expect(heading).toContainText('Bob');
+  await expect(page).toHaveURL(/bob\.ged/);
+});
+
+test('a cold pane receives navigation before the bundle finished loading', async ({ page }) => {
+  let release!: () => void;
+  const barrier = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const bundle = /\/person-info-oaks\/(?:v[\d.]+\/plugin|bundle)\.js/;
+  await page.route(bundle, async (route) => {
+    await barrier;
+    await route.continue();
+  });
+  const requested = page.waitForRequest(bundle);
+  await page.goto('/?source=demo&layout=main-side&panes=topola-oaks,person-info-oaks&root=I1', {
+    waitUntil: 'domcontentloaded',
+  });
+  await requested;
+  await page.getByTestId('person-search-input').fill('zolc');
+  await page.getByTestId('person-search-result-I5').click();
+  await expect(page).toHaveURL(/root=I5/);
+  release();
+  await expect(
+    page.frameLocator('iframe[data-oaks-plugin="person-info-oaks"]').locator('h1'),
+  ).toContainText('Maria Żółć');
+});
+
+test('pane shortcut keeps maximized and keyboard targets aligned', async ({ page }) => {
+  await page.goto('/?source=demo');
+  await page.getByTestId('pane-maximize-pane-1').click();
+  await expect(page.getByTestId('workspace-pane-pane-2')).toBeHidden();
+  await page.keyboard.press('Alt+2');
+  const target = page.getByTestId('workspace-pane-pane-2');
+  await expect(target).toBeVisible();
+  await expect(target).toBeFocused();
+  await expect(target).toHaveAttribute('data-focused', 'true');
+  await expect(page.getByTestId('workspace-pane-pane-1')).toBeHidden();
+});
+
+test('English URL override survives setup and reload without changing Polish preference', async ({
+  page,
+}) => {
+  await page.addInitScript(() => localStorage.setItem('topola-studio:locale:v1', 'pl'));
+  await page.goto('/?locale=en&source=demo');
+  await expect(page.getByTestId('quick-opt-direction-down')).toContainText('Vertical');
+  await expect(page).toHaveURL(/locale=en/);
+  await page.reload();
+  await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+  await expect(page.getByTestId('quick-opt-direction-down')).toContainText('Vertical');
+  expect(await page.evaluate(() => localStorage.getItem('topola-studio:locale:v1'))).toBe('pl');
+});
+
+test('local image links require per-open consent, including after reload', async ({ page }) => {
+  let requests = 0;
+  page.on('request', (r) => {
+    if (r.url() === `${fixtureOrigin}/portrait.svg`) requests++;
+  });
+  const payload = SAMPLE_REMOTE_GED.replace(
+    '0 TRLR',
+    `1 OBJE @O1@\n0 @O1@ OBJE\n1 FILE ${fixtureOrigin}/portrait.svg\n2 FORM svg\n0 TRLR`,
+  );
+  const file = { name: 'privacy.ged', mimeType: 'text/plain', buffer: Buffer.from(payload) };
+  const info = page.frameLocator('iframe[data-oaks-plugin="person-info-oaks"]');
+  await page.goto('/');
+  await expect(page.getByTestId('allow-linked-images')).not.toBeChecked();
+  await page.getByTestId('launcher-file-input').setInputFiles(file);
+  await expect(info.locator('h1')).toContainText('Curie');
+  await page.getByTestId('btn-brand-home').click();
+  expect(requests).toBe(0);
+  await page.getByTestId('allow-linked-images').check();
+  await page.locator('[data-testid^="launcher-stored-"]').first().click();
+  await expect(info.locator('img[alt="Maria Curie-Skłodowska"]')).toBeVisible();
+  expect(requests).toBeGreaterThan(0);
+  await page.reload();
+  const afterReload = requests;
+  await expect(info.locator('h1')).toContainText('Curie');
+  await expect(info.locator('img[alt="Maria Curie-Skłodowska"]')).toHaveCount(0);
+  expect(requests).toBe(afterReload);
+});
+
+test('failed Back keeps the working tree and offers the failed URL for retry', async ({ page }) => {
+  const first = `${fixtureOrigin}/sample.ged`;
+  await page.goto(`/?source=${encodeURIComponent('url:' + first)}`);
+  const heading = page.frameLocator('iframe[data-oaks-plugin="person-info-oaks"]').locator('h1');
+  await expect(heading).toContainText('Curie');
+  await page.getByTestId('btn-dataset-switcher').click();
+  await page.getByTestId('switcher-open-data-loader').click();
+  await page.getByTestId('preset-dataset-demo').click();
+  await expect(heading).toContainText('Łukasz');
+  await page.route(first, (route) =>
+    route.fulfill({
+      status: 503,
+      headers: { 'Access-Control-Allow-Origin': '*' },
+      body: 'unavailable',
+    }),
+  );
+  await page.goBack();
+  await expect(page.getByTestId('launcher-error')).toContainText('503');
+  await expect(page.getByTestId('launcher-url-input')).toHaveValue(first);
+  await page.getByTestId('btn-loader-cancel').click();
+  await expect(heading).toContainText('Łukasz');
+  await expect(page).toHaveURL(/source=demo/);
+});
+
+test('Back to the launcher releases the busy state before an obsolete load finishes', async ({
+  page,
+}) => {
+  const slow = `${fixtureOrigin}/slow.ged`;
+  let release!: () => void;
+  const barrier = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route(slow, async (route) => {
+    await barrier;
+    await route.fulfill({
+      body: SAMPLE_REMOTE_GED,
+      headers: { 'Access-Control-Allow-Origin': '*' },
+    });
+  });
+  await page.goto('/');
+  await page.getByTestId('preset-dataset-demo').click();
+  await expect(page.getByTestId('btn-dataset-switcher')).toBeVisible();
+  await page.getByTestId('btn-dataset-switcher').click();
+  await page.getByTestId('switcher-open-data-loader').click();
+  await page.getByTestId('launcher-url-input').fill(slow);
+  const pending = page.waitForRequest(slow);
+  await page.getByTestId('launcher-url-input').press('Enter');
+  await pending;
+  try {
+    await page.goBack();
+    await expect(page.getByTestId('preset-dataset-demo')).toBeEnabled();
+  } finally {
+    release();
+  }
+  await page.getByTestId('preset-dataset-demo').click();
+  await expect(
+    page.frameLocator('iframe[data-oaks-plugin="person-info-oaks"]').locator('h1'),
+  ).toContainText('Łukasz');
 });

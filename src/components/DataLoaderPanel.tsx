@@ -47,8 +47,8 @@ interface Props {
   initialUrlValue?: string;
   initialWikiTreeId?: string;
   onClearError?: () => void;
-  onUploadFile: (file: File) => Promise<void>;
-  onSelectSource: (source: SourceSpec) => void;
+  onUploadFile: (file: File, allowLinkedImages: boolean) => Promise<void>;
+  onSelectSource: (source: SourceSpec, allowLinkedImages: boolean) => void;
   onDeleteStoredTree?: (treeId: string) => void;
   onCancel?: () => void;
 }
@@ -85,6 +85,7 @@ export function DataLoaderPanel({
   const fileInputRef = useRef<HTMLInputElement>(null);
   const onWtHost = isWikiTreeAuthHost();
 
+  const [allowLinkedImages, setAllowLinkedImages] = useState(false);
   const [urlInput, setUrlInput] = useState(initialUrlValue ?? '');
   const [wtId, setWtId] = useState(initialWikiTreeId ?? '');
 
@@ -148,7 +149,7 @@ export function DataLoaderPanel({
     onClearError?.();
     setPendingAction(kind);
     setPendingKey(sourceSpecKey(source));
-    onSelectSource(source);
+    onSelectSource(source, source.kind === 'local' && allowLinkedImages);
   };
 
   const handleFileChosen = async (file: File) => {
@@ -158,7 +159,7 @@ export function DataLoaderPanel({
     setLocalError(null);
     onClearError?.();
     try {
-      await onUploadFile(file);
+      await onUploadFile(file, allowLinkedImages);
     } catch (err) {
       setLocalError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -338,6 +339,17 @@ export function DataLoaderPanel({
                 }}
               />
 
+              <label className="flex items-start gap-2 text-xs text-slate-700 dark:text-slate-200">
+                <input
+                  type="checkbox"
+                  className="mt-0.5"
+                  data-testid="allow-linked-images"
+                  checked={allowLinkedImages}
+                  disabled={busy}
+                  onChange={(e) => setAllowLinkedImages(e.currentTarget.checked)}
+                />
+                {t('launcherLinkedImages')}
+              </label>
               {storedTrees.length > 0 && (
                 <div className="flex flex-wrap gap-1.5">
                   {storedTrees.map((tree) => (

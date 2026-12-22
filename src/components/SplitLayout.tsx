@@ -433,6 +433,21 @@ export function SplitLayout({
       ? layout.maximizedPaneId
       : null;
 
+  const closeTab = (id: PaneId) => {
+    if (!onClosePane || leafIds.length <= 1) return;
+    onClosePane(id);
+    requestAnimationFrame(() => {
+      const target =
+        document.querySelector<HTMLElement>(
+          '[data-testid="mobile-pane-tabs"] [aria-selected="true"]',
+        ) ??
+        document.querySelector<HTMLElement>(
+          '[data-testid^="workspace-pane-"][data-focused="true"]',
+        );
+      target?.focus({ preventScroll: true });
+    });
+  };
+
   return (
     <div className="relative flex h-full min-h-0 w-full min-w-0 flex-col">
       {/* Compact/mobile pane switcher when >1 pane is open and canvas is too narrow for side-by-side splits */}
@@ -466,6 +481,11 @@ export function SplitLayout({
                     data-testid={`mobile-pane-tab-${paneId}`}
                     onClick={() => onFocusPane(paneId)}
                     onKeyDown={(e) => {
+                      if (e.key === 'Delete' && onClosePane) {
+                        e.preventDefault();
+                        closeTab(paneId);
+                        return;
+                      }
                       let nextIdx = -1;
                       if (e.key === 'ArrowRight') nextIdx = (tabIdx + 1) % leafIds.length;
                       else if (e.key === 'ArrowLeft')
@@ -488,22 +508,22 @@ export function SplitLayout({
                     </span>
                     <span className="max-w-[130px] truncate">{paneTitles[paneId] ?? paneId}</span>
                   </button>
-                  {onClosePane && leafIds.length > 1 && (
-                    <button
-                      type="button"
-                      data-testid={`mobile-pane-close-${paneId}`}
-                      title={t('paneCloseBtn')}
-                      aria-label={`${t('paneCloseBtn')}: ${paneTitles[paneId] ?? paneId}`}
-                      onClick={() => onClosePane(paneId)}
-                      className="inline-flex h-full items-center justify-center px-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none dark:hover:bg-slate-700 dark:hover:text-slate-200"
-                    >
-                      <X className="h-3 w-3" />
-                    </button>
-                  )}
                 </div>
               );
             })}
           </div>
+          {onClosePane && leafIds.length > 1 && (
+            <button
+              type="button"
+              data-testid={`mobile-pane-close-${layout.focusedPaneId}`}
+              title={t('paneCloseBtn')}
+              aria-label={`${t('paneCloseBtn')}: ${paneTitles[layout.focusedPaneId] ?? layout.focusedPaneId}`}
+              onClick={() => closeTab(layout.focusedPaneId)}
+              className="inline-flex h-7 w-7 shrink-0 items-center justify-center px-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none dark:hover:bg-slate-700 dark:hover:text-slate-200"
+            >
+              <X className="h-3 w-3" />
+            </button>
+          )}
           {onAddPane && leafIds.length < 3 && (
             <button
               type="button"

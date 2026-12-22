@@ -243,19 +243,21 @@ export function App() {
                 loading={ws.sourceLoading}
                 error={ws.sourceError}
                 initialUrlValue={
-                  !ws.hasData && ws.sourceError && ws.sourceSpec.kind === 'url'
-                    ? ws.sourceSpec.url
+                  ws.sourceError && ws.failedSource?.kind === 'url'
+                    ? ws.failedSource.url
                     : undefined
                 }
                 initialWikiTreeId={
-                  !ws.hasData && ws.sourceError && ws.sourceSpec.kind === 'wikitree'
-                    ? ws.sourceSpec.wikitreeId
+                  ws.sourceError && ws.failedSource?.kind === 'wikitree'
+                    ? ws.failedSource.wikitreeId
                     : undefined
                 }
                 onClearError={ws.clearSourceErrors}
-                onUploadFile={(f) => ws.handleUploadFile(f)}
-                onSelectSource={(spec) =>
-                  void ws.handleSwitchSource(spec, { openLoaderOnError: false })
+                onUploadFile={(f, allowLinkedImages) =>
+                  ws.handleUploadFile(f, { allowLinkedImages })
+                }
+                onSelectSource={(spec, allowLinkedImages) =>
+                  void ws.handleSwitchSource(spec, { openLoaderOnError: false, allowLinkedImages })
                 }
                 onDeleteStoredTree={(id) =>
                   void ws.handleDeleteStoredTree(id, ws.handleBackToDataLoader)

@@ -3,6 +3,7 @@ import type { DataSource, PaneSession } from '@oaksjs/shell';
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type Dispatch,
@@ -198,6 +199,14 @@ export function useWorkspaceShortcuts(options: {
   const modalOpenRef = useRef(modalOpen);
   modalOpenRef.current = modalOpen;
 
+  const pendingFocus = useRef<PaneId | null>(null);
+  useLayoutEffect(() => {
+    const id = pendingFocus.current;
+    if (!id) return;
+    pendingFocus.current = null;
+    if (!modalOpen && layoutRef.current.focusedPaneId === id) moveDomFocusToPane(id);
+  });
+
   const triggerHostShortcut = useCallback(
     (shortcut: HostShortcutEvent, fromIframe = false): boolean => {
       if (shortcut.key === 'Escape' && layoutRef.current.maximizedPaneId && !modalOpenRef.current) {
@@ -211,6 +220,7 @@ export function useWorkspaceShortcuts(options: {
       }
 
       if (
+        !modalOpenRef.current &&
         shortcut.altKey &&
         !shortcut.ctrlKey &&
         !shortcut.metaKey &&
@@ -221,13 +231,17 @@ export function useWorkspaceShortcuts(options: {
         const leafIds = getLeafPaneIds(layoutRef.current.root);
         if (idx >= 0 && idx < leafIds.length) {
           const targetId = leafIds[idx]!;
+          pendingFocus.current = targetId;
           setLayout((prev) => {
-            if (prev.focusedPaneId === targetId) return prev;
-            const next = { ...prev, focusedPaneId: targetId };
+            const next = {
+              ...prev,
+              focusedPaneId: targetId,
+              maximizedPaneId: prev.maximizedPaneId ? targetId : null,
+            };
             layoutRef.current = next;
             return next;
           });
-          moveDomFocusToPane(targetId);
+
           return true;
         }
       }

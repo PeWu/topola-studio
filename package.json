@@ -25,9 +25,9 @@
     "format:check": "prettier --check ."
   },
   "dependencies": {
-    "@oaksjs/datasource": "^0.2.6",
-    "@oaksjs/plugin": "^0.1.7",
-    "@oaksjs/shell": "^0.2.5",
+    "@oaksjs/datasource": "^0.2.7",
+    "@oaksjs/plugin": "^0.1.9",
+    "@oaksjs/shell": "^0.2.7",
     "@radix-ui/react-dialog": "^1.1.11",
     "@radix-ui/react-dropdown-menu": "^2.1.12",
     "@radix-ui/react-tabs": "^1.1.9",
@@ -38,7 +38,7 @@
     "react-i18next": "^18.0.3"
   },
   "devDependencies": {
-    "@oaksjs/devtools": "^0.3.3",
+    "@oaksjs/devtools": "^0.3.4",
     "@playwright/test": "1.58.2",
     "@tailwindcss/vite": "^4.1.7",
     "@types/node": "^22.15.0",
