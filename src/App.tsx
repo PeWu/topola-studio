@@ -200,7 +200,6 @@ export function App() {
                         !ws.embed && ws.hasData && ws.isMultiPane && !ws.layout.maximizedPaneId
                       }
                       isFocused={paneId === ws.focusedPaneId}
-                      isHighlighted={paneId === ws.highlightedPaneId}
                       isMaximized={ws.layout.maximizedPaneId === paneId}
                       pluginParam={rec.pluginParam}
                       plugins={ws.allPlugins}

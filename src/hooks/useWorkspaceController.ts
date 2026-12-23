@@ -152,7 +152,6 @@ export function useWorkspaceController() {
   const [dismissedWikiTreeProxyBanner, setDismissedWikiTreeProxyBanner] = useState(false);
   const [workspaceToastError, setWorkspaceToastError] = useState<string | null>(null);
   const [workspaceToastInfo, setWorkspaceToastInfo] = useState<string | null>(null);
-  const [highlightedPaneId, setHighlightedPaneId] = useState<PaneId | null>(null);
   const [shareCopied, setShareCopied] = useState(false);
 
   const [dataLoaderOpen, setDataLoaderOpen] = useState(false);
@@ -198,7 +197,6 @@ export function useWorkspaceController() {
   const pendingHistoryPushRef = useRef(false);
   const shareTimerRef = useRef<number | null>(null);
   const infoToastTimerRef = useRef<number | null>(null);
-  const highlightPaneTimerRef = useRef<number | null>(null);
   const registryLoadPromiseRef = useRef<Promise<RegistryPluginEntry[]> | null>(null);
   const bootstrapRetryRef = useRef<() => void>(() => {});
   const backToDataLoaderRef = useRef<() => void>(() => {});
@@ -1062,61 +1060,34 @@ export function useWorkspaceController() {
       const param = pluginEntryKey(entry);
       const visibleIds = getLeafPaneIds(layoutRef.current.root);
       const targetPaneId = layoutRef.current.focusedPaneId;
-
-      if (visibleIds.length > 1) {
+      const targetRec = panesByIdRef.current[targetPaneId];
+      if (dataSourceRef.current) {
+        if (targetRec && !targetRec.devModeUrl && targetRec.pluginParam === param) {
+          return;
+        }
+      } else if (visibleIds.length > 1) {
+        // Before a dataset is loaded, panes are not visible yet; swap with an already-assigned
+        // slot so pre-selecting a starting view does not launch two duplicate panes.
         const existingPaneId = visibleIds.find((id) => {
           const rec = panesByIdRef.current[id];
           return rec && !rec.devModeUrl && rec.pluginParam === param;
         });
-        if (existingPaneId) {
-          if (dataSourceRef.current) {
-            if (existingPaneId !== targetPaneId) {
-              // Option B: never silently steal pane focus from a rail click;
-              // instead visually pulse the pane where it is already open and show a brief toast.
-              const slotNumber = visibleIds.indexOf(existingPaneId) + 1;
-              const title = resolveLocalizedManifestMetadata(entry, localeRef.current).title;
-              setHighlightedPaneId(existingPaneId);
-              if (highlightPaneTimerRef.current) {
-                window.clearTimeout(highlightPaneTimerRef.current);
-              }
-              highlightPaneTimerRef.current = window.setTimeout(
-                () => setHighlightedPaneId(null),
-                1200,
-              );
-              setWorkspaceToastInfo(
-                i18n.t('railAlreadyOpenToast', {
-                  lng: localeRef.current,
-                  title,
-                  number: slotNumber,
-                }),
-              );
-              if (infoToastTimerRef.current) window.clearTimeout(infoToastTimerRef.current);
-              infoToastTimerRef.current = window.setTimeout(
-                () => setWorkspaceToastInfo(null),
-                2500,
-              );
-            }
-            return;
-          }
-          if (existingPaneId !== targetPaneId) {
-            const targetPrevParam =
-              panesByIdRef.current[targetPaneId]?.pluginParam ??
-              DEFAULT_SLOT_PLUGINS[0] ??
-              'topola-oaks';
-            setPanesById((prev) => {
-              const targetRec =
-                prev[targetPaneId] ?? createPaneRecord(targetPaneId, targetPrevParam);
-              const existingRec = prev[existingPaneId] ?? createPaneRecord(existingPaneId, param);
-              const next: Record<PaneId, PaneRecord> = {
-                ...prev,
-                [targetPaneId]: { ...targetRec, pluginParam: param },
-                [existingPaneId]: { ...existingRec, pluginParam: targetPrevParam },
-              };
-              panesByIdRef.current = next;
-              return next;
-            });
-            return;
-          }
+        if (existingPaneId && existingPaneId !== targetPaneId) {
+          const targetPrevParam =
+            targetRec?.pluginParam ?? DEFAULT_SLOT_PLUGINS[0] ?? 'topola-oaks';
+          setPanesById((prev) => {
+            const currentTarget =
+              prev[targetPaneId] ?? createPaneRecord(targetPaneId, targetPrevParam);
+            const currentExisting = prev[existingPaneId] ?? createPaneRecord(existingPaneId, param);
+            const next: Record<PaneId, PaneRecord> = {
+              ...prev,
+              [targetPaneId]: { ...currentTarget, pluginParam: param },
+              [existingPaneId]: { ...currentExisting, pluginParam: targetPrevParam },
+            };
+            panesByIdRef.current = next;
+            return next;
+          });
+          return;
         }
       }
 
@@ -1131,7 +1102,7 @@ export function useWorkspaceController() {
         pushHistory: true,
       });
     },
-    [focusPane, requestPluginActivationForPane],
+    [requestPluginActivationForPane],
   );
 
   const handleSelectPreset = useCallback(
@@ -1928,7 +1899,6 @@ export function useWorkspaceController() {
     setWorkspaceToastError,
     workspaceToastInfo,
     setWorkspaceToastInfo,
-    highlightedPaneId,
     effectiveTheme,
     popupToast,
     setPopupToast,

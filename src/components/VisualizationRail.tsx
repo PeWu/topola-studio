@@ -180,12 +180,9 @@ export const VisualizationRail = memo(function VisualizationRail({
   );
   const focusedStyle = getPaneBadgeStyle(focusedSlotNumber);
 
-  const getCardActionHint = (plugin: RegistryPluginEntry, slots: number[]): string => {
+  const getCardActionHint = (plugin: RegistryPluginEntry): string => {
     const localized = resolveLocalizedManifestMetadata(plugin, i18n.language);
     if (!hasMultiPaneSlots) return stripInlineMarkdown(localized.description);
-    if (hasData && slots.length > 0 && !slots.includes(focusedSlotNumber)) {
-      return t('railClickFocusHint', { number: slots[0]!, title: localized.title });
-    }
     return t('railClickReplaceHint', { title: localized.title, number: focusedSlotNumber });
   };
 
@@ -223,7 +220,7 @@ export const VisualizationRail = memo(function VisualizationRail({
                 key={key}
                 type="button"
                 data-testid={`rail-plugin-${plugin.id}`}
-                title={getCardActionHint(plugin, slots)}
+                title={getCardActionHint(plugin)}
                 aria-label={localized.title}
                 aria-pressed={isActive}
                 onClick={() => onSelectPlugin(plugin)}
@@ -343,7 +340,7 @@ export const VisualizationRail = memo(function VisualizationRail({
                 type="button"
                 data-testid={`rail-plugin-${plugin.id}`}
                 aria-pressed={isActive}
-                title={getCardActionHint(plugin, slots)}
+                title={getCardActionHint(plugin)}
                 onClick={() => onSelectPlugin(plugin)}
                 className="flex w-full flex-col text-left focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none focus-visible:ring-inset"
               >

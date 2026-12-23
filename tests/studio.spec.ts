@@ -191,7 +191,9 @@ test('unified shell starts with Left Visualization Rail + centered DataLoaderPan
 
   await page.getByTestId('rail-plugin-topola-oaks').click();
   await expect(
-    page.frameLocator('iframe[data-oaks-plugin="topola-oaks"]').locator('#topola-chart'),
+    page
+      .frameLocator('[data-testid="workspace-pane-pane-1"] iframe[data-oaks-plugin="topola-oaks"]')
+      .locator('#topola-chart'),
   ).toBeVisible();
 
   // 4. Tree selection dropdown shows ONLY recently used (empty for samples) + DataLoaderPanel trigger
@@ -300,9 +302,11 @@ test('inline Quick-Config Bar, simplified Topola options, gear-menu en/pl locale
   await page.getByTestId('person-search-result-I5').click();
   await expect(page).toHaveURL(/root=I5/);
 
-  // Switch via Left Rail to Person Info Page -> shows Maria Żółć, then navigate to Piotr Kowalski via family link
+  // Switch via Left Rail to Person Info Page -> opens in pane 1 (also visible in pane 2)
   await page.getByTestId('rail-plugin-person-info-oaks').click();
-  const infoFrame = page.frameLocator('iframe[data-oaks-plugin="person-info-oaks"]');
+  const infoFrame = page.frameLocator(
+    '[data-testid="workspace-pane-pane-1"] iframe[data-oaks-plugin="person-info-oaks"]',
+  );
   await expect(infoFrame.locator('h1')).toContainText('Maria Żółć');
   await expect(infoFrame.locator('h2').first()).toContainText('Najbliższa rodzina');
   await infoFrame.locator('.family-link', { hasText: 'Piotr Kowalski' }).click();
@@ -373,7 +377,7 @@ test('loads GEDCOM from URL with Enter key in center DataLoaderPanel AND via uni
   await page.getByTestId('rail-plugin-topola-oaks').click();
   await expect(
     page
-      .frameLocator('iframe[data-oaks-plugin="topola-oaks"]')
+      .frameLocator('[data-testid="workspace-pane-pane-1"] iframe[data-oaks-plugin="topola-oaks"]')
       .locator('#topola-chart image')
       .first(),
   ).toBeVisible();
@@ -849,7 +853,9 @@ test('custom manifest URL via query param never auto-executes until user approve
   // Switch to Topola Tree Chart, then back to the custom plugin in 1 click (already approved!)
   await page.getByTestId('rail-plugin-topola-oaks').click();
   await expect(
-    page.frameLocator('iframe[data-oaks-plugin="topola-oaks"]').locator('#topola-chart'),
+    page
+      .frameLocator('[data-testid="workspace-pane-pane-1"] iframe[data-oaks-plugin="topola-oaks"]')
+      .locator('#topola-chart'),
   ).toBeVisible();
   await expect(page.getByTestId('rail-plugin-custom-ref-plugin')).toHaveAttribute(
     'aria-pressed',
@@ -877,7 +883,9 @@ test('custom manifest URL via query param never auto-executes until user approve
   // Switch to Topola Tree Chart, then open custom manifest from Gear menu & Cancel -> Topola stays alive!
   await page.getByTestId('rail-plugin-topola-oaks').click();
   await expect(
-    page.frameLocator('iframe[data-oaks-plugin="topola-oaks"]').locator('#topola-chart'),
+    page
+      .frameLocator('[data-testid="workspace-pane-pane-1"] iframe[data-oaks-plugin="topola-oaks"]')
+      .locator('#topola-chart'),
   ).toBeVisible();
   await page.getByTestId('btn-studio-menu').click();
   await page.getByTestId('menu-open-catalog').click();
@@ -1898,7 +1906,7 @@ test('SettingsDrawer boolean per-field reset button resets switch without toggli
   await expect(page.getByTestId(`setting-reset-${fieldKey}`)).toHaveCount(0);
 });
 
-test('left rail never steals pane focus when clicking a plugin already open in another pane', async ({
+test('left rail opens a plugin in the focused pane even when already open in another pane', async ({
   page,
 }) => {
   await page.goto('/?source=preset:curie&layout=main-side');
@@ -1920,13 +1928,21 @@ test('left rail never steals pane focus when clicking a plugin already open in a
     ),
   ).toBeVisible({ timeout: 15_000 });
 
-  // 2. Clicking Person Info (already open in pane 2) must keep focus on pane 1 and highlight pane 2
+  // 2. Clicking Person Info (already open in pane 2) keeps focus on pane 1 and opens it in both panes
   await page.getByTestId('rail-plugin-person-info-oaks').click();
   await expect(page.getByTestId('workspace-pane-pane-1')).toHaveAttribute('data-focused', 'true');
-  await expect(page.getByTestId('workspace-pane-pane-2')).toHaveAttribute(
-    'data-highlighted',
-    'true',
-  );
+  await expect(
+    page.locator(
+      '[data-testid="workspace-pane-pane-1"] iframe[data-oaks-plugin="person-info-oaks"]',
+    ),
+  ).toBeVisible({ timeout: 15_000 });
+  await expect(
+    page.locator(
+      '[data-testid="workspace-pane-pane-2"] iframe[data-oaks-plugin="person-info-oaks"]',
+    ),
+  ).toBeVisible();
+  await expect(page.getByTestId('rail-slot-badge-person-info-oaks-1')).toBeVisible();
+  await expect(page.getByTestId('rail-slot-badge-person-info-oaks-2')).toBeVisible();
 
   // 3. Clicking another visualization still updates pane 1 (never overwriting pane 2)
   await page.getByTestId('rail-plugin-topola-oaks').click();

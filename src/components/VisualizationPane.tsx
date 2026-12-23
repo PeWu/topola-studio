@@ -28,7 +28,6 @@ interface Props {
   showHeader: boolean;
   canClose?: boolean;
   isFocused: boolean;
-  isHighlighted?: boolean;
   isMaximized: boolean;
   pluginParam: string;
   plugins: RegistryPluginEntry[];
@@ -56,7 +55,6 @@ export const VisualizationPane = memo(function VisualizationPane({
   showHeader,
   canClose = false,
   isFocused,
-  isHighlighted = false,
   isMaximized,
   pluginParam,
   plugins,
@@ -106,7 +104,6 @@ export const VisualizationPane = memo(function VisualizationPane({
       aria-label={t('paneAriaLabel', { number: slotNumber, title })}
       data-testid={`workspace-pane-${paneId}`}
       data-focused={isFocused ? 'true' : 'false'}
-      data-highlighted={isHighlighted ? 'true' : 'false'}
       onPointerDownCapture={() => {
         if (!isFocused) onFocus(paneId);
       }}
@@ -119,17 +116,15 @@ export const VisualizationPane = memo(function VisualizationPane({
           : showHeader
             ? 'border-t-2 border-t-transparent'
             : ''
-      } ${isHighlighted ? 'ring-2 ring-amber-400 ring-inset dark:ring-amber-400/90' : ''}`}
+      }`}
     >
       {showHeader && (
         <div
           data-testid={`pane-header-${paneId}`}
           className={`flex h-8 shrink-0 items-center justify-between gap-2 border-b px-2 transition-colors ${
-            isHighlighted
-              ? 'border-amber-300 bg-amber-50 dark:border-amber-700 dark:bg-amber-950/60'
-              : isFocused
-                ? `${badge.focusHeaderBorder} ${badge.focusHeaderBg}`
-                : 'border-slate-200 bg-slate-50/90 hover:bg-slate-100/80 dark:border-slate-800 dark:bg-slate-900/90 dark:hover:bg-slate-800/80'
+            isFocused
+              ? `${badge.focusHeaderBorder} ${badge.focusHeaderBg}`
+              : 'border-slate-200 bg-slate-50/90 hover:bg-slate-100/80 dark:border-slate-800 dark:bg-slate-900/90 dark:hover:bg-slate-800/80'
           }`}
         >
           <div className="flex min-w-0 items-center gap-1.5">
