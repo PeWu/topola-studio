@@ -170,8 +170,6 @@
   "exportNoFormatsForPane": "Pane {{number}} does not support export",
   "railTargetPane": "Target: pane {{number}}",
   "railClickReplaceHint": "Open {{title}} in pane {{number}}",
-  "railClickFocusHint": "{{title}} is already open in pane {{number}}",
-  "railAlreadyOpenToast": "{{title}} is already open in pane {{number}}",
   "vizInfoUseInPaneBtn": "Open in pane {{number}}",
   "devModeShort": "Dev mode",
   "devModeBannerPane": "Pane {{number}}",

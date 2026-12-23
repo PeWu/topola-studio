@@ -1898,7 +1898,7 @@ test('SettingsDrawer boolean per-field reset button resets switch without toggli
   await expect(page.getByTestId(`setting-reset-${fieldKey}`)).toHaveCount(0);
 });
 
-test('left rail never steals pane focus when clicking a plugin already open in another pane', async ({
+test('left rail opens a plugin in the focused pane even when already open in another pane', async ({
   page,
 }) => {
   await page.goto('/?source=preset:curie&layout=main-side');
@@ -1920,13 +1920,21 @@ test('left rail never steals pane focus when clicking a plugin already open in a
     ),
   ).toBeVisible({ timeout: 15_000 });
 
-  // 2. Clicking Person Info (already open in pane 2) must keep focus on pane 1 and highlight pane 2
+  // 2. Clicking Person Info (already open in pane 2) keeps focus on pane 1 and opens it in both panes
   await page.getByTestId('rail-plugin-person-info-oaks').click();
   await expect(page.getByTestId('workspace-pane-pane-1')).toHaveAttribute('data-focused', 'true');
-  await expect(page.getByTestId('workspace-pane-pane-2')).toHaveAttribute(
-    'data-highlighted',
-    'true',
-  );
+  await expect(
+    page.locator(
+      '[data-testid="workspace-pane-pane-1"] iframe[data-oaks-plugin="person-info-oaks"]',
+    ),
+  ).toBeVisible({ timeout: 15_000 });
+  await expect(
+    page.locator(
+      '[data-testid="workspace-pane-pane-2"] iframe[data-oaks-plugin="person-info-oaks"]',
+    ),
+  ).toBeVisible();
+  await expect(page.getByTestId('rail-slot-badge-person-info-oaks-1')).toBeVisible();
+  await expect(page.getByTestId('rail-slot-badge-person-info-oaks-2')).toBeVisible();
 
   // 3. Clicking another visualization still updates pane 1 (never overwriting pane 2)
   await page.getByTestId('rail-plugin-topola-oaks').click();
