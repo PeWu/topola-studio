@@ -13,6 +13,8 @@ import {
   clampRatio,
   getLeafPaneIds,
   getPaneBadgeStyle,
+  isMobileViewport,
+  MOBILE_VIEWPORT_BREAKPOINT_PX,
   updateSplitRatio,
   type LayoutNode,
   type PaneId,
@@ -207,13 +209,11 @@ interface Props {
 }
 
 function useIsNarrowViewport(): boolean {
-  const [narrow, setNarrow] = useState<boolean>(() =>
-    typeof window !== 'undefined' ? window.innerWidth < 768 : false,
-  );
+  const [narrow, setNarrow] = useState<boolean>(() => isMobileViewport());
 
   useEffect(() => {
     if (typeof window === 'undefined' || !window.matchMedia) return;
-    const mq = window.matchMedia('(max-width: 767px)');
+    const mq = window.matchMedia(`(max-width: ${MOBILE_VIEWPORT_BREAKPOINT_PX - 1}px)`);
     const update = () => setNarrow(mq.matches);
     update();
     mq.addEventListener('change', update);

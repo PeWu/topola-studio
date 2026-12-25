@@ -28,7 +28,26 @@ export interface WorkspaceLayout {
   maximizedPaneId: PaneId | null;
 }
 
+/** Viewport width (px) below which Topola Studio uses the mobile layout and defaults to a single pane. */
+export const MOBILE_VIEWPORT_BREAKPOINT_PX = 768;
+
 export const DEFAULT_WORKSPACE_PRESET: PresetLayoutId = 'main-side';
+
+/** Returns `true` when running in a browser viewport narrower than the mobile breakpoint (`< 768px`). */
+export function isMobileViewport(): boolean {
+  if (typeof window === 'undefined') return false;
+  if (typeof window.matchMedia === 'function') {
+    return window.matchMedia(`(max-width: ${MOBILE_VIEWPORT_BREAKPOINT_PX - 1}px)`).matches;
+  }
+  return typeof window.innerWidth === 'number' && window.innerWidth > 0
+    ? window.innerWidth < MOBILE_VIEWPORT_BREAKPOINT_PX
+    : false;
+}
+
+/** Returns the default workspace preset for the current viewport (`single` on mobile, `main-side` on desktop). */
+export function getDefaultWorkspacePreset(mobile = isMobileViewport()): PresetLayoutId {
+  return mobile ? 'single' : DEFAULT_WORKSPACE_PRESET;
+}
 
 export const PRESET_PANE_IDS: Record<PresetLayoutId, readonly PaneId[]> = {
   single: ['pane-1'],

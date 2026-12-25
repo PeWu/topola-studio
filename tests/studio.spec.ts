@@ -789,6 +789,12 @@ test('narrow mobile viewport keeps Dataset Switcher, Export, Gear Menu, 1-click 
   expect(gearBox).not.toBeNull();
   expect(gearBox!.x + gearBox!.width).toBeLessThanOrEqual(390);
 
+  // Mobile defaults to single-pane view (no second pane or mobile tab bar)
+  await expect(page.getByTestId('workspace-pane-pane-1')).toBeVisible();
+  await expect(page.getByTestId('workspace-pane-pane-2')).toHaveCount(0);
+  await expect(page.getByTestId('mobile-pane-tabs')).toHaveCount(0);
+  await expect(page).not.toHaveURL(/layout=/);
+
   // Desktop left rail is hidden; compact mobile horizontal switcher is visible
   await expect(page.getByTestId('mobile-visualization-bar')).toBeVisible();
   await expect(page.getByTestId('quick-settings-bar')).toBeVisible();
@@ -798,6 +804,11 @@ test('narrow mobile viewport keeps Dataset Switcher, Export, Gear Menu, 1-click 
   await expect(
     page.frameLocator('iframe[data-oaks-plugin="fancy-tree-oaks"]').locator('#fancy-tree-chart'),
   ).toBeVisible();
+
+  // Explicit multi-pane URLs still open with mobile pane tabs
+  await page.goto('/?source=demo&layout=main-side');
+  await expect(page.getByTestId('mobile-pane-tabs')).toBeVisible();
+  await expect(page.getByTestId('mobile-pane-tab-pane-2')).toBeVisible();
 });
 
 test('drag-and-drop onto center dropzone saves file once (no duplicate IndexedDB entries)', async ({

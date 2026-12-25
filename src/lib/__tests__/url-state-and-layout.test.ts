@@ -1,11 +1,13 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   clampRatio,
   createWorkspaceLayout,
+  getDefaultWorkspacePreset,
   getLeafPaneIds,
   getPaneBadgeStyle,
   getSplitRatios,
   hasCustomRatios,
+  isMobileViewport,
   resetSplitRatio,
   switchWorkspacePreset,
   updateSplitRatio,
@@ -98,6 +100,48 @@ describe('url-state', () => {
     state.pluginState = hugeState;
     const qs = serializeStudioUrl(state);
     expect(qs).not.toContain('pluginState=');
+  });
+
+  describe('viewport-aware default layout', () => {
+    afterEach(() => {
+      vi.unstubAllGlobals();
+    });
+
+    it('defaults to single pane on mobile viewports while preserving explicit multi-pane URLs', () => {
+      vi.stubGlobal('window', {
+        innerWidth: 390,
+        matchMedia: (query: string) => ({ matches: query.includes('767px') }),
+      });
+
+      expect(isMobileViewport()).toBe(true);
+      expect(getDefaultWorkspacePreset()).toBe('single');
+
+      const implicit = parseStudioUrl('?source=demo');
+      expect(implicit.layout).toBe('single');
+      expect(implicit.panes).toEqual(['topola-oaks']);
+
+      const explicitLayout = parseStudioUrl('?source=demo&layout=main-side');
+      expect(explicitLayout.layout).toBe('main-side');
+      expect(explicitLayout.panes).toEqual(['topola-oaks', 'person-info-oaks']);
+
+      const explicitPanes = parseStudioUrl('?source=demo&panes=topola-oaks,person-list-oaks');
+      expect(explicitPanes.layout).toBe('main-side');
+      expect(explicitPanes.panes).toEqual(['topola-oaks', 'person-list-oaks']);
+    });
+
+    it('defaults to main-side on desktop viewports', () => {
+      vi.stubGlobal('window', {
+        innerWidth: 1280,
+        matchMedia: () => ({ matches: false }),
+      });
+
+      expect(isMobileViewport()).toBe(false);
+      expect(getDefaultWorkspacePreset()).toBe('main-side');
+
+      const implicit = parseStudioUrl('?source=demo');
+      expect(implicit.layout).toBe('main-side');
+      expect(implicit.panes).toEqual(['topola-oaks', 'person-info-oaks']);
+    });
   });
 });
 

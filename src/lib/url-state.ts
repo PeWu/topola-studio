@@ -3,7 +3,7 @@ import type { StudioLocale } from '../i18n.js';
 import {
   clampRatio,
   DEFAULT_SLOT_PLUGINS,
-  DEFAULT_WORKSPACE_PRESET,
+  getDefaultWorkspacePreset,
   hasCustomRatios,
   isPresetLayoutId,
   PRESET_PANE_IDS,
@@ -145,7 +145,7 @@ export function isCustomManifestUrl(pluginParam: string): boolean {
 /** Parses a URL query string into normalized `StudioUrlState`, falling back to stored/browser locale and defaults. */
 export function parseStudioUrl(
   search: string,
-  options?: { staticUrl?: string | null },
+  options?: { staticUrl?: string | null; defaultLayout?: PresetLayoutId },
 ): StudioUrlState {
   const params = new URLSearchParams(search);
   const embed = params.get('embed') === '1' || params.get('embed') === 'true';
@@ -230,7 +230,7 @@ export function parseStudioUrl(
     // Legacy single-plugin permalink or embed mode stays single-pane for backwards compatibility.
     layout = 'single';
   } else {
-    layout = DEFAULT_WORKSPACE_PRESET;
+    layout = options?.defaultLayout ?? getDefaultWorkspacePreset();
   }
 
   const slotIds = PRESET_PANE_IDS[layout];
