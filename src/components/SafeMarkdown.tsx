@@ -94,15 +94,40 @@ export function InlineMarkdown({ text }: { text: string }) {
   return <>{renderInlineMarkdown(text)}</>;
 }
 
+interface MarkdownListItem {
+  text: string;
+  indent: number;
+  children: MarkdownListItem[];
+}
+
+function renderMarkdownList(items: MarkdownListItem[], depth: number, key?: number): ReactNode {
+  const markerClass = depth === 0 ? 'list-disc' : depth === 1 ? 'list-[circle]' : 'list-[square]';
+  const className =
+    depth === 0
+      ? `${markerClass} space-y-1.5 pl-4 text-[12.5px] leading-relaxed text-slate-700 dark:text-slate-200`
+      : `mt-1 ${markerClass} space-y-1 pl-4`;
+  return (
+    <ul key={key} className={className}>
+      {items.map((item, idx) => (
+        <li key={idx}>
+          {renderInlineMarkdown(item.text)}
+          {item.children.length > 0 ? renderMarkdownList(item.children, depth + 1) : null}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 /**
  * Safe, zero-dependency Markdown renderer supporting headings (`##`/`###`),
- * paragraphs, and bullet lists (`- ` / `* `).
+ * paragraphs, and nested bullet lists (`- ` / `* `).
  */
 export function SafeMarkdown({ content }: { content: string }) {
   const lines = content.replace(/\r\n/g, '\n').split('\n');
   const blocks: ReactNode[] = [];
   let paragraphLines: string[] = [];
-  let listItems: string[] = [];
+  let listItems: MarkdownListItem[] = [];
+  let listStack: MarkdownListItem[] = [];
   let blockKey = 0;
 
   const flushParagraph = () => {
@@ -123,17 +148,9 @@ export function SafeMarkdown({ content }: { content: string }) {
 
   const flushList = () => {
     if (listItems.length === 0) return;
-    blocks.push(
-      <ul
-        key={blockKey++}
-        className="list-disc space-y-1.5 pl-4 text-[12.5px] leading-relaxed text-slate-700 dark:text-slate-200"
-      >
-        {listItems.map((item, idx) => (
-          <li key={idx}>{renderInlineMarkdown(item)}</li>
-        ))}
-      </ul>,
-    );
+    blocks.push(renderMarkdownList(listItems, 0, blockKey++));
     listItems = [];
+    listStack = [];
   };
 
   for (const rawLine of lines) {
@@ -159,11 +176,24 @@ export function SafeMarkdown({ content }: { content: string }) {
       continue;
     }
 
-    const bulletMatch = /^[-*]\s+(.+)$/.exec(line);
+    const bulletMatch = /^([ \t]*)[-*]\s+(.+)$/.exec(rawLine);
     if (bulletMatch) {
-      flushParagraph();
-      listItems.push(bulletMatch[1]!);
-      continue;
+      const text = bulletMatch[2]!.trim();
+      if (text) {
+        flushParagraph();
+        const indent = bulletMatch[1]!.replace(/\t/g, '  ').length;
+        const node: MarkdownListItem = { text, indent, children: [] };
+        while (listStack.length > 0 && indent <= listStack[listStack.length - 1]!.indent) {
+          listStack.pop();
+        }
+        if (listStack.length === 0) {
+          listItems.push(node);
+        } else {
+          listStack[listStack.length - 1]!.children.push(node);
+        }
+        listStack.push(node);
+        continue;
+      }
     }
 
     flushList();

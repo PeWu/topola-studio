@@ -45,4 +45,57 @@ describe('SafeMarkdown utilities', () => {
     expect(blocks[1]!.type).toBe('p');
     expect(blocks[2]!.type).toBe('ul');
   });
+
+  it('renders nested sub-bullets as nested ul elements with indentation hierarchy', () => {
+    const el = SafeMarkdown({
+      content: [
+        '- **Rich family context glyphs:**',
+        '  - Solid and dashed union lines',
+        '  - Birth-order **child glyphs**',
+        '    - Deep note',
+        '- Pedigree collapse',
+        '\t- Tab-indented sub-item',
+      ].join('\n'),
+    }) as ReactElement<{
+      children: ReactElement<{
+        className: string;
+        children: ReactElement<{ children: unknown[] }>[];
+      }>[];
+    }>;
+
+    const blocks = el.props.children;
+    expect(blocks).toHaveLength(1);
+    const rootUl = blocks[0]!;
+    expect(rootUl.type).toBe('ul');
+    expect(rootUl.props.className).toContain('list-disc');
+    expect(rootUl.props.children).toHaveLength(2);
+
+    const firstLi = rootUl.props.children[0]!;
+    const nestedUl = firstLi.props.children[1] as ReactElement<{
+      className: string;
+      children: ReactElement<{ children: unknown[] }>[];
+    }>;
+    expect(isValidElement(nestedUl)).toBe(true);
+    expect(nestedUl.type).toBe('ul');
+    expect(nestedUl.props.className).toContain('list-[circle]');
+    expect(nestedUl.props.children).toHaveLength(2);
+
+    const deepUl = nestedUl.props.children[1]!.props.children[1] as ReactElement<{
+      className: string;
+      children: ReactElement<{ children: unknown[] }>[];
+    }>;
+    expect(isValidElement(deepUl)).toBe(true);
+    expect(deepUl.type).toBe('ul');
+    expect(deepUl.props.className).toContain('list-[square]');
+    expect(deepUl.props.children).toHaveLength(1);
+
+    const secondLi = rootUl.props.children[1]!;
+    const tabNestedUl = secondLi.props.children[1] as ReactElement<{
+      className: string;
+      children: ReactElement<{ children: unknown[] }>[];
+    }>;
+    expect(isValidElement(tabNestedUl)).toBe(true);
+    expect(tabNestedUl.type).toBe('ul');
+    expect(tabNestedUl.props.children).toHaveLength(1);
+  });
 });
