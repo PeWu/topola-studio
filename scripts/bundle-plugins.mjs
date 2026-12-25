@@ -233,8 +233,7 @@ async function mirror(registry, registryUrl, snapshot) {
       }
     }
 
-    const { curated, githubStars, previewImageDark, previewIcon, previewIconDark, ...manifest } =
-      rewritten;
+    const { curated, githubStars, ...manifest } = rewritten;
     const { valid, errors } = validatePluginManifest(manifest);
     if (!valid) throw new Error(`Invalid mirrored plugin "${plugin.id}": ${errors.join('; ')}`);
     bundledPlugins.push(rewritten);
