@@ -60,11 +60,13 @@ export function QuickSettingsBar({
 }: Props) {
   const { t } = useTranslation();
   const scrollRef = useRef<HTMLDivElement>(null);
+  const [canScrollLeft, setCanScrollLeft] = useState(false);
   const [canScrollRight, setCanScrollRight] = useState(false);
 
   const updateScrollCue = useCallback(() => {
     const el = scrollRef.current;
     if (!el) return;
+    setCanScrollLeft(el.scrollLeft > 4);
     setCanScrollRight(el.scrollWidth - el.clientWidth - el.scrollLeft > 4);
   }, []);
 
@@ -127,7 +129,7 @@ export function QuickSettingsBar({
                     aria-pressed={active}
                     data-testid={`quick-opt-${field.key}-${opt.value}`}
                     onClick={() => updateField(field.key, opt.value)}
-                    className={`rounded-md px-1.5 py-1 text-xs font-semibold whitespace-nowrap transition focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none ${
+                    className={`rounded-md px-2 py-1.5 text-xs font-semibold whitespace-nowrap transition focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none sm:px-1.5 sm:py-1 ${
                       active
                         ? 'bg-white text-blue-700 shadow-2xs ring-1 ring-blue-200/80 dark:bg-slate-700 dark:text-blue-300 dark:ring-blue-500/40'
                         : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-slate-100'
@@ -160,7 +162,7 @@ export function QuickSettingsBar({
             id={selectId}
             value={String(current)}
             onChange={(e) => updateField(field.key, e.target.value)}
-            className="rounded-lg border border-slate-200 bg-white px-1.5 py-1 text-xs font-semibold text-slate-800 hover:border-slate-300 focus:border-blue-500 focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:hover:border-slate-600"
+            className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-base font-semibold text-slate-800 hover:border-slate-300 focus:border-blue-500 focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none sm:px-1.5 sm:text-xs dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:hover:border-slate-600"
           >
             {field.options.map((opt) => (
               <option key={opt.value} value={opt.value}>
@@ -249,7 +251,7 @@ export function QuickSettingsBar({
           title={field.description ?? field.label}
           data-testid={`quick-toggle-${field.key}`}
           onClick={() => updateField(field.key, !checked)}
-          className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-xs font-semibold whitespace-nowrap transition focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none ${
+          className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1.5 text-xs font-semibold whitespace-nowrap transition focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none sm:py-1 ${
             checked
               ? 'border-blue-300 bg-blue-50 text-blue-800 dark:border-blue-700 dark:bg-blue-950/60 dark:text-blue-200'
               : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:text-slate-800 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:border-slate-600 dark:hover:text-slate-100'
@@ -296,13 +298,13 @@ export function QuickSettingsBar({
   return (
     <div
       data-testid="quick-settings-bar"
-      className="flex min-h-[38px] shrink-0 items-center justify-between gap-1.5 border-b border-slate-200 bg-white/95 px-2 py-1 sm:min-h-[42px] sm:py-1.5 dark:border-slate-800 dark:bg-slate-900/95"
+      className="flex min-h-[40px] shrink-0 items-center justify-between gap-1.5 border-b border-slate-200 bg-white/95 pl-[max(0.5rem,env(safe-area-inset-left))] pr-[max(0.5rem,env(safe-area-inset-right))] py-1 sm:min-h-[42px] sm:py-1.5 dark:border-slate-800 dark:bg-slate-900/95"
     >
       <div className="relative min-w-0 flex-1">
         <div
           ref={scrollRef}
           onScroll={updateScrollCue}
-          className="rail-scroll flex min-w-0 flex-nowrap items-center gap-1.5 overflow-x-auto"
+          className="no-scrollbar sm:rail-scroll flex min-w-0 flex-nowrap items-center gap-1.5 overflow-x-auto"
         >
           {paneBadge && (
             <div
@@ -330,6 +332,12 @@ export function QuickSettingsBar({
             </div>
           ))}
         </div>
+        {canScrollLeft && (
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute top-0 bottom-0 left-0 w-5 bg-gradient-to-r from-white via-white/80 to-transparent dark:from-slate-900 dark:via-slate-900/80"
+          />
+        )}
         {canScrollRight && (
           <div className="pointer-events-none absolute top-0 right-0 bottom-0 flex items-center justify-end bg-gradient-to-l from-white via-white/85 to-transparent pl-5 dark:from-slate-900 dark:via-slate-900/85">
             <button
@@ -340,7 +348,7 @@ export function QuickSettingsBar({
               onClick={() => {
                 scrollRef.current?.scrollBy({ left: 160, behavior: 'smooth' });
               }}
-              className="pointer-events-auto inline-flex h-6 w-5 items-center justify-center rounded text-slate-500 hover:bg-slate-100 hover:text-slate-800 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-100"
+              className="pointer-events-auto inline-flex h-8 w-7 items-center justify-center rounded text-slate-500 hover:bg-slate-100 hover:text-slate-800 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none sm:h-6 sm:w-5 [@media(hover:none)]:hidden dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-100"
             >
               <ChevronRight className="h-3.5 w-3.5" />
             </button>
@@ -357,9 +365,9 @@ export function QuickSettingsBar({
               onClick={onResetDefaults}
               title={t('resetDefaultsBtn')}
               aria-label={t('resetDefaultsBtn')}
-              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs font-medium text-slate-600 transition hover:border-slate-300 hover:bg-slate-50 hover:text-slate-900 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:border-slate-600 dark:hover:bg-slate-700 dark:hover:text-slate-100"
+              className="inline-flex h-8 w-8 items-center justify-center gap-1 rounded-lg border border-slate-200 bg-white text-xs font-medium text-slate-600 transition hover:border-slate-300 hover:bg-slate-50 hover:text-slate-900 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none sm:h-auto sm:w-auto sm:px-2 sm:py-1 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:border-slate-600 dark:hover:bg-slate-700 dark:hover:text-slate-100"
             >
-              <RotateCcw className="h-3 w-3" />
+              <RotateCcw className="h-3.5 w-3.5 sm:h-3 sm:w-3" />
               <span className="hidden xl:inline">{t('resetDefaultsBtn')}</span>
             </button>
           )}
@@ -369,18 +377,21 @@ export function QuickSettingsBar({
               type="button"
               data-testid="btn-quick-customize"
               aria-expanded={drawerOpen}
+              aria-label={t('quickOptionsAllBtn')}
               title={
-                hiddenCount > 0 ? t('quickHiddenCountTitle', { count: hiddenCount }) : undefined
+                hiddenCount > 0
+                  ? t('quickHiddenCountTitle', { count: hiddenCount })
+                  : t('quickOptionsAllBtn')
               }
               onClick={onToggleDrawer}
-              className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-xs font-semibold whitespace-nowrap transition focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none ${
+              className={`inline-flex h-8 items-center gap-1 rounded-lg border px-2 text-xs font-semibold whitespace-nowrap transition focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none sm:h-auto sm:py-1 ${
                 drawerOpen
                   ? 'border-blue-400 bg-blue-50 text-blue-700 dark:border-blue-600 dark:bg-blue-950/60 dark:text-blue-300'
                   : 'border-slate-200 bg-slate-50 text-slate-700 hover:border-blue-300 hover:bg-blue-50/50 hover:text-blue-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:border-blue-500 dark:hover:text-blue-300'
               }`}
             >
               <SlidersHorizontal className="h-3.5 w-3.5" />
-              <span>{t('quickOptionsAllBtn')}</span>
+              <span className="hidden sm:inline">{t('quickOptionsAllBtn')}</span>
               {hiddenCount > 0 && modifiedCount === 0 && (
                 <span
                   data-testid="quick-hidden-count-badge"

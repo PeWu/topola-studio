@@ -95,6 +95,7 @@
   "launcherSamplesHeading": "Sample trees",
   "launcherOwnDataHeading": "Your data",
   "launcherDropShort": "Drop or choose .ged / .gdz file",
+  "launcherChooseShort": "Choose .ged / .gdz file",
   "launcherUrlLabel": "GEDCOM / GEDZIP URL",
   "launcherOpenAction": "Open",
   "launcherRecentTitle": "Recent",

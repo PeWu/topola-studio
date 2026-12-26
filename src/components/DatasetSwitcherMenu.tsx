@@ -40,7 +40,7 @@ export function DatasetSwitcherMenu({
             data-testid="btn-dataset-switcher"
             aria-busy={loading || undefined}
             title={t('datasetSwitcherTooltip')}
-            className="flex min-w-0 max-w-[240px] items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50/60 px-2.5 py-1.5 text-xs font-semibold text-slate-900 transition hover:border-blue-400 hover:bg-blue-50 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none sm:max-w-[280px] dark:border-blue-800 dark:bg-blue-950/50 dark:text-slate-100 dark:hover:border-blue-700 dark:hover:bg-blue-950/80"
+            className="flex h-9 min-w-0 max-w-[240px] items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50/60 px-2 text-xs font-semibold text-slate-900 transition hover:border-blue-400 hover:bg-blue-50 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none sm:h-8 sm:max-w-[280px] sm:px-2.5 dark:border-blue-800 dark:bg-blue-950/50 dark:text-slate-100 dark:hover:border-blue-700 dark:hover:bg-blue-950/80"
           >
             {loading ? (
               <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-blue-600 dark:text-blue-400" />
@@ -70,7 +70,7 @@ export function DatasetSwitcherMenu({
             align="start"
             sideOffset={6}
             data-testid="dataset-switcher-menu"
-            className="z-50 w-72 rounded-xl border border-slate-200 bg-white p-1.5 shadow-xl dark:border-slate-700 dark:bg-slate-900 dark:shadow-black/50"
+            className="z-50 max-h-[var(--radix-dropdown-menu-content-available-height)] w-72 max-w-[calc(100vw-1rem)] overflow-y-auto rounded-xl border border-slate-200 bg-white p-1.5 shadow-xl dark:border-slate-700 dark:bg-slate-900 dark:shadow-black/50"
           >
             {/* Recently Used */}
             {recentDatasets.length > 0 && (
@@ -111,9 +111,11 @@ export function DatasetSwitcherMenu({
               {t('datasetMenuLoadNew')}
             </DropdownMenu.Item>
 
-            <DropdownMenu.Separator className="my-1.5 h-px bg-slate-100 dark:bg-slate-800" />
-            <div className="px-2.5 py-1 text-[11px] text-slate-500 dark:text-slate-400">
-              {t('datasetMenuDropTip')}
+            <div className="hidden [@media(hover:hover)]:block">
+              <DropdownMenu.Separator className="my-1.5 h-px bg-slate-100 dark:bg-slate-800" />
+              <div className="px-2.5 py-1 text-[11px] text-slate-500 dark:text-slate-400">
+                {t('datasetMenuDropTip')}
+              </div>
             </div>
           </DropdownMenu.Content>
         </DropdownMenu.Portal>

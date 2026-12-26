@@ -78,7 +78,7 @@ export function WikiTreeAccountMenu({
         onClick={onLogin}
         title={t('wikitreeSignInTooltip')}
         aria-label={t('wikitreeSignInBtn')}
-        className="flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50/70 px-2.5 py-1.5 text-xs font-semibold text-emerald-800 transition hover:border-emerald-400 hover:bg-emerald-50 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none disabled:opacity-50 dark:border-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-200 dark:hover:border-emerald-600"
+        className="flex h-9 w-9 items-center justify-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50/70 text-xs font-semibold text-emerald-800 transition hover:border-emerald-400 hover:bg-emerald-50 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none disabled:opacity-50 sm:h-8 sm:w-auto sm:px-2.5 dark:border-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-200 dark:hover:border-emerald-600"
       >
         {authChecking ? (
           <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -102,11 +102,11 @@ export function WikiTreeAccountMenu({
           data-testid="btn-wikitree-account"
           title={t('wikitreeAccountTooltip', { id: user.userName })}
           aria-label={t('wikitreeAccountTooltip', { id: user.userName })}
-          className="flex max-w-[160px] items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50/70 px-2.5 py-1.5 text-xs font-semibold text-emerald-900 transition hover:border-emerald-400 hover:bg-emerald-50 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none dark:border-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-200 dark:hover:border-emerald-600"
+          className="flex h-9 w-9 max-w-[160px] items-center justify-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50/70 text-xs font-semibold text-emerald-900 transition hover:border-emerald-400 hover:bg-emerald-50 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none sm:h-8 sm:w-auto sm:px-2.5 dark:border-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-200 dark:hover:border-emerald-600"
         >
           <User className="h-3.5 w-3.5 shrink-0 text-emerald-700 dark:text-emerald-400" />
           <span className="hidden truncate font-mono sm:inline">{user.userName}</span>
-          <ChevronDown className="h-3.5 w-3.5 shrink-0 text-emerald-700 dark:text-emerald-400" />
+          <ChevronDown className="hidden h-3.5 w-3.5 shrink-0 text-emerald-700 sm:block dark:text-emerald-400" />
         </button>
       </DropdownMenu.Trigger>
 
@@ -115,7 +115,7 @@ export function WikiTreeAccountMenu({
           align="end"
           sideOffset={6}
           data-testid="wikitree-account-menu"
-          className="z-50 w-72 rounded-xl border border-slate-200 bg-white p-1.5 shadow-xl dark:border-slate-700 dark:bg-slate-900"
+          className="z-50 max-h-[var(--radix-dropdown-menu-content-available-height)] w-72 max-w-[calc(100vw-1rem)] overflow-y-auto rounded-xl border border-slate-200 bg-white p-1.5 shadow-xl dark:border-slate-700 dark:bg-slate-900"
         >
           <div className="px-2.5 py-1.5">
             <div className="text-[10.5px] font-semibold tracking-wide text-slate-500 uppercase dark:text-slate-400">
@@ -179,7 +179,7 @@ export function WikiTreeAccountMenu({
                   }}
                   placeholder={t('wikitreeWatchlistFilterPlaceholder')}
                   aria-label={t('wikitreeWatchlistFilterPlaceholder')}
-                  className="w-full rounded-md border border-slate-200 bg-slate-50 py-1 pr-2 pl-6.5 text-xs text-slate-800 placeholder:text-slate-400 focus:border-blue-500 focus:bg-white focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:focus:bg-slate-800"
+                  className="w-full rounded-md border border-slate-200 bg-slate-50 py-1 pr-2 pl-6.5 text-base text-slate-800 placeholder:text-slate-400 focus:border-blue-500 focus:bg-white focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none sm:text-xs dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:focus:bg-slate-800"
                 />
               </div>
             </div>

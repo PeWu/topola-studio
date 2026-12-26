@@ -73,9 +73,9 @@ function NumberStepperField({
               onClick={onReset}
               title={t('resetDefaultsBtn')}
               aria-label={`${t('resetDefaultsBtn')}: ${field.label}`}
-              className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded text-blue-600 transition hover:bg-blue-50 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none dark:text-blue-400 dark:hover:bg-blue-950/60"
+              className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded text-blue-600 transition hover:bg-blue-50 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none sm:h-4 sm:w-4 dark:text-blue-400 dark:hover:bg-blue-950/60"
             >
-              <RotateCcw className="h-2.5 w-2.5" />
+              <RotateCcw className="h-3 w-3 sm:h-2.5 sm:w-2.5" />
             </button>
           )}
         </div>
@@ -94,13 +94,14 @@ function NumberStepperField({
           disabled={!canDec}
           aria-label={`${field.label} −`}
           onClick={() => onUpdate(clamp(value - step))}
-          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none disabled:opacity-40 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none disabled:opacity-40 sm:h-8 sm:w-8 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
         >
-          <Minus className="h-3.5 w-3.5" />
+          <Minus className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
         </button>
         <input
           id={inputId}
           type="number"
+          inputMode={Number.isInteger(step) ? 'numeric' : 'decimal'}
           value={draft}
           min={field.min}
           max={field.max}
@@ -124,16 +125,16 @@ function NumberStepperField({
               if (clamped !== value) onUpdate(clamped);
             }
           }}
-          className="h-8 min-w-0 flex-1 rounded-lg border border-slate-300 bg-white px-2.5 text-center font-mono text-sm font-semibold text-slate-900 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+          className="h-10 min-w-0 flex-1 rounded-lg border border-slate-300 bg-white px-2.5 text-center font-mono text-base font-semibold text-slate-900 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 focus:outline-none sm:h-8 sm:text-sm dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
         />
         <button
           type="button"
           disabled={!canInc}
           aria-label={`${field.label} +`}
           onClick={() => onUpdate(clamp(value + step))}
-          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none disabled:opacity-40 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none disabled:opacity-40 sm:h-8 sm:w-8 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
         >
-          <Plus className="h-3.5 w-3.5" />
+          <Plus className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
         </button>
       </div>
     </div>
@@ -238,9 +239,9 @@ export function SettingsDrawer({
         onClick={() => updateField(field.key, field.default)}
         title={t('resetDefaultsBtn')}
         aria-label={`${t('resetDefaultsBtn')}: ${field.label}`}
-        className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded text-blue-600 transition hover:bg-blue-50 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none dark:text-blue-400 dark:hover:bg-blue-950/60"
+        className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded text-blue-600 transition hover:bg-blue-50 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none sm:h-4 sm:w-4 dark:text-blue-400 dark:hover:bg-blue-950/60"
       >
-        <RotateCcw className="h-2.5 w-2.5" />
+        <RotateCcw className="h-3 w-3 sm:h-2.5 sm:w-2.5" />
       </button>
     ) : null;
 
@@ -269,13 +270,13 @@ export function SettingsDrawer({
               aria-checked={checked}
               data-testid={`setting-toggle-${field.key}`}
               onClick={() => updateField(field.key, !checked)}
-              className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full transition focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none ${
+              className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full transition focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none sm:h-5 sm:w-9 ${
                 checked ? 'bg-blue-600' : 'bg-slate-300 dark:bg-slate-700'
               }`}
             >
               <span
-                className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow-xs transition ${
-                  checked ? 'translate-x-4.5' : 'translate-x-1'
+                className={`inline-block h-4.5 w-4.5 transform rounded-full bg-white shadow-xs transition sm:h-3.5 sm:w-3.5 ${
+                  checked ? 'translate-x-5.5 sm:translate-x-4.5' : 'translate-x-1'
                 }`}
               />
             </button>
@@ -345,7 +346,7 @@ export function SettingsDrawer({
               id={fieldId}
               value={String(current)}
               onChange={(e) => updateField(field.key, e.target.value)}
-              className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm text-slate-900 focus:border-blue-500 focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+              className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-base text-slate-900 focus:border-blue-500 focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none sm:text-sm dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
             >
               {field.options.map((opt) => (
                 <option key={opt.value} value={opt.value}>
@@ -421,7 +422,7 @@ export function SettingsDrawer({
               value={String(current)}
               placeholder={field.placeholder}
               onChange={(e) => updateField(field.key, e.target.value)}
-              className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm text-slate-900 focus:border-blue-500 focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+              className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-base text-slate-900 focus:border-blue-500 focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none sm:text-sm dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
             />
           </div>
         );
@@ -436,7 +437,7 @@ export function SettingsDrawer({
       <div
         aria-hidden="true"
         onClick={onClose}
-        className={`absolute inset-0 z-30 bg-slate-900/20 ${isMultiPane ? '2xl:hidden' : 'xl:hidden'}`}
+        className={`absolute inset-0 z-30 bg-slate-900/35 sm:bg-slate-900/20 ${isMultiPane ? '2xl:hidden' : 'xl:hidden'}`}
       />
       <aside
         ref={drawerRef}
@@ -444,15 +445,19 @@ export function SettingsDrawer({
         aria-modal={isOverlay ? true : undefined}
         aria-label={t('settingsDrawerTitle')}
         data-testid="settings-drawer"
-        className={`absolute top-0 right-0 bottom-0 z-40 flex w-[min(320px,90vw)] shrink-0 flex-col border-l border-slate-200 bg-white shadow-xl dark:border-slate-800 dark:bg-slate-900 ${
+        className={`absolute inset-x-0 top-auto bottom-0 z-40 flex max-h-[82%] shrink-0 flex-col rounded-t-2xl border-t border-slate-200 bg-white shadow-xl sm:inset-y-0 sm:right-0 sm:left-auto sm:max-h-none sm:w-[min(320px,90vw)] sm:rounded-none sm:border-t-0 sm:border-l dark:border-slate-800 dark:bg-slate-900 ${
           isMultiPane
             ? '2xl:static 2xl:z-auto 2xl:h-full 2xl:w-80 2xl:shadow-none'
             : 'xl:static xl:z-auto xl:h-full xl:w-80 xl:shadow-none'
         }`}
       >
-        <div className="flex items-center justify-between gap-2 border-b border-slate-200 px-4 py-3 dark:border-slate-800">
+        <div
+          aria-hidden="true"
+          className="mx-auto mt-2 h-1 w-10 shrink-0 rounded-full bg-slate-300 sm:hidden dark:bg-slate-700"
+        />
+        <div className="flex items-center justify-between gap-2 border-b border-slate-200 px-4 py-2.5 sm:py-3 dark:border-slate-800">
           <div className="min-w-0">
-            <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">
+            <h2 className="truncate text-sm font-bold text-slate-900 dark:text-slate-100">
               {t('settingsDrawerTitle')}
             </h2>
             {paneBadge && badgeStyle && (
@@ -468,16 +473,18 @@ export function SettingsDrawer({
               </div>
             )}
           </div>
-          <div className="flex items-center gap-1">
+          <div className="flex shrink-0 items-center gap-1">
             {modifiedCount > 0 && (
               <button
                 type="button"
                 data-testid="btn-reset-settings"
                 onClick={onResetDefaults}
-                className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-semibold text-blue-700 hover:bg-blue-50 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none dark:text-blue-400 dark:hover:bg-blue-950/60"
+                title={t('resetDefaultsBtn')}
+                aria-label={t('resetDefaultsBtn')}
+                className="inline-flex h-9 w-9 items-center justify-center gap-1 rounded-md text-[11px] font-semibold whitespace-nowrap text-blue-700 hover:bg-blue-50 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none sm:h-auto sm:w-auto sm:px-2 sm:py-1 dark:text-blue-400 dark:hover:bg-blue-950/60"
               >
-                <RotateCcw className="h-3 w-3" />
-                {t('resetDefaultsBtn')}
+                <RotateCcw className="h-4 w-4 sm:h-3 sm:w-3" />
+                <span className="hidden sm:inline">{t('resetDefaultsBtn')}</span>
               </button>
             )}
             <button
@@ -485,14 +492,14 @@ export function SettingsDrawer({
               type="button"
               onClick={onClose}
               aria-label={t('closeSettingsLabel')}
-              className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none dark:hover:bg-slate-800 dark:hover:text-slate-200"
+              className="flex h-9 w-9 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-600 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none sm:h-7 sm:w-7 dark:hover:bg-slate-800 dark:hover:text-slate-200"
             >
               <X className="h-4 w-4" />
             </button>
           </div>
         </div>
 
-        <div className="flex-1 space-y-5 overflow-y-auto p-4">
+        <div className="flex-1 space-y-5 overflow-y-auto p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
           {!schema || schema.sections.length === 0 ? (
             <p className="text-xs text-slate-500 dark:text-slate-400">{t('noPluginSettings')}</p>
           ) : (

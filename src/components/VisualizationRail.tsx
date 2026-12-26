@@ -1,6 +1,6 @@
 import { resolveLocalizedManifestMetadata } from '@oaksjs/plugin/manifest';
 import { ChevronLeft, ChevronRight, Columns2, Globe, Info, Layers, Plus, X } from 'lucide-react';
-import { memo } from 'react';
+import { memo, useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getPaneBadgeStyle } from '../lib/layout.js';
 import {
@@ -54,6 +54,9 @@ export const MobileVisualizationBar = memo(function MobileVisualizationBar({
   'collapsed' | 'onToggleCollapse' | 'onRemoveCustomPlugin' | 'onOpenInSplit' | 'canOpenInSplit'
 > & { isMultiPane?: boolean }) {
   const { t, i18n } = useTranslation();
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const [canScrollLeft, setCanScrollLeft] = useState(false);
+  const [canScrollRight, setCanScrollRight] = useState(false);
   const compactMulti = hasData && isMultiPane;
   const activePlugin = !devModeActive
     ? (plugins.find((p) => pluginEntryKey(p) === activePluginKey) ?? plugins[0])
@@ -63,95 +66,144 @@ export const MobileVisualizationBar = memo(function MobileVisualizationBar({
     : '';
   const focusedStyle = getPaneBadgeStyle(focusedSlotNumber);
 
+  const updateScrollCues = useCallback(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    setCanScrollLeft(el.scrollLeft > 4);
+    setCanScrollRight(el.scrollWidth - el.clientWidth - el.scrollLeft > 4);
+  }, []);
+
+  useEffect(() => {
+    updateScrollCues();
+    const el = scrollRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(updateScrollCues);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [updateScrollCues, plugins.length, compactMulti]);
+
+  useEffect(() => {
+    const activeEl = scrollRef.current?.querySelector<HTMLElement>('[aria-pressed="true"]');
+    if (activeEl && typeof activeEl.scrollIntoView === 'function') {
+      activeEl.scrollIntoView({ inline: 'nearest', block: 'nearest', behavior: 'smooth' });
+    }
+  }, [activePluginKey, plugins.length]);
+
   return (
     <nav
       aria-label={t('railTitle')}
       data-testid="mobile-visualization-bar"
-      className={`flex shrink-0 items-center gap-1 overflow-x-auto border-b border-slate-200 bg-white px-2 md:hidden dark:border-slate-800 dark:bg-slate-900 ${
+      className={`flex shrink-0 items-center border-b border-slate-200 bg-white pl-[max(0.5rem,env(safe-area-inset-left))] pr-[max(0.5rem,env(safe-area-inset-right))] md:hidden dark:border-slate-800 dark:bg-slate-900 ${
         compactMulti ? 'py-0.5' : 'py-1'
       }`}
     >
-      {plugins.map((plugin) => {
-        const key = pluginEntryKey(plugin);
-        const isActive = !devModeActive && key === activePluginKey;
-        const slots = hasData ? (activePaneSlots?.[key] ?? []) : [];
-        const preview = resolvePluginPreviewUrl(plugin, effectiveTheme, 'icon');
-        const localized = resolveLocalizedManifestMetadata(plugin, i18n.language);
-        return (
-          <button
-            key={key}
-            type="button"
-            aria-pressed={isActive}
-            data-testid={`mobile-rail-plugin-${plugin.id}`}
-            onClick={() => onSelectPlugin(plugin)}
-            className={`inline-flex shrink-0 items-center gap-1 rounded-lg border font-semibold whitespace-nowrap transition focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none ${
-              compactMulti ? 'px-1.5 py-0.5 text-[11px]' : 'gap-1.5 px-2 py-1 text-xs'
-            } ${
-              isActive
-                ? `${focusedStyle.focusCardBorder} ${focusedStyle.focusCardBg} ${focusedStyle.focusTabText} shadow-2xs`
-                : 'border-slate-200 bg-white text-slate-700 hover:border-blue-300 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:border-blue-500'
-            }`}
-          >
-            {preview.url && !compactMulti && (
-              <img
-                src={preview.url}
-                alt=""
-                aria-hidden="true"
-                className={`h-4 w-5 rounded border border-slate-200 object-cover dark:border-slate-700 ${
-                  effectiveTheme === 'dark' && !preview.isDarkAsset ? 'dark:brightness-90' : ''
+      <div className="relative min-w-0 flex-1">
+        <div
+          ref={scrollRef}
+          onScroll={updateScrollCues}
+          className="no-scrollbar flex items-center gap-1 overflow-x-auto"
+        >
+          {plugins.map((plugin) => {
+            const key = pluginEntryKey(plugin);
+            const isActive = !devModeActive && key === activePluginKey;
+            const slots = hasData ? (activePaneSlots?.[key] ?? []) : [];
+            const preview = resolvePluginPreviewUrl(plugin, effectiveTheme, 'icon');
+            const localized = resolveLocalizedManifestMetadata(plugin, i18n.language);
+            return (
+              <button
+                key={key}
+                type="button"
+                aria-pressed={isActive}
+                data-testid={`mobile-rail-plugin-${plugin.id}`}
+                onClick={() => onSelectPlugin(plugin)}
+                className={`inline-flex shrink-0 items-center gap-1 rounded-lg border font-semibold whitespace-nowrap transition focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none ${
+                  compactMulti
+                    ? 'px-2 py-1 text-[11px] [@media(max-height:500px)]:py-0.5'
+                    : 'gap-1.5 px-2.5 py-1.5 text-xs [@media(max-height:500px)]:py-1'
+                } ${
+                  isActive
+                    ? `${focusedStyle.focusCardBorder} ${focusedStyle.focusCardBg} ${focusedStyle.focusTabText} shadow-2xs`
+                    : 'border-slate-200 bg-white text-slate-700 hover:border-blue-300 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:border-blue-500'
                 }`}
-              />
-            )}
-            <span>{localized.title}</span>
-            {slots.length > 0 && (
-              <span className="inline-flex items-center gap-0.5">
-                {slots.map((slot) => {
-                  const style = getPaneBadgeStyle(slot);
-                  return (
-                    <span
-                      key={slot}
-                      className={`inline-flex h-4 min-w-4 items-center justify-center rounded px-1 text-[9px] font-bold ${style.badgeBg} ${style.badgeText}`}
-                    >
-                      {slot}
-                    </span>
-                  );
-                })}
-              </span>
-            )}
-            {plugin.customManifestUrl && (
-              <span className="rounded bg-purple-100 px-1 py-0.5 text-[9px] font-semibold text-purple-800 dark:bg-purple-900/60 dark:text-purple-200">
-                {t('badgeCustomShort')}
-              </span>
-            )}
-          </button>
-        );
-      })}
-      <div className="ml-auto flex shrink-0 items-center gap-1">
-        {activePlugin && (
-          <button
-            type="button"
-            data-testid={`mobile-rail-info-${activePlugin.id}`}
-            title={`${t('railAboutBtn')}: ${activePluginTitle}`}
-            aria-label={`${t('railAboutBtn')}: ${activePluginTitle}`}
-            onClick={() => onShowPluginInfo(activePlugin)}
-            className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-500 transition hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400 dark:hover:border-blue-500 dark:hover:text-blue-300"
-          >
-            <Info className="h-3.5 w-3.5" />
-          </button>
+              >
+                {preview.url && !compactMulti && (
+                  <img
+                    src={preview.url}
+                    alt=""
+                    aria-hidden="true"
+                    loading="lazy"
+                    decoding="async"
+                    className={`h-4 w-5 rounded border border-slate-200 object-cover dark:border-slate-700 ${
+                      effectiveTheme === 'dark' && !preview.isDarkAsset ? 'dark:brightness-90' : ''
+                    }`}
+                  />
+                )}
+                <span>{localized.title}</span>
+                {slots.length > 0 && (
+                  <span className="inline-flex items-center gap-0.5">
+                    {slots.map((slot) => {
+                      const style = getPaneBadgeStyle(slot);
+                      return (
+                        <span
+                          key={slot}
+                          className={`inline-flex h-4 min-w-4 items-center justify-center rounded px-1 text-[9px] font-bold ${style.badgeBg} ${style.badgeText}`}
+                        >
+                          {slot}
+                        </span>
+                      );
+                    })}
+                  </span>
+                )}
+                {plugin.customManifestUrl && (
+                  <span className="rounded bg-purple-100 px-1 py-0.5 text-[9px] font-semibold text-purple-800 dark:bg-purple-900/60 dark:text-purple-200">
+                    {t('badgeCustomShort')}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </div>
+        {canScrollLeft && (
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-y-0 left-0 w-5 bg-gradient-to-r from-white to-transparent dark:from-slate-900"
+          />
         )}
-        {onOpenCatalog && (
-          <button
-            type="button"
-            data-testid="mobile-rail-catalog"
-            title={t('railBrowseCatalog')}
-            aria-label={t('railBrowseCatalog')}
-            onClick={onOpenCatalog}
-            className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-dashed border-slate-300 bg-white text-slate-500 transition hover:border-blue-400 hover:bg-blue-50 hover:text-blue-700 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400 dark:hover:border-blue-500 dark:hover:text-blue-300"
-          >
-            <Plus className="h-3.5 w-3.5" />
-          </button>
+        {canScrollRight && (
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-y-0 right-0 w-6 bg-gradient-to-l from-white to-transparent dark:from-slate-900"
+          />
         )}
       </div>
+      {(activePlugin || onOpenCatalog) && (
+        <div className="ml-1 flex shrink-0 items-center gap-1 border-l border-slate-200 pl-1.5 dark:border-slate-700">
+          {activePlugin && (
+            <button
+              type="button"
+              data-testid={`mobile-rail-info-${activePlugin.id}`}
+              title={`${t('railAboutBtn')}: ${activePluginTitle}`}
+              aria-label={`${t('railAboutBtn')}: ${activePluginTitle}`}
+              onClick={() => onShowPluginInfo(activePlugin)}
+              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-500 transition hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400 dark:hover:border-blue-500 dark:hover:text-blue-300"
+            >
+              <Info className="h-3.5 w-3.5" />
+            </button>
+          )}
+          {onOpenCatalog && (
+            <button
+              type="button"
+              data-testid="mobile-rail-catalog"
+              title={t('railBrowseCatalog')}
+              aria-label={t('railBrowseCatalog')}
+              onClick={onOpenCatalog}
+              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-dashed border-slate-300 bg-white text-slate-500 transition hover:border-blue-400 hover:bg-blue-50 hover:text-blue-700 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400 dark:hover:border-blue-500 dark:hover:text-blue-300"
+            >
+              <Plus className="h-3.5 w-3.5" />
+            </button>
+          )}
+        </div>
+      )}
     </nav>
   );
 });
@@ -237,6 +289,8 @@ export const VisualizationRail = memo(function VisualizationRail({
                     src={preview.url}
                     alt=""
                     aria-hidden="true"
+                    loading="lazy"
+                    decoding="async"
                     className={`h-full w-full object-cover ${
                       effectiveTheme === 'dark' && !preview.isDarkAsset ? 'dark:brightness-90' : ''
                     }`}
@@ -350,6 +404,8 @@ export const VisualizationRail = memo(function VisualizationRail({
                       src={preview.url}
                       alt=""
                       aria-hidden="true"
+                      loading="lazy"
+                      decoding="async"
                       className={`h-full w-full object-cover transition duration-200 group-hover:scale-[1.03] ${
                         effectiveTheme === 'dark' && !preview.isDarkAsset
                           ? 'dark:brightness-90'

@@ -58,7 +58,7 @@ export function StudioSettingsMenu({
           data-testid="btn-studio-menu"
           title={t('studioMenuTooltip')}
           aria-label={t('studioMenuTooltip')}
-          className="relative flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 transition hover:border-slate-300 hover:bg-slate-50 hover:text-slate-900 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:border-slate-600 dark:hover:bg-slate-700 dark:hover:text-slate-100"
+          className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 transition hover:border-slate-300 hover:bg-slate-50 hover:text-slate-900 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none sm:h-8 sm:w-8 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:border-slate-600 dark:hover:bg-slate-700 dark:hover:text-slate-100"
         >
           <Settings className="h-4 w-4" />
           {approvals.length > 0 && (
@@ -75,7 +75,7 @@ export function StudioSettingsMenu({
           align="end"
           sideOffset={6}
           data-testid="studio-settings-menu"
-          className="z-50 w-68 rounded-xl border border-slate-200 bg-white p-2 shadow-xl dark:border-slate-700 dark:bg-slate-900"
+          className="z-50 max-h-[var(--radix-dropdown-menu-content-available-height)] w-68 max-w-[calc(100vw-1rem)] overflow-y-auto rounded-xl border border-slate-200 bg-white p-2 shadow-xl dark:border-slate-700 dark:bg-slate-900"
         >
           {/* Language Switcher */}
           <div className="px-2 py-1.5">

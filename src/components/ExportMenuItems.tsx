@@ -85,7 +85,7 @@ export function ExportMenuItems({
                     e.stopPropagation();
                     setPngScale(scale);
                   }}
-                  className={`rounded px-1.5 py-0.5 font-mono text-[10px] font-bold transition focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none ${
+                  className={`rounded px-2 py-1 font-mono text-xs font-bold transition focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none sm:px-1.5 sm:py-0.5 sm:text-[10px] ${
                     active
                       ? 'bg-white text-blue-700 shadow-2xs ring-1 ring-blue-200/80 dark:bg-slate-700 dark:text-blue-300 dark:ring-blue-500/40'
                       : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-slate-100'

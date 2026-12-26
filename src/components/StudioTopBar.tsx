@@ -164,11 +164,11 @@ export const StudioTopBar = memo(function StudioTopBar({
       {activeDevPane && (
         <div
           data-testid="dev-mode-banner"
-          className="flex items-center justify-between gap-3 bg-amber-500 px-4 py-1.5 text-xs font-semibold text-amber-950"
+          className="flex flex-wrap items-center justify-between gap-2 bg-amber-500 px-3 py-1.5 text-xs font-semibold text-amber-950 sm:gap-3 sm:px-4"
         >
-          <div className="flex items-center gap-2">
-            <Code2 className="h-4 w-4" />
-            <span>
+          <div className="flex min-w-0 flex-1 items-center gap-2">
+            <Code2 className="h-4 w-4 shrink-0" />
+            <span className="min-w-0 break-all">
               {isMultiPane && `${t('devModeBannerPane', { number: activeDevPane.slotNumber })} · `}
               {t('devModeBanner')} ({activeDevPane.url})
             </span>
@@ -176,7 +176,7 @@ export const StudioTopBar = memo(function StudioTopBar({
           <button
             type="button"
             onClick={() => onDisconnectDevPane(activeDevPane.paneId)}
-            className="rounded bg-amber-950 px-2.5 py-0.5 text-amber-50 hover:bg-amber-900 focus-visible:ring-2 focus-visible:ring-amber-950 focus-visible:outline-none"
+            className="shrink-0 rounded bg-amber-950 px-2.5 py-0.5 text-amber-50 hover:bg-amber-900 focus-visible:ring-2 focus-visible:ring-amber-950 focus-visible:outline-none"
           >
             {t('devModeDisconnectBtn')}
           </button>
@@ -187,7 +187,7 @@ export const StudioTopBar = memo(function StudioTopBar({
       {!embed && (
         <header
           data-testid="studio-topbar"
-          className="flex min-h-14 shrink-0 flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-white px-3 py-2 shadow-2xs sm:h-14 sm:flex-nowrap sm:gap-3 sm:px-4 sm:py-0 dark:border-slate-800 dark:bg-slate-900"
+          className="relative z-30 flex min-h-14 shrink-0 flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-white py-2 pr-[max(0.625rem,env(safe-area-inset-right))] pl-[max(0.625rem,env(safe-area-inset-left))] shadow-2xs sm:h-14 sm:flex-nowrap sm:gap-3 sm:py-0 sm:pr-[max(1rem,env(safe-area-inset-right))] sm:pl-[max(1rem,env(safe-area-inset-left))] [@media(max-height:500px)]:h-11 [@media(max-height:500px)]:min-h-11 [@media(max-height:500px)]:py-1 dark:border-slate-800 dark:bg-slate-900"
         >
           <div className="flex min-w-0 flex-1 items-center gap-2 sm:flex-initial sm:gap-3">
             {isStaticMode ? (
@@ -195,7 +195,7 @@ export const StudioTopBar = memo(function StudioTopBar({
                 data-testid="brand-home-static"
                 className="flex shrink-0 items-center gap-2 rounded-lg font-bold tracking-tight text-slate-900 dark:text-slate-100"
               >
-                <BrandIcon className="h-8 w-8 shrink-0 rounded-lg shadow-xs" />
+                <BrandIcon className="h-9 w-9 shrink-0 rounded-lg shadow-xs sm:h-8 sm:w-8" />
                 <span className={hasData ? 'hidden lg:inline' : 'inline'}>{t('appTitle')}</span>
               </div>
             ) : (
@@ -207,7 +207,7 @@ export const StudioTopBar = memo(function StudioTopBar({
                 aria-label={`${t('appTitle')} — ${t('backToStartScreen')}`}
                 className="flex shrink-0 cursor-pointer items-center gap-2 rounded-lg font-bold tracking-tight text-slate-900 hover:opacity-85 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none dark:text-slate-100"
               >
-                <BrandIcon className="h-8 w-8 shrink-0 rounded-lg shadow-xs" />
+                <BrandIcon className="h-9 w-9 shrink-0 rounded-lg shadow-xs sm:h-8 sm:w-8" />
                 <span className={hasData ? 'hidden lg:inline' : 'inline'}>{t('appTitle')}</span>
               </button>
             )}
@@ -318,7 +318,7 @@ export const StudioTopBar = memo(function StudioTopBar({
                     ? t('shareCopied')
                     : `${t('shareBtn')} — ${isUnshareableLocal ? t('shareLocalNotice') : t('shareTooltip')}`
                 }
-                className={`flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none ${
+                className={`flex h-9 w-9 items-center justify-center gap-1.5 rounded-lg border text-xs font-medium transition focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none sm:h-8 sm:w-auto sm:px-2.5 ${
                   shareCopied
                     ? 'border-emerald-300 bg-emerald-50 text-emerald-700 dark:border-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300'
                     : isUnshareableLocal
@@ -363,7 +363,7 @@ export const StudioTopBar = memo(function StudioTopBar({
                       focusedSupportedExports.length === 0 ||
                       Boolean(focusedExportingFormat)
                     }
-                    className="flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none disabled:opacity-40 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+                    className="relative flex h-9 w-9 items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white text-xs font-medium text-slate-700 hover:bg-slate-50 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none disabled:opacity-40 sm:h-8 md:w-auto md:px-2.5 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
                   >
                     {focusedExportingFormat ? (
                       <Loader2 className="h-3.5 w-3.5 animate-spin text-blue-600 dark:text-blue-400" />
@@ -375,7 +375,7 @@ export const StudioTopBar = memo(function StudioTopBar({
                     </span>
                     {isMultiPane && (
                       <span
-                        className={`hidden h-4 min-w-4 items-center justify-center rounded px-1 text-[9.5px] font-bold md:inline-flex ${getPaneBadgeStyle(focusedSlotNumber).badgeBg} ${getPaneBadgeStyle(focusedSlotNumber).badgeText}`}
+                        className={`absolute -top-1 -right-1 inline-flex h-4 min-w-4 items-center justify-center rounded px-1 text-[9px] font-bold shadow-2xs md:static md:text-[9.5px] md:shadow-none ${getPaneBadgeStyle(focusedSlotNumber).badgeBg} ${getPaneBadgeStyle(focusedSlotNumber).badgeText}`}
                       >
                         {focusedSlotNumber}
                       </span>
@@ -386,7 +386,7 @@ export const StudioTopBar = memo(function StudioTopBar({
                   <DropdownMenu.Content
                     align="end"
                     sideOffset={6}
-                    className="z-50 min-w-[180px] rounded-xl border border-slate-200 bg-white p-1.5 shadow-xl dark:border-slate-700 dark:bg-slate-900 dark:shadow-black/50"
+                    className="z-50 max-h-[var(--radix-dropdown-menu-content-available-height)] min-w-[180px] max-w-[calc(100vw-1rem)] overflow-y-auto rounded-xl border border-slate-200 bg-white p-1.5 shadow-xl dark:border-slate-700 dark:bg-slate-900 dark:shadow-black/50"
                   >
                     {isMultiPane && (
                       <div className="mb-1 border-b border-slate-100 px-2.5 py-1 text-[10.5px] font-semibold text-slate-500 dark:border-slate-800 dark:text-slate-400">
@@ -465,7 +465,7 @@ export const StudioTopBar = memo(function StudioTopBar({
             type="button"
             onClick={onDismissWikiTreeProxyBanner}
             aria-label={t('dismiss')}
-            className="shrink-0 rounded p-0.5 text-amber-700 hover:bg-amber-100 hover:text-amber-950 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none dark:text-amber-300 dark:hover:bg-amber-900/50 dark:hover:text-amber-100"
+            className="-mr-1 flex h-8 w-8 shrink-0 items-center justify-center rounded text-amber-700 hover:bg-amber-100 hover:text-amber-950 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none sm:mr-0 dark:text-amber-300 dark:hover:bg-amber-900/50 dark:hover:text-amber-100"
           >
             <X className="h-3.5 w-3.5" />
           </button>
@@ -518,7 +518,7 @@ export const EmbedModeOverlay = memo(function EmbedModeOverlay({
   return (
     <div
       data-testid="embed-overlay"
-      className="absolute top-3 right-3 z-30 flex items-center gap-2 rounded-xl border border-slate-200/90 bg-white/95 p-1.5 shadow-md backdrop-blur-xs dark:border-slate-700/90 dark:bg-slate-900/95"
+      className="absolute top-3 right-3 z-30 flex max-w-[calc(100vw-1.5rem)] items-center gap-2 rounded-xl border border-slate-200/90 bg-white/95 p-1.5 shadow-md backdrop-blur-xs dark:border-slate-700/90 dark:bg-slate-900/95"
     >
       <PersonSearch
         compact
@@ -575,7 +575,7 @@ export const EmbedModeOverlay = memo(function EmbedModeOverlay({
             <DropdownMenu.Content
               align="end"
               sideOffset={6}
-              className="z-50 min-w-[180px] rounded-xl border border-slate-200 bg-white p-1.5 shadow-xl dark:border-slate-700 dark:bg-slate-900 dark:shadow-black/50"
+              className="z-50 max-h-[var(--radix-dropdown-menu-content-available-height)] min-w-[180px] max-w-[calc(100vw-1rem)] overflow-y-auto rounded-xl border border-slate-200 bg-white p-1.5 shadow-xl dark:border-slate-700 dark:bg-slate-900 dark:shadow-black/50"
             >
               <ExportMenuItems
                 paneId={focusedPaneId}

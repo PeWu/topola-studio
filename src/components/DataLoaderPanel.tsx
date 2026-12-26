@@ -204,9 +204,9 @@ export function DataLoaderPanel({
       data-testid="data-loader-panel"
       role={onCancel ? 'region' : undefined}
       aria-label={onCancel ? t('launcherHeadline') : undefined}
-      className="absolute inset-0 z-20 flex items-center justify-center overflow-y-auto bg-slate-50 bg-gradient-to-b from-slate-50 via-slate-50 to-blue-50/40 p-4 sm:p-6 dark:bg-slate-950 dark:from-slate-950 dark:via-slate-950 dark:to-slate-900"
+      className="absolute inset-0 z-20 flex items-center justify-center overflow-y-auto bg-slate-50 bg-gradient-to-b from-slate-50 via-slate-50 to-blue-50/40 p-3 pb-[max(1rem,env(safe-area-inset-bottom))] sm:p-6 dark:bg-slate-950 dark:from-slate-950 dark:via-slate-950 dark:to-slate-900"
     >
-      <div className="my-auto flex w-full max-w-3xl flex-col gap-5">
+      <div className="my-auto flex w-full max-w-3xl flex-col gap-3.5 sm:gap-5">
         {/* Concise Heading (+ non-destructive Cancel / Back to tree when a dataset is active) */}
         <div className="space-y-1.5 text-center">
           <div className="relative flex flex-wrap items-center justify-center gap-3">
@@ -228,10 +228,10 @@ export function DataLoaderPanel({
           </div>
           <p
             data-testid="launcher-privacy-subtitle"
-            className="inline-flex items-center justify-center gap-1.5 text-xs font-medium text-slate-500 dark:text-slate-400"
+            className="mx-auto max-w-md text-center text-xs leading-snug font-medium text-slate-500 dark:text-slate-400"
           >
-            <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
-            <span>{t('launcherPrivacySubtitle')}</span>
+            <ShieldCheck className="-mt-0.5 mr-1 inline h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
+            {t('launcherPrivacySubtitle')}
           </p>
         </div>
 
@@ -295,16 +295,16 @@ export function DataLoaderPanel({
         {/* Your Data: Compact 2-Column Card (Local File | URL & WikiTree) */}
         <section
           data-testid="launcher-own-data-panel"
-          className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900"
+          className="rounded-2xl border border-slate-200 bg-white p-3.5 shadow-xs sm:p-5 dark:border-slate-800 dark:bg-slate-900"
         >
-          <h2 className="mb-3.5 flex items-center gap-2 text-sm font-bold text-slate-900 dark:text-slate-100">
+          <h2 className="mb-2.5 flex items-center gap-2 text-sm font-bold text-slate-900 sm:mb-3.5 dark:text-slate-100">
             <HardDrive className="h-4 w-4 text-blue-600 dark:text-blue-400" />
             {t('launcherOwnDataHeading')}
           </h2>
 
-          <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
+          <div className="grid grid-cols-1 gap-3.5 sm:gap-5 md:grid-cols-2">
             {/* Left: Local File + Saved Browser Trees */}
-            <div className="flex flex-col gap-3">
+            <div className="flex flex-col gap-2.5 sm:gap-3">
               <button
                 type="button"
                 data-testid="launcher-file-dropzone"
@@ -317,14 +317,23 @@ export function DataLoaderPanel({
                   if (f) void handleFileChosen(f);
                 }}
                 onClick={() => fileInputRef.current?.click()}
-                className="flex flex-1 cursor-pointer flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed border-blue-300 bg-blue-50/30 px-4 py-6 text-sm font-semibold text-slate-800 transition hover:border-blue-500 hover:bg-blue-50/60 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none disabled:opacity-50 dark:border-blue-700/70 dark:bg-blue-950/25 dark:text-slate-100 dark:hover:border-blue-500 dark:hover:bg-blue-950/45"
+                className="flex flex-1 cursor-pointer flex-col items-center justify-center gap-1.5 rounded-xl border-2 border-dashed border-blue-300 bg-blue-50/30 px-4 py-3.5 text-sm font-semibold text-slate-800 transition hover:border-blue-500 hover:bg-blue-50/60 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none disabled:opacity-50 sm:gap-2 sm:py-6 dark:border-blue-700/70 dark:bg-blue-950/25 dark:text-slate-100 dark:hover:border-blue-500 dark:hover:bg-blue-950/45"
               >
                 {uploadingFile ? (
                   <Loader2 className="h-5 w-5 animate-spin text-blue-600 dark:text-blue-400" />
                 ) : (
                   <Upload className="h-5 w-5 text-blue-600 dark:text-blue-400" />
                 )}
-                <span>{uploadingFile ? t('launcherUploading') : t('launcherDropShort')}</span>
+                {uploadingFile ? (
+                  <span>{t('launcherUploading')}</span>
+                ) : (
+                  <>
+                    <span className="[@media(hover:hover)]:hidden">{t('launcherChooseShort')}</span>
+                    <span className="hidden [@media(hover:hover)]:inline">
+                      {t('launcherDropShort')}
+                    </span>
+                  </>
+                )}
               </button>
               <input
                 ref={fileInputRef}
@@ -421,7 +430,7 @@ export function DataLoaderPanel({
             </div>
 
             {/* Right: GEDCOM URL + WikiTree */}
-            <div className="flex flex-col justify-center gap-3.5">
+            <div className="flex flex-col justify-center gap-2.5 sm:gap-3.5">
               {/* GEDCOM URL */}
               <form onSubmit={handleSubmitUrl} className="space-y-1.5">
                 <label
@@ -444,13 +453,13 @@ export function DataLoaderPanel({
                       onClearError?.();
                     }}
                     placeholder={t('gedcomUrlPlaceholder')}
-                    className="min-w-0 flex-1 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:placeholder:text-slate-500"
+                    className="min-w-0 flex-1 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-base text-slate-900 placeholder:text-slate-400 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 focus:outline-none sm:text-sm dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:placeholder:text-slate-500"
                   />
                   <button
                     type="submit"
                     data-testid="launcher-url-submit"
                     disabled={busy || !urlInput.trim()}
-                    className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-blue-600 px-3.5 py-1.5 text-xs font-bold text-white transition hover:bg-blue-700 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none disabled:opacity-50"
+                    className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-lg bg-blue-600 px-3.5 text-xs font-bold text-white transition hover:bg-blue-700 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none disabled:opacity-50 sm:h-auto sm:py-1.5"
                   >
                     {loading && pendingAction === 'url' && (
                       <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -566,13 +575,13 @@ export function DataLoaderPanel({
                       onClearError?.();
                     }}
                     placeholder={t('wikitreeIdPlaceholder')}
-                    className="min-w-0 flex-1 rounded-lg border border-slate-300 bg-white px-3 py-1.5 font-mono text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:placeholder:text-slate-500"
+                    className="min-w-0 flex-1 rounded-lg border border-slate-300 bg-white px-3 py-1.5 font-mono text-base text-slate-900 placeholder:text-slate-400 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 focus:outline-none sm:text-sm dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:placeholder:text-slate-500"
                   />
                   <button
                     type="submit"
                     data-testid="launcher-wikitree-submit"
                     disabled={busy || !wtId.trim()}
-                    className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-blue-600 px-3.5 py-1.5 text-xs font-bold text-white transition hover:bg-blue-700 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none disabled:opacity-50"
+                    className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-lg bg-blue-600 px-3.5 text-xs font-bold text-white transition hover:bg-blue-700 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none disabled:opacity-50 sm:h-auto sm:py-1.5"
                   >
                     {loading && pendingAction === 'wikitree' && (
                       <Loader2 className="h-3.5 w-3.5 animate-spin" />

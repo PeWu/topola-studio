@@ -52,6 +52,13 @@ interface HandleGeometry {
   style: CSSProperties;
 }
 
+function hasVerticalSplit(node: LayoutNode): boolean {
+  return (
+    node.type === 'split' &&
+    (node.direction === 'vertical' || hasVerticalSplit(node.a) || hasVerticalSplit(node.b))
+  );
+}
+
 function getSplitRatioBounds(
   direction: 'horizontal' | 'vertical',
   containerSpanPx: number,
@@ -279,7 +286,11 @@ export function SplitLayout({
 
   const isCompactTabs =
     leafIds.length > 1 &&
-    (isNarrowViewport || (canvasSize.width > 0 && canvasSize.width < COMPACT_TABS_CANVAS_MIN_PX));
+    (isNarrowViewport ||
+      (canvasSize.width > 0 && canvasSize.width < COMPACT_TABS_CANVAS_MIN_PX) ||
+      (canvasSize.height > 0 &&
+        hasVerticalSplit(layout.root) &&
+        canvasSize.height < MIN_PANE_HEIGHT_PX * 2));
 
   const effectiveRoot = useMemo(
     () =>
@@ -450,91 +461,109 @@ export function SplitLayout({
 
   return (
     <div className="relative flex h-full min-h-0 w-full min-w-0 flex-col">
-      {/* Compact/mobile pane switcher when >1 pane is open and canvas is too narrow for side-by-side splits */}
+      {/* Compact/mobile pane switcher when >1 pane is open and canvas is too narrow/short for splits */}
       {isCompactTabs && (
         <div
           data-testid="mobile-pane-tabs"
-          className="flex shrink-0 items-center gap-1 overflow-x-auto border-b border-slate-200 bg-slate-50 px-2 py-0.5 dark:border-slate-800 dark:bg-slate-900"
+          className="flex shrink-0 items-center border-b border-slate-200 bg-slate-100/90 pt-1 pl-[max(0.5rem,env(safe-area-inset-left))] pr-[max(0.5rem,env(safe-area-inset-right))] dark:border-slate-800 dark:bg-slate-950/90"
         >
-          <div role="tablist" aria-label={t('paneTabsLabel')} className="flex items-center gap-1">
-            {leafIds.map((paneId, tabIdx) => {
-              const slot = slotMap.get(paneId) ?? 1;
-              const active = paneId === layout.focusedPaneId;
-              const badge = getPaneBadgeStyle(slot);
-              return (
-                <div
-                  key={paneId}
-                  role="presentation"
-                  className={`inline-flex shrink-0 items-center overflow-hidden rounded-lg border transition ${
-                    active
-                      ? `${badge.focusTabBorder} bg-white ${badge.focusTabText} shadow-2xs dark:bg-slate-800`
-                      : 'border-slate-200 bg-slate-100/70 text-slate-600 hover:bg-white dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-300 dark:hover:bg-slate-800'
-                  }`}
-                >
-                  <button
-                    id={`mobile-pane-tab-${paneId}`}
-                    type="button"
-                    role="tab"
-                    tabIndex={active ? 0 : -1}
-                    aria-selected={active}
-                    aria-controls={`mobile-pane-panel-${paneId}`}
-                    data-testid={`mobile-pane-tab-${paneId}`}
-                    onClick={() => onFocusPane(paneId)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Delete' && onClosePane) {
-                        e.preventDefault();
-                        closeTab(paneId);
-                        return;
-                      }
-                      let nextIdx = -1;
-                      if (e.key === 'ArrowRight') nextIdx = (tabIdx + 1) % leafIds.length;
-                      else if (e.key === 'ArrowLeft')
-                        nextIdx = (tabIdx - 1 + leafIds.length) % leafIds.length;
-                      else if (e.key === 'Home') nextIdx = 0;
-                      else if (e.key === 'End') nextIdx = leafIds.length - 1;
-                      if (nextIdx >= 0) {
-                        e.preventDefault();
-                        const nextId = leafIds[nextIdx]!;
-                        onFocusPane(nextId);
-                        document.getElementById(`mobile-pane-tab-${nextId}`)?.focus();
-                      }
-                    }}
-                    className="inline-flex items-center gap-1 px-1.5 py-0.5 text-[11px] font-semibold focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none focus-visible:ring-inset"
+          <div className="no-scrollbar min-w-0 flex-1 overflow-x-auto">
+            <div role="tablist" aria-label={t('paneTabsLabel')} className="flex items-end gap-1">
+              {leafIds.map((paneId, tabIdx) => {
+                const slot = slotMap.get(paneId) ?? 1;
+                const active = paneId === layout.focusedPaneId;
+                const badge = getPaneBadgeStyle(slot);
+                return (
+                  <div
+                    key={paneId}
+                    role="presentation"
+                    className={`inline-flex shrink-0 items-center overflow-hidden rounded-t-lg border border-b-0 transition ${
+                      active
+                        ? `${badge.focusTabBorder} bg-white ${badge.focusTabText} shadow-2xs dark:bg-slate-900`
+                        : 'border-slate-200/80 bg-slate-200/50 text-slate-600 hover:bg-white/80 dark:border-slate-800 dark:bg-slate-900/50 dark:text-slate-400 dark:hover:bg-slate-900'
+                    }`}
                   >
-                    <span
-                      className={`inline-flex h-4 min-w-4 items-center justify-center rounded px-1 text-[10px] font-bold ${badge.badgeBg} ${badge.badgeText}`}
+                    <button
+                      id={`mobile-pane-tab-${paneId}`}
+                      type="button"
+                      role="tab"
+                      tabIndex={active ? 0 : -1}
+                      aria-selected={active}
+                      aria-controls={`mobile-pane-panel-${paneId}`}
+                      data-testid={`mobile-pane-tab-${paneId}`}
+                      onClick={() => onFocusPane(paneId)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Delete' && onClosePane) {
+                          e.preventDefault();
+                          closeTab(paneId);
+                          return;
+                        }
+                        let nextIdx = -1;
+                        if (e.key === 'ArrowRight') nextIdx = (tabIdx + 1) % leafIds.length;
+                        else if (e.key === 'ArrowLeft')
+                          nextIdx = (tabIdx - 1 + leafIds.length) % leafIds.length;
+                        else if (e.key === 'Home') nextIdx = 0;
+                        else if (e.key === 'End') nextIdx = leafIds.length - 1;
+                        if (nextIdx >= 0) {
+                          e.preventDefault();
+                          const nextId = leafIds[nextIdx]!;
+                          onFocusPane(nextId);
+                          document.getElementById(`mobile-pane-tab-${nextId}`)?.focus();
+                        }
+                      }}
+                      className="inline-flex h-7 items-center gap-1 px-2 text-[11px] font-semibold focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none focus-visible:ring-inset"
                     >
-                      {slot}
-                    </span>
-                    <span className="max-w-[130px] truncate">{paneTitles[paneId] ?? paneId}</span>
-                  </button>
-                </div>
-              );
-            })}
+                      <span
+                        className={`inline-flex h-4 min-w-4 items-center justify-center rounded px-1 text-[10px] font-bold ${badge.badgeBg} ${badge.badgeText}`}
+                      >
+                        {slot}
+                      </span>
+                      <span className="max-w-[130px] truncate">{paneTitles[paneId] ?? paneId}</span>
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
           </div>
-          {onClosePane && leafIds.length > 1 && (
-            <button
-              type="button"
-              data-testid={`mobile-pane-close-${layout.focusedPaneId}`}
-              title={t('paneCloseBtn')}
-              aria-label={`${t('paneCloseBtn')}: ${paneTitles[layout.focusedPaneId] ?? layout.focusedPaneId}`}
-              onClick={() => closeTab(layout.focusedPaneId)}
-              className="inline-flex h-7 w-7 shrink-0 items-center justify-center px-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none dark:hover:bg-slate-700 dark:hover:text-slate-200"
-            >
-              <X className="h-3 w-3" />
-            </button>
-          )}
-          {onAddPane && leafIds.length < 3 && (
-            <button
-              type="button"
-              data-testid="mobile-pane-add"
-              title={t('paneAddBtn')}
-              aria-label={t('paneAddBtn')}
-              onClick={onAddPane}
-              className="ml-auto inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-dashed border-slate-300 bg-white text-slate-500 transition hover:border-blue-400 hover:bg-blue-50 hover:text-blue-700 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400 dark:hover:border-blue-500 dark:hover:text-blue-300"
-            >
-              <Plus className="h-3.5 w-3.5" />
-            </button>
+          {((onClosePane && leafIds.length > 1) || (onAddPane && leafIds.length < 3)) && (
+            <div className="mb-1 ml-1 flex shrink-0 items-center gap-1 border-l border-slate-300/80 pl-1.5 dark:border-slate-700">
+              {onClosePane &&
+                leafIds.length > 1 &&
+                (() => {
+                  const focusedSlot = slotMap.get(layout.focusedPaneId) ?? 1;
+                  const focusedBadge = getPaneBadgeStyle(focusedSlot);
+                  return (
+                    <button
+                      type="button"
+                      data-testid={`mobile-pane-close-${layout.focusedPaneId}`}
+                      title={`${t('paneCloseBtn')}: ${paneTitles[layout.focusedPaneId] ?? layout.focusedPaneId}`}
+                      aria-label={`${t('paneCloseBtn')}: ${paneTitles[layout.focusedPaneId] ?? layout.focusedPaneId}`}
+                      onClick={() => closeTab(layout.focusedPaneId)}
+                      className="inline-flex h-7 shrink-0 items-center justify-center gap-0.5 rounded-md border border-slate-200 bg-white px-1.5 text-slate-500 transition hover:border-red-300 hover:bg-red-50 hover:text-red-600 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:border-red-700 dark:hover:bg-red-950/50 dark:hover:text-red-400"
+                    >
+                      <span
+                        aria-hidden="true"
+                        className={`inline-flex h-3.5 min-w-3.5 items-center justify-center rounded px-0.5 text-[9px] font-bold ${focusedBadge.badgeBg} ${focusedBadge.badgeText}`}
+                      >
+                        {focusedSlot}
+                      </span>
+                      <X className="h-3 w-3" />
+                    </button>
+                  );
+                })()}
+              {onAddPane && leafIds.length < 3 && (
+                <button
+                  type="button"
+                  data-testid="mobile-pane-add"
+                  title={t('paneAddBtn')}
+                  aria-label={t('paneAddBtn')}
+                  onClick={onAddPane}
+                  className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-dashed border-slate-300 bg-white text-slate-500 transition hover:border-blue-400 hover:bg-blue-50 hover:text-blue-700 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-400 dark:hover:border-blue-500 dark:hover:text-blue-300"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                </button>
+              )}
+            </div>
           )}
         </div>
       )}
