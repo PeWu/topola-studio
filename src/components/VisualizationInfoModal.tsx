@@ -206,7 +206,9 @@ export function VisualizationInfoModal({
                       {plugin.license && (
                         <>
                           <span aria-hidden="true">·</span>
-                          <span>{plugin.license}</span>
+                          <span>
+                            {t('vizInfoLicensePrefix')} {plugin.license}
+                          </span>
                         </>
                       )}
                       {plugin.githubStars !== undefined && (

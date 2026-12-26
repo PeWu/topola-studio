@@ -108,6 +108,7 @@
   "vizInfoUseBtn": "Use visualization",
   "vizInfoByPrefix": "By",
   "vizInfoReleasedPrefix": "Released",
+  "vizInfoLicensePrefix": "License",
   "vizInfoHomepage": "Homepage",
   "vizInfoRepository": "Repository",
   "vizInfoScreenshotsTitle": "Sample screenshots",
