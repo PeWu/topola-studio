@@ -13,6 +13,7 @@ import {
   DEFAULT_SLOT_PLUGINS,
   getLeafPaneIds,
   getSplitRatios,
+  isMobileViewport,
   pickDefaultPluginForSlot,
   PRESET_PANE_IDS,
   presetForPaneCount,
@@ -667,28 +668,81 @@ export function useWorkspaceController() {
   }, [bootstrapApp]);
 
   // Preload curated offline plugin bundles in the background after registry loads
+  // (skipped in embed mode, on Data Saver / slow cellular connections, and bounded on mobile)
   useEffect(() => {
-    if (registryPlugins.length === 0) return;
-    const curatedOffline = registryPlugins.filter((p) => p.curated && p.networkAccess.length === 0);
+    if (embed || registryPlugins.length === 0) return;
+    const conn = (
+      navigator as Navigator & {
+        connection?: { saveData?: boolean; effectiveType?: string };
+      }
+    ).connection;
+    if (conn?.saveData) return;
+    if (conn?.effectiveType && ['slow-2g', '2g', '3g'].includes(conn.effectiveType)) return;
+    const mobile = isMobileViewport();
+    const curatedOffline = registryPlugins.filter(
+      (p) =>
+        p.curated &&
+        p.networkAccess.length === 0 &&
+        (!mobile || DEFAULT_SLOT_PLUGINS.includes(p.id)),
+    );
     if (curatedOffline.length === 0) return;
-    const timer = window.setTimeout(() => {
-      for (const entry of curatedOffline) {
-        let resolvedUrl: string;
-        try {
-          resolvedUrl = new URL(entry.bundleUrl, entry.manifestBaseUrl).href;
-        } catch {
-          continue;
-        }
-        if (singletons.bundleLoader.hasCached(resolvedUrl, entry.sha256)) continue;
-        void singletons.bundleLoader
-          .loadVerifiedBundle(extractPluginManifest(entry), entry.manifestBaseUrl)
-          .catch(() => {
+
+    let cancelled = false;
+    const runPreload = async () => {
+      const queue = [...curatedOffline];
+      const concurrency = mobile ? 1 : 2;
+      const worker = async () => {
+        while (!cancelled && queue.length > 0) {
+          const entry = queue.shift()!;
+          let resolvedUrl: string;
+          try {
+            resolvedUrl = new URL(entry.bundleUrl, entry.manifestBaseUrl).href;
+          } catch {
+            continue;
+          }
+          if (singletons.bundleLoader.hasCached(resolvedUrl, entry.sha256)) continue;
+          try {
+            await singletons.bundleLoader.loadVerifiedBundle(
+              extractPluginManifest(entry),
+              entry.manifestBaseUrl,
+            );
+          } catch {
             // ignore background preload errors; foreground mount surfaces real errors
-          });
+          }
+        }
+      };
+      await Promise.all(Array.from({ length: Math.min(concurrency, queue.length) }, worker));
+    };
+
+    const ric = (
+      window as Window & {
+        requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+        cancelIdleCallback?: (id: number) => void;
+      }
+    ).requestIdleCallback;
+    const cic = (
+      window as Window & {
+        cancelIdleCallback?: (id: number) => void;
+      }
+    ).cancelIdleCallback;
+
+    let timer: number | null = null;
+    let idleId: number | null = null;
+    timer = window.setTimeout(() => {
+      if (cancelled) return;
+      if (typeof ric === 'function') {
+        idleId = ric(() => void runPreload(), { timeout: 1500 });
+      } else {
+        void runPreload();
       }
     }, 600);
-    return () => window.clearTimeout(timer);
-  }, [registryPlugins, singletons]);
+
+    return () => {
+      cancelled = true;
+      if (timer !== null) window.clearTimeout(timer);
+      if (idleId !== null && typeof cic === 'function') cic(idleId);
+    };
+  }, [embed, registryPlugins, singletons]);
 
   // Keep URL updated while a dataset is loaded (only when URL-relevant fields change)
   const paneUrlSignature = useMemo(() => {
@@ -1609,13 +1663,27 @@ export function useWorkspaceController() {
       infoToastTimerRef.current = window.setTimeout(() => setWorkspaceToastInfo(null), 5000);
       return;
     }
+    const url = window.location.href;
+    if (isMobileViewport() && typeof navigator.share === 'function') {
+      try {
+        await navigator.share({ title: document.title, url });
+        return;
+      } catch (err) {
+        if (err instanceof DOMException && err.name === 'AbortError') return;
+      }
+    }
     try {
-      await navigator.clipboard.writeText(window.location.href);
+      await navigator.clipboard.writeText(url);
       setShareCopied(true);
       if (shareTimerRef.current) window.clearTimeout(shareTimerRef.current);
       shareTimerRef.current = window.setTimeout(() => setShareCopied(false), 2200);
+      if (typeof window !== 'undefined' && window.innerWidth < 1024) {
+        setWorkspaceToastInfo(i18n.t('shareCopied', { lng: localeRef.current }));
+        if (infoToastTimerRef.current) window.clearTimeout(infoToastTimerRef.current);
+        infoToastTimerRef.current = window.setTimeout(() => setWorkspaceToastInfo(null), 2200);
+      }
     } catch {
-      setWorkspaceToastInfo(window.location.href);
+      setWorkspaceToastInfo(url);
     }
   }, []);
 

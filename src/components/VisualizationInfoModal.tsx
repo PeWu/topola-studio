@@ -130,12 +130,12 @@ export function VisualizationInfoModal({
                 setLightboxIdx(null);
               }
             }}
-            className="fixed top-1/2 left-1/2 z-50 flex max-h-[88vh] w-[min(820px,95vw)] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl dark:border-slate-700 dark:bg-slate-900 dark:shadow-black/60"
+            className="fixed top-1/2 left-1/2 z-50 flex max-h-[88dvh] w-[min(820px,calc(100vw-1.5rem))] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl [@media(max-height:500px)]:overflow-y-auto dark:border-slate-700 dark:bg-slate-900 dark:shadow-black/60"
           >
             {/* Header */}
-            <div className="flex flex-wrap items-start justify-between gap-4 border-b border-slate-200 px-6 py-4 dark:border-slate-800">
-              <div className="flex min-w-0 flex-1 items-center gap-3.5">
-                <div className="h-12 w-20 shrink-0 overflow-hidden rounded-xl border border-slate-200 bg-slate-50 dark:border-slate-700 dark:bg-slate-800">
+            <div className="relative flex shrink-0 flex-col gap-2.5 border-b border-slate-200 px-4 py-3 sm:flex-row sm:items-start sm:justify-between sm:gap-4 sm:px-6 sm:py-4 dark:border-slate-800">
+              <div className="flex min-w-0 flex-1 items-start gap-3 sm:items-center sm:gap-3.5">
+                <div className="hidden h-12 w-20 shrink-0 overflow-hidden rounded-xl border border-slate-200 bg-slate-50 sm:block dark:border-slate-700 dark:bg-slate-800">
                   {previewUrl ? (
                     <img
                       src={previewUrl}
@@ -151,8 +151,8 @@ export function VisualizationInfoModal({
                 </div>
 
                 <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <Dialog.Title className="text-lg font-extrabold tracking-tight text-slate-900 dark:text-slate-100">
+                  <div className="flex flex-wrap items-center gap-1.5 pr-10 sm:gap-2 sm:pr-0">
+                    <Dialog.Title className="text-base font-extrabold tracking-tight text-slate-900 sm:text-lg dark:text-slate-100">
                       {localized.title}
                     </Dialog.Title>
                     {plugin.version && (
@@ -287,7 +287,7 @@ export function VisualizationInfoModal({
                     type="button"
                     data-testid="viz-info-close-btn"
                     aria-label={t('closeLabel')}
-                    className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none dark:hover:bg-slate-800 dark:hover:text-slate-200"
+                    className="absolute top-2.5 right-2.5 flex h-9 w-9 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-600 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none sm:static sm:h-8 sm:w-8 dark:hover:bg-slate-800 dark:hover:text-slate-200"
                   >
                     <X className="h-5 w-5" />
                   </button>
@@ -296,7 +296,7 @@ export function VisualizationInfoModal({
             </div>
 
             {/* Scrollable Body */}
-            <div className="flex-1 space-y-5 overflow-y-auto px-6 py-5">
+            <div className="flex-1 space-y-5 overflow-y-auto px-4 py-4 sm:px-6 sm:py-5 [@media(max-height:500px)]:overflow-visible">
               {/* Inline Lightbox (when a screenshot is enlarged) */}
               {activeShot && lightboxIdx !== null && (
                 <div
@@ -386,9 +386,11 @@ export function VisualizationInfoModal({
                           <img
                             src={shot.url}
                             alt={shot.caption || `${localized.title} ${idx + 1}`}
+                            loading="lazy"
+                            decoding="async"
                             className="h-full w-full object-cover transition duration-200 group-hover:scale-[1.03]"
                           />
-                          <span className="absolute right-1.5 bottom-1.5 inline-flex h-6 w-6 items-center justify-center rounded-full bg-slate-900/65 text-white opacity-0 transition group-hover:opacity-100">
+                          <span className="absolute right-1.5 bottom-1.5 inline-flex h-6 w-6 items-center justify-center rounded-full bg-slate-900/65 text-white opacity-100 transition group-hover:opacity-100 [@media(hover:hover)]:opacity-0">
                             <ZoomIn className="h-3.5 w-3.5" />
                           </span>
                         </div>
@@ -457,24 +459,24 @@ export function VisualizationInfoModal({
                         <dt className="text-slate-500 dark:text-slate-400">
                           {t('vizInfoFormatsLabel')}
                         </dt>
-                        <dd className="font-mono font-semibold text-slate-800 dark:text-slate-100">
+                        <dd className="min-w-0 font-mono font-semibold break-words text-slate-800 dark:text-slate-100">
                           {plugin.supportedFormats.join(', ')}
                         </dd>
                       </div>
                       <div className="flex justify-between gap-2">
-                        <dt className="text-slate-500 dark:text-slate-400">
+                        <dt className="shrink-0 text-slate-500 dark:text-slate-400">
                           {t('vizInfoQueriesLabel')}
                         </dt>
-                        <dd className="text-right font-mono text-[11px] text-slate-700 dark:text-slate-200">
+                        <dd className="min-w-0 text-right font-mono text-[11px] break-words text-slate-700 dark:text-slate-200">
                           {plugin.capabilities.queries.join(', ')}
                         </dd>
                       </div>
                       <div className="flex justify-between gap-2">
-                        <dt className="text-slate-500 dark:text-slate-400">
+                        <dt className="shrink-0 text-slate-500 dark:text-slate-400">
                           {t('vizInfoNetworkLabel')}
                         </dt>
                         <dd
-                          className={`text-right font-semibold ${
+                          className={`min-w-0 text-right font-semibold break-words ${
                             isOffline
                               ? 'text-emerald-700 dark:text-emerald-300'
                               : 'text-amber-800 dark:text-amber-200'

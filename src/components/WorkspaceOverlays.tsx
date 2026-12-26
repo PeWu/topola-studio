@@ -144,78 +144,88 @@ export function WorkspaceOverlays({
         </div>
       )}
 
-      {(workspaceToastInfo || workspaceToastError) && (
-        <div className="fixed bottom-4 left-4 z-50 flex max-w-md flex-col gap-2">
-          {workspaceToastError && (
-            <div
-              data-testid="workspace-error-toast"
-              role="alert"
-              className="flex items-center gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-xs text-red-900 shadow-xl dark:border-red-900/70 dark:bg-red-950 dark:text-red-100"
-            >
-              <AlertCircle className="h-4 w-4 shrink-0 text-red-600 dark:text-red-400" />
-              <span className="flex-1">{workspaceToastError}</span>
-              <button
-                type="button"
-                onClick={onDismissToastError}
-                aria-label={t('dismiss')}
-                className="rounded p-1 text-red-500 hover:bg-red-100 focus-visible:ring-2 focus-visible:ring-red-500 focus-visible:outline-none dark:text-red-300 dark:hover:bg-red-900/50"
-              >
-                <X className="h-4 w-4" />
-              </button>
+      {(workspaceToastInfo ||
+        workspaceToastError ||
+        (popupToast && isSafeExternalHttpUrl(popupToast.url))) && (
+        <div className="pointer-events-none fixed inset-x-3 bottom-[max(1rem,env(safe-area-inset-bottom))] z-50 flex flex-col gap-2 sm:inset-x-4 sm:flex-row sm:items-end sm:justify-between">
+          {(workspaceToastInfo || workspaceToastError) && (
+            <div className="flex min-w-0 flex-col gap-2 sm:w-full sm:max-w-md">
+              {workspaceToastError && (
+                <div
+                  data-testid="workspace-error-toast"
+                  role="alert"
+                  className="pointer-events-auto flex items-center gap-3 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs text-red-900 shadow-xl sm:px-4 sm:py-3 dark:border-red-900/70 dark:bg-red-950 dark:text-red-100"
+                >
+                  <AlertCircle className="h-4 w-4 shrink-0 text-red-600 dark:text-red-400" />
+                  <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+                    {workspaceToastError}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={onDismissToastError}
+                    aria-label={t('dismiss')}
+                    className="-mr-1 flex h-9 w-9 shrink-0 items-center justify-center rounded text-red-500 hover:bg-red-100 focus-visible:ring-2 focus-visible:ring-red-500 focus-visible:outline-none sm:mr-0 sm:h-7 sm:w-7 dark:text-red-300 dark:hover:bg-red-900/50"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
+              )}
+
+              {workspaceToastInfo && (
+                <div
+                  data-testid="workspace-info-toast"
+                  role="status"
+                  className="pointer-events-auto flex items-center gap-3 rounded-xl border border-blue-200 bg-white px-3.5 py-2.5 text-xs text-slate-800 shadow-xl sm:px-4 sm:py-3 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                >
+                  <Lock className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                  <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+                    {workspaceToastInfo}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={onDismissToastInfo}
+                    aria-label={t('dismiss')}
+                    className="-mr-1 flex h-9 w-9 shrink-0 items-center justify-center rounded text-slate-400 hover:bg-slate-100 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none sm:mr-0 sm:h-7 sm:w-7 dark:hover:bg-slate-800"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
+              )}
             </div>
           )}
 
-          {workspaceToastInfo && (
+          {popupToast && isSafeExternalHttpUrl(popupToast.url) && (
             <div
-              data-testid="workspace-info-toast"
+              data-testid="popup-blocked-toast"
               role="status"
-              className="flex items-center gap-3 rounded-xl border border-blue-200 bg-white px-4 py-3 text-xs text-slate-800 shadow-xl dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+              aria-live="polite"
+              className="pointer-events-auto flex items-center gap-3 rounded-xl border border-blue-200 bg-white px-3.5 py-2.5 text-xs shadow-xl sm:ml-auto sm:max-w-sm sm:px-4 sm:py-3 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
             >
-              <Lock className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
-              <span className="flex-1">{workspaceToastInfo}</span>
+              <div className="min-w-0 flex-1">
+                <div className="font-semibold text-slate-900 dark:text-slate-100">
+                  {t('popupBlockedTitle')}
+                </div>
+                <a
+                  href={popupToast.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={onDismissPopupToast}
+                  className="mt-0.5 inline-flex items-center gap-1 font-medium text-blue-600 hover:underline dark:text-blue-400"
+                >
+                  {t('popupBlockedOpen')}
+                  <ExternalLink className="h-3 w-3 shrink-0" />
+                </a>
+              </div>
               <button
                 type="button"
-                onClick={onDismissToastInfo}
+                onClick={onDismissPopupToast}
                 aria-label={t('dismiss')}
-                className="rounded p-1 text-slate-400 hover:bg-slate-100 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none dark:hover:bg-slate-800"
+                className="-mr-1 flex h-9 w-9 shrink-0 items-center justify-center rounded text-slate-400 hover:bg-slate-100 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none sm:mr-0 sm:h-7 sm:w-7 dark:hover:bg-slate-800 dark:hover:text-slate-200"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
           )}
-        </div>
-      )}
-
-      {popupToast && isSafeExternalHttpUrl(popupToast.url) && (
-        <div
-          data-testid="popup-blocked-toast"
-          role="status"
-          aria-live="polite"
-          className="fixed right-4 bottom-4 z-50 flex items-center gap-3 rounded-xl border border-blue-200 bg-white px-4 py-3 text-xs shadow-xl dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
-        >
-          <div>
-            <div className="font-semibold text-slate-900 dark:text-slate-100">
-              {t('popupBlockedTitle')}
-            </div>
-            <a
-              href={popupToast.url}
-              target="_blank"
-              rel="noopener noreferrer"
-              onClick={onDismissPopupToast}
-              className="mt-0.5 inline-flex items-center gap-1 font-medium text-blue-600 hover:underline dark:text-blue-400"
-            >
-              {t('popupBlockedOpen')}
-              <ExternalLink className="h-3 w-3" />
-            </a>
-          </div>
-          <button
-            type="button"
-            onClick={onDismissPopupToast}
-            aria-label={t('dismiss')}
-            className="rounded p-1 text-slate-400 hover:bg-slate-100 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none dark:hover:bg-slate-800 dark:hover:text-slate-200"
-          >
-            <X className="h-4 w-4" />
-          </button>
         </div>
       )}
     </>

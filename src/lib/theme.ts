@@ -35,6 +35,16 @@ export function applyThemeToDocument(theme: StudioTheme): 'light' | 'dark' {
   if (typeof document !== 'undefined') {
     document.documentElement.classList.toggle('dark', effective === 'dark');
     document.documentElement.style.colorScheme = effective;
+    const color = effective === 'dark' ? '#0f172a' : '#ffffff';
+    let meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
+    if (!meta && document.head) {
+      meta = document.createElement('meta');
+      meta.name = 'theme-color';
+      document.head.appendChild(meta);
+    }
+    if (meta) {
+      meta.content = color;
+    }
   }
   return effective;
 }

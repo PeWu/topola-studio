@@ -96,303 +96,309 @@ export function PluginCatalogModal({
         <Dialog.Overlay className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-[1px]" />
         <Dialog.Content
           data-testid="plugin-catalog-modal"
-          className="fixed top-1/2 left-1/2 z-50 max-h-[88vh] w-[min(860px,95vw)] -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl dark:border-slate-700 dark:bg-slate-900"
+          className="fixed top-1/2 left-1/2 z-50 flex max-h-[88dvh] w-[min(860px,calc(100vw-1.5rem))] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl dark:border-slate-700 dark:bg-slate-900"
         >
-          <div className="flex items-start justify-between gap-4">
-            <div>
-              <Dialog.Title className="text-lg font-semibold text-slate-900 dark:text-slate-100">
-                {t('catalogTitle')}
-              </Dialog.Title>
-              <Dialog.Description className="mt-1 text-sm text-slate-600 dark:text-slate-400">
-                {t('catalogDesc')}
-              </Dialog.Description>
-            </div>
-            <Dialog.Close asChild>
-              <button
-                type="button"
-                aria-label={t('closeLabel')}
-                className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none dark:hover:bg-slate-800 dark:hover:text-slate-200"
-              >
-                <X className="h-5 w-5" />
-              </button>
-            </Dialog.Close>
-          </div>
-
-          {plugins.length > 3 && (
-            <div className="relative mt-4 flex items-center">
-              <Search className="pointer-events-none absolute left-3 h-4 w-4 text-slate-400" />
-              <input
-                type="text"
-                data-testid="catalog-filter-input"
-                value={filter}
-                onChange={(e) => setFilter(e.target.value)}
-                placeholder={t('catalogFilterPlaceholder')}
-                aria-label={t('catalogFilterPlaceholder')}
-                className="w-full rounded-lg border border-slate-300 bg-white py-1.5 pr-3 pl-9 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
-              />
-            </div>
-          )}
-
-          {/* Curated & Custom Catalog Cards */}
-          <div className="mt-5 grid grid-cols-1 gap-4 md:grid-cols-3">
-            {filteredPlugins.map((plugin) => {
-              const key = pluginEntryKey(plugin);
-              const isActive = !devModeUrl && key === activePluginKey;
-              const otherSlots = (activePaneSlots?.[key] ?? []).filter(
-                (slot) => slot !== focusedSlotNumber,
-              );
-              const isOffline = plugin.networkAccess.length === 0;
-              const preview = resolvePluginPreviewUrl(plugin, effectiveTheme, 'card');
-              const localized = resolveLocalizedManifestMetadata(plugin, i18n.language);
-              return (
-                <div
-                  key={key}
-                  data-testid={`plugin-card-${plugin.id}`}
-                  className={`flex flex-col overflow-hidden rounded-xl border bg-white transition dark:bg-slate-900 ${
-                    isActive
-                      ? 'border-blue-500 ring-2 ring-blue-500/20 dark:border-blue-400 dark:ring-blue-400/25'
-                      : 'border-slate-200 hover:border-slate-300 dark:border-slate-700 dark:hover:border-slate-600'
-                  }`}
+          <div className="shrink-0 border-b border-slate-200 px-4 pt-4 pb-3 sm:px-6 sm:pt-6 sm:pb-4 dark:border-slate-800">
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <Dialog.Title className="text-lg font-semibold text-slate-900 dark:text-slate-100">
+                  {t('catalogTitle')}
+                </Dialog.Title>
+                <Dialog.Description className="mt-1 text-sm text-slate-600 dark:text-slate-400">
+                  {t('catalogDesc')}
+                </Dialog.Description>
+              </div>
+              <Dialog.Close asChild>
+                <button
+                  type="button"
+                  aria-label={t('closeLabel')}
+                  className="-mt-1 -mr-1 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-600 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none sm:h-8 sm:w-8 dark:hover:bg-slate-800 dark:hover:text-slate-200"
                 >
-                  {preview.url ? (
-                    <img
-                      src={preview.url}
-                      alt={localized.title}
-                      className={`h-28 w-full border-b border-slate-100 bg-slate-50 object-cover dark:border-slate-800 dark:bg-slate-800 ${
-                        effectiveTheme === 'dark' && !preview.isDarkAsset
-                          ? 'dark:brightness-90'
-                          : ''
-                      }`}
-                    />
-                  ) : (
-                    <div className="flex h-28 items-center justify-center border-b border-slate-100 bg-slate-50 text-xs text-slate-500 dark:border-slate-800 dark:bg-slate-800 dark:text-slate-400">
-                      {plugin.id}
-                    </div>
-                  )}
+                  <X className="h-5 w-5" />
+                </button>
+              </Dialog.Close>
+            </div>
 
-                  <div className="flex flex-1 flex-col p-3.5">
-                    <div className="flex items-start justify-between gap-2">
-                      <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-                        {localized.title}
-                      </h3>
-                      {plugin.githubStars !== undefined && (
-                        <span
-                          title={t('catalogStarsTitle')}
-                          className="inline-flex shrink-0 items-center gap-1 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-700 dark:bg-slate-800 dark:text-slate-200"
-                        >
-                          <Star className="h-3 w-3 fill-amber-400 text-amber-500" />
-                          {plugin.githubStars}
-                        </span>
-                      )}
-                    </div>
-
-                    <p className="mt-1.5 flex-1 text-xs leading-relaxed text-slate-600 dark:text-slate-300">
-                      <InlineMarkdown text={localized.description} />
-                    </p>
-
-                    {/* Two Factual Badges */}
-                    <div className="mt-3 flex flex-wrap gap-1.5">
-                      {isOffline ? (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300">
-                          <WifiOff className="h-3 w-3" />
-                          {t('badgeOffline')}
-                        </span>
-                      ) : (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-800 dark:bg-amber-950/50 dark:text-amber-200">
-                          <Globe className="h-3 w-3" />
-                          {t('badgeNetwork')}
-                        </span>
-                      )}
-
-                      {plugin.curated ? (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-blue-50 px-2 py-0.5 text-[11px] font-medium text-blue-700 dark:bg-blue-950/60 dark:text-blue-300">
-                          <ShieldCheck className="h-3 w-3" />
-                          {t('badgeCurated')}
-                        </span>
-                      ) : (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-purple-50 px-2 py-0.5 text-[11px] font-medium text-purple-800 dark:bg-purple-950/50 dark:text-purple-300">
-                          {t('badgeCustom')}
-                        </span>
-                      )}
-
-                      {otherSlots.map((slot) => {
-                        const slotStyle = getPaneBadgeStyle(slot);
-                        return (
-                          <span
-                            key={slot}
-                            data-testid={`catalog-open-slot-${plugin.id}-${slot}`}
-                            className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold ${slotStyle.focusCardBg} ${slotStyle.focusTabText}`}
-                          >
-                            {t('catalogOpenInPane', { number: slot })}
-                          </span>
-                        );
-                      })}
-                    </div>
-
-                    <div className="mt-3 flex items-center justify-between gap-2 border-t border-slate-100 pt-2.5 dark:border-slate-800">
-                      <div className="flex min-w-0 flex-1 items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400">
-                        <span title={plugin.author} className="truncate">
-                          {plugin.author}
-                        </span>
-                        {plugin.repositoryUrl && (
-                          <a
-                            href={plugin.repositoryUrl}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="shrink-0 rounded text-slate-400 hover:text-blue-600 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none dark:hover:text-blue-400"
-                            title={t('catalogRepoTitle')}
-                            aria-label={`${t('catalogRepoTitle')}: ${localized.title}`}
-                          >
-                            <ExternalLink aria-hidden="true" className="h-3 w-3" />
-                          </a>
-                        )}
-                      </div>
-                      <div className="flex shrink-0 items-center gap-1.5">
-                        {onShowPluginInfo && (
-                          <button
-                            type="button"
-                            data-testid={`catalog-info-${plugin.id}`}
-                            title={`${t('railAboutBtn')}: ${localized.title}`}
-                            aria-label={`${t('railAboutBtn')}: ${localized.title}`}
-                            onClick={() => {
-                              onOpenChange(false);
-                              onShowPluginInfo(plugin);
-                            }}
-                            className="rounded-lg p-1 text-slate-400 hover:bg-blue-50 hover:text-blue-600 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none dark:hover:bg-blue-950/60 dark:hover:text-blue-300"
-                          >
-                            <Info className="h-3.5 w-3.5" />
-                          </button>
-                        )}
-                        {plugin.customManifestUrl && onRemoveCustomPlugin && (
-                          <button
-                            type="button"
-                            data-testid={`catalog-remove-${plugin.id}`}
-                            title={t('removeCustomPlugin')}
-                            aria-label={`${t('removeCustomPlugin')}: ${localized.title}`}
-                            onClick={() => onRemoveCustomPlugin(plugin.customManifestUrl!)}
-                            className="rounded-lg p-1 text-slate-400 hover:bg-red-50 hover:text-red-600 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none dark:hover:bg-red-950/60 dark:hover:text-red-400"
-                          >
-                            <X className="h-3.5 w-3.5" />
-                          </button>
-                        )}
-                        <button
-                          type="button"
-                          data-testid={`select-plugin-${plugin.id}`}
-                          onClick={() => onSelectRegistryPlugin(plugin)}
-                          className={`shrink-0 rounded-lg px-3 py-1 text-xs font-semibold whitespace-nowrap focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none ${
-                            isActive
-                              ? 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-200'
-                              : 'bg-blue-600 text-white hover:bg-blue-700'
-                          }`}
-                        >
-                          {isActive
-                            ? t('catalogActiveBtn')
-                            : targetSlotNumber
-                              ? t('vizInfoUseInPaneBtn', { number: targetSlotNumber })
-                              : t('catalogUseBtn')}
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              );
-            })}
-            {filteredPlugins.length === 0 && filter.trim() && (
-              <p
-                data-testid="catalog-no-matches"
-                className="col-span-full rounded-xl border border-dashed border-slate-200 px-4 py-6 text-center text-xs text-slate-500 dark:border-slate-700 dark:text-slate-400"
-              >
-                {t('catalogNoMatches')}
-              </p>
+            {plugins.length > 3 && (
+              <div className="relative mt-3 flex items-center sm:mt-4">
+                <Search className="pointer-events-none absolute left-3 h-4 w-4 text-slate-400" />
+                <input
+                  type="text"
+                  data-testid="catalog-filter-input"
+                  value={filter}
+                  onChange={(e) => setFilter(e.target.value)}
+                  placeholder={t('catalogFilterPlaceholder')}
+                  aria-label={t('catalogFilterPlaceholder')}
+                  className="w-full rounded-lg border border-slate-300 bg-white py-1.5 pr-3 pl-9 text-base text-slate-900 placeholder:text-slate-400 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 focus:outline-none sm:text-sm dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                />
+              </div>
             )}
           </div>
 
-          {/* Custom Manifest URL */}
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (customUrl.trim()) onLoadCustomManifest(customUrl.trim());
-            }}
-            className="mt-6 rounded-xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-700 dark:bg-slate-800/70"
-          >
-            <label
-              htmlFor="custom-manifest-url-input"
-              className="block text-sm font-semibold text-slate-900 dark:text-slate-100"
-            >
-              {t('customManifestTitle')}
-            </label>
-            <div className="mt-2 flex gap-2">
-              <input
-                id="custom-manifest-url-input"
-                type="url"
-                data-testid="custom-manifest-input"
-                value={customUrl}
-                onChange={(e) => setCustomUrl(e.target.value)}
-                placeholder={t('customManifestPlaceholder')}
-                className="min-w-0 flex-1 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-500 focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:placeholder:text-slate-500"
-              />
-              <button
-                type="submit"
-                data-testid="btn-load-custom-manifest"
-                disabled={!customUrl.trim()}
-                className="rounded-lg bg-slate-900 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none disabled:opacity-50 dark:bg-slate-100 dark:text-slate-900 dark:hover:bg-slate-200"
-              >
-                {t('customManifestBtn')}
-              </button>
-            </div>
-          </form>
+          <div className="flex-1 overflow-y-auto px-4 py-4 sm:px-6 sm:py-5">
+            {/* Curated & Custom Catalog Cards */}
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+              {filteredPlugins.map((plugin) => {
+                const key = pluginEntryKey(plugin);
+                const isActive = !devModeUrl && key === activePluginKey;
+                const otherSlots = (activePaneSlots?.[key] ?? []).filter(
+                  (slot) => slot !== focusedSlotNumber,
+                );
+                const isOffline = plugin.networkAccess.length === 0;
+                const preview = resolvePluginPreviewUrl(plugin, effectiveTheme, 'card');
+                const localized = resolveLocalizedManifestMetadata(plugin, i18n.language);
+                return (
+                  <div
+                    key={key}
+                    data-testid={`plugin-card-${plugin.id}`}
+                    className={`flex flex-col overflow-hidden rounded-xl border bg-white transition dark:bg-slate-900 ${
+                      isActive
+                        ? 'border-blue-500 ring-2 ring-blue-500/20 dark:border-blue-400 dark:ring-blue-400/25'
+                        : 'border-slate-200 hover:border-slate-300 dark:border-slate-700 dark:hover:border-slate-600'
+                    }`}
+                  >
+                    {preview.url ? (
+                      <img
+                        src={preview.url}
+                        alt={localized.title}
+                        loading="lazy"
+                        decoding="async"
+                        className={`h-28 w-full border-b border-slate-100 bg-slate-50 object-cover dark:border-slate-800 dark:bg-slate-800 ${
+                          effectiveTheme === 'dark' && !preview.isDarkAsset
+                            ? 'dark:brightness-90'
+                            : ''
+                        }`}
+                      />
+                    ) : (
+                      <div className="flex h-28 items-center justify-center border-b border-slate-100 bg-slate-50 text-xs text-slate-500 dark:border-slate-800 dark:bg-slate-800 dark:text-slate-400">
+                        {plugin.id}
+                      </div>
+                    )}
 
-          {/* Developer Mode */}
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (!strictFrameSrc && !devModeUrl && devUrl.trim()) {
-                onConnectDevMode(devUrl.trim());
-              }
-            }}
-            className="mt-4 rounded-xl border border-amber-200 bg-amber-50/70 p-4 dark:border-amber-800/70 dark:bg-amber-950/35"
-          >
-            <label
-              htmlFor="dev-mode-url-input"
-              className="flex items-center gap-2 text-sm font-semibold text-amber-950 dark:text-amber-200"
-            >
-              <Code2 className="h-4 w-4 text-amber-700 dark:text-amber-400" />
-              {t('devModeTitle')}
-            </label>
-            <p className="mt-1 text-xs text-amber-900 dark:text-amber-300/90">
-              {strictFrameSrc ? t('devModeDisabledStrictCsp') : t('devModeDesc')}
-            </p>
-            <div className="mt-2.5 flex gap-2">
-              <input
-                id="dev-mode-url-input"
-                type="url"
-                data-testid="dev-mode-url-input"
-                value={devUrl}
-                disabled={Boolean(devModeUrl) || strictFrameSrc}
-                onChange={(e) => setDevUrl(e.target.value)}
-                placeholder={t('devModeUrlPlaceholder')}
-                className="min-w-0 flex-1 rounded-lg border border-amber-300 bg-white px-3 py-1.5 font-mono text-xs text-slate-900 placeholder:text-slate-400 focus:border-amber-500 focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none disabled:cursor-not-allowed disabled:bg-amber-50 disabled:text-amber-900/80 dark:border-amber-800 dark:bg-slate-900 dark:text-slate-100 dark:placeholder:text-slate-500 dark:disabled:bg-amber-950/50 dark:disabled:text-amber-200/80"
-              />
-              {devModeUrl ? (
-                <button
-                  type="button"
-                  onClick={onDisconnectDevMode}
-                  className="rounded-lg bg-amber-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-amber-800 focus-visible:ring-2 focus-visible:ring-amber-500 focus-visible:outline-none"
+                    <div className="flex flex-1 flex-col p-3.5">
+                      <div className="flex items-start justify-between gap-2">
+                        <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                          {localized.title}
+                        </h3>
+                        {plugin.githubStars !== undefined && (
+                          <span
+                            title={t('catalogStarsTitle')}
+                            className="inline-flex shrink-0 items-center gap-1 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                          >
+                            <Star className="h-3 w-3 fill-amber-400 text-amber-500" />
+                            {plugin.githubStars}
+                          </span>
+                        )}
+                      </div>
+
+                      <p className="mt-1.5 flex-1 text-xs leading-relaxed text-slate-600 dark:text-slate-300">
+                        <InlineMarkdown text={localized.description} />
+                      </p>
+
+                      {/* Two Factual Badges */}
+                      <div className="mt-3 flex flex-wrap gap-1.5">
+                        {isOffline ? (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300">
+                            <WifiOff className="h-3 w-3" />
+                            {t('badgeOffline')}
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-800 dark:bg-amber-950/50 dark:text-amber-200">
+                            <Globe className="h-3 w-3" />
+                            {t('badgeNetwork')}
+                          </span>
+                        )}
+
+                        {plugin.curated ? (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-blue-50 px-2 py-0.5 text-[11px] font-medium text-blue-700 dark:bg-blue-950/60 dark:text-blue-300">
+                            <ShieldCheck className="h-3 w-3" />
+                            {t('badgeCurated')}
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-purple-50 px-2 py-0.5 text-[11px] font-medium text-purple-800 dark:bg-purple-950/50 dark:text-purple-300">
+                            {t('badgeCustom')}
+                          </span>
+                        )}
+
+                        {otherSlots.map((slot) => {
+                          const slotStyle = getPaneBadgeStyle(slot);
+                          return (
+                            <span
+                              key={slot}
+                              data-testid={`catalog-open-slot-${plugin.id}-${slot}`}
+                              className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold ${slotStyle.focusCardBg} ${slotStyle.focusTabText}`}
+                            >
+                              {t('catalogOpenInPane', { number: slot })}
+                            </span>
+                          );
+                        })}
+                      </div>
+
+                      <div className="mt-3 flex items-center justify-between gap-2 border-t border-slate-100 pt-2.5 dark:border-slate-800">
+                        <div className="flex min-w-0 flex-1 items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400">
+                          <span title={plugin.author} className="truncate">
+                            {plugin.author}
+                          </span>
+                          {plugin.repositoryUrl && (
+                            <a
+                              href={plugin.repositoryUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="shrink-0 rounded text-slate-400 hover:text-blue-600 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none dark:hover:text-blue-400"
+                              title={t('catalogRepoTitle')}
+                              aria-label={`${t('catalogRepoTitle')}: ${localized.title}`}
+                            >
+                              <ExternalLink aria-hidden="true" className="h-3 w-3" />
+                            </a>
+                          )}
+                        </div>
+                        <div className="flex shrink-0 items-center gap-1.5">
+                          {onShowPluginInfo && (
+                            <button
+                              type="button"
+                              data-testid={`catalog-info-${plugin.id}`}
+                              title={`${t('railAboutBtn')}: ${localized.title}`}
+                              aria-label={`${t('railAboutBtn')}: ${localized.title}`}
+                              onClick={() => {
+                                onOpenChange(false);
+                                onShowPluginInfo(plugin);
+                              }}
+                              className="flex h-9 w-9 items-center justify-center rounded-lg text-slate-400 hover:bg-blue-50 hover:text-blue-600 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none sm:h-7 sm:w-7 dark:hover:bg-blue-950/60 dark:hover:text-blue-300"
+                            >
+                              <Info className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
+                            </button>
+                          )}
+                          {plugin.customManifestUrl && onRemoveCustomPlugin && (
+                            <button
+                              type="button"
+                              data-testid={`catalog-remove-${plugin.id}`}
+                              title={t('removeCustomPlugin')}
+                              aria-label={`${t('removeCustomPlugin')}: ${localized.title}`}
+                              onClick={() => onRemoveCustomPlugin(plugin.customManifestUrl!)}
+                              className="flex h-9 w-9 items-center justify-center rounded-lg text-slate-400 hover:bg-red-50 hover:text-red-600 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none sm:h-7 sm:w-7 dark:hover:bg-red-950/60 dark:hover:text-red-400"
+                            >
+                              <X className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            data-testid={`select-plugin-${plugin.id}`}
+                            onClick={() => onSelectRegistryPlugin(plugin)}
+                            className={`shrink-0 rounded-lg px-3 py-2 text-xs font-semibold whitespace-nowrap focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none sm:py-1 ${
+                              isActive
+                                ? 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-200'
+                                : 'bg-blue-600 text-white hover:bg-blue-700'
+                            }`}
+                          >
+                            {isActive
+                              ? t('catalogActiveBtn')
+                              : targetSlotNumber
+                                ? t('vizInfoUseInPaneBtn', { number: targetSlotNumber })
+                                : t('catalogUseBtn')}
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+              {filteredPlugins.length === 0 && filter.trim() && (
+                <p
+                  data-testid="catalog-no-matches"
+                  className="col-span-full rounded-xl border border-dashed border-slate-200 px-4 py-6 text-center text-xs text-slate-500 dark:border-slate-700 dark:text-slate-400"
                 >
-                  {t('devModeDisconnectBtn')}
-                </button>
-              ) : (
-                <button
-                  type="submit"
-                  data-testid="btn-connect-dev-mode"
-                  disabled={strictFrameSrc}
-                  className="rounded-lg bg-amber-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-amber-800 focus-visible:ring-2 focus-visible:ring-amber-500 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50"
-                >
-                  {t('devModeConnectBtn')}
-                </button>
+                  {t('catalogNoMatches')}
+                </p>
               )}
             </div>
-          </form>
+
+            {/* Custom Manifest URL */}
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (customUrl.trim()) onLoadCustomManifest(customUrl.trim());
+              }}
+              className="mt-6 rounded-xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-700 dark:bg-slate-800/70"
+            >
+              <label
+                htmlFor="custom-manifest-url-input"
+                className="block text-sm font-semibold text-slate-900 dark:text-slate-100"
+              >
+                {t('customManifestTitle')}
+              </label>
+              <div className="mt-2 flex flex-col gap-2 sm:flex-row">
+                <input
+                  id="custom-manifest-url-input"
+                  type="url"
+                  data-testid="custom-manifest-input"
+                  value={customUrl}
+                  onChange={(e) => setCustomUrl(e.target.value)}
+                  placeholder={t('customManifestPlaceholder')}
+                  className="min-w-0 flex-1 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-base text-slate-900 placeholder:text-slate-400 focus:border-blue-500 focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none sm:text-sm dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:placeholder:text-slate-500"
+                />
+                <button
+                  type="submit"
+                  data-testid="btn-load-custom-manifest"
+                  disabled={!customUrl.trim()}
+                  className="shrink-0 rounded-lg bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-slate-800 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none disabled:opacity-50 sm:py-1.5 dark:bg-slate-100 dark:text-slate-900 dark:hover:bg-slate-200"
+                >
+                  {t('customManifestBtn')}
+                </button>
+              </div>
+            </form>
+
+            {/* Developer Mode */}
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (!strictFrameSrc && !devModeUrl && devUrl.trim()) {
+                  onConnectDevMode(devUrl.trim());
+                }
+              }}
+              className="mt-4 rounded-xl border border-amber-200 bg-amber-50/70 p-4 dark:border-amber-800/70 dark:bg-amber-950/35"
+            >
+              <label
+                htmlFor="dev-mode-url-input"
+                className="flex items-center gap-2 text-sm font-semibold text-amber-950 dark:text-amber-200"
+              >
+                <Code2 className="h-4 w-4 text-amber-700 dark:text-amber-400" />
+                {t('devModeTitle')}
+              </label>
+              <p className="mt-1 text-xs text-amber-900 dark:text-amber-300/90">
+                {strictFrameSrc ? t('devModeDisabledStrictCsp') : t('devModeDesc')}
+              </p>
+              <div className="mt-2.5 flex flex-col gap-2 sm:flex-row">
+                <input
+                  id="dev-mode-url-input"
+                  type="url"
+                  data-testid="dev-mode-url-input"
+                  value={devUrl}
+                  disabled={Boolean(devModeUrl) || strictFrameSrc}
+                  onChange={(e) => setDevUrl(e.target.value)}
+                  placeholder={t('devModeUrlPlaceholder')}
+                  className="min-w-0 flex-1 rounded-lg border border-amber-300 bg-white px-3 py-1.5 font-mono text-base text-slate-900 placeholder:text-slate-400 focus:border-amber-500 focus-visible:ring-2 focus-visible:ring-blue-500 focus:outline-none disabled:cursor-not-allowed disabled:bg-amber-50 disabled:text-amber-900/80 sm:text-xs dark:border-amber-800 dark:bg-slate-900 dark:text-slate-100 dark:placeholder:text-slate-500 dark:disabled:bg-amber-950/50 dark:disabled:text-amber-200/80"
+                />
+                {devModeUrl ? (
+                  <button
+                    type="button"
+                    onClick={onDisconnectDevMode}
+                    className="shrink-0 rounded-lg bg-amber-700 px-3 py-2 text-xs font-semibold text-white hover:bg-amber-800 focus-visible:ring-2 focus-visible:ring-amber-500 focus-visible:outline-none sm:py-1.5"
+                  >
+                    {t('devModeDisconnectBtn')}
+                  </button>
+                ) : (
+                  <button
+                    type="submit"
+                    data-testid="btn-connect-dev-mode"
+                    disabled={strictFrameSrc}
+                    className="shrink-0 rounded-lg bg-amber-700 px-3 py-2 text-xs font-semibold text-white hover:bg-amber-800 focus-visible:ring-2 focus-visible:ring-amber-500 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50 sm:py-1.5"
+                  >
+                    {t('devModeConnectBtn')}
+                  </button>
+                )}
+              </div>
+            </form>
+          </div>
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>

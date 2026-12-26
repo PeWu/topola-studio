@@ -46,7 +46,7 @@ export function SecurityGateModal({ pending, onApprove, onCancel }: Props) {
           <Dialog.Overlay className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-[2px] dark:bg-slate-950/70" />
           <Dialog.Content
             data-testid="security-gate-modal"
-            className="fixed top-1/2 left-1/2 z-50 max-h-[88vh] w-[min(560px,94vw)] -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-2xl border border-amber-300 bg-white p-6 shadow-2xl dark:border-amber-700/80 dark:bg-slate-900 dark:shadow-black/60"
+            className="fixed top-1/2 left-1/2 z-50 max-h-[88dvh] w-[min(560px,calc(100vw-1.5rem))] -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-2xl border border-amber-300 bg-white p-4 shadow-2xl sm:p-6 dark:border-amber-700/80 dark:bg-slate-900 dark:shadow-black/60"
           >
             <div className="flex items-start gap-3">
               <div className="rounded-xl bg-amber-100 p-2.5 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300">
@@ -112,9 +112,9 @@ export function SecurityGateModal({ pending, onApprove, onCancel }: Props) {
                     {manifest.networkAccess.map((origin) => (
                       <li
                         key={origin}
-                        className="inline-flex items-center gap-1.5 rounded-md bg-amber-100 px-2 py-0.5 font-mono text-amber-900 dark:bg-amber-950/60 dark:text-amber-200"
+                        className="inline-flex max-w-full items-center gap-1.5 rounded-md bg-amber-100 px-2 py-0.5 font-mono break-all text-amber-900 dark:bg-amber-950/60 dark:text-amber-200"
                       >
-                        <Globe className="h-3 w-3" />
+                        <Globe className="h-3 w-3 shrink-0" />
                         {origin}
                       </li>
                     ))}
@@ -127,7 +127,7 @@ export function SecurityGateModal({ pending, onApprove, onCancel }: Props) {
               </div>
             </div>
 
-            <div className="mt-5 flex justify-end gap-2.5">
+            <div className="mt-5 flex flex-wrap justify-end gap-2.5">
               <button
                 type="button"
                 data-testid="gate-cancel-btn"

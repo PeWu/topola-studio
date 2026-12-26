@@ -14,6 +14,7 @@ import { hasPluginApproval } from '../lib/approvals.js';
 import {
   DEFAULT_SLOT_PLUGINS,
   getLeafPaneIds,
+  isMobileViewport,
   PRESET_PANE_IDS,
   type PaneId,
   type WorkspaceLayout,
@@ -21,6 +22,7 @@ import {
 import type { StudioUrlState } from '../lib/url-state.js';
 
 const MAX_WARM_PANES = 6;
+const MOBILE_MAX_WARM_PANES = 3;
 
 export interface PaneRecord {
   paneId: PaneId;
@@ -254,7 +256,8 @@ export function usePanePool(layoutRef: MutableRefObject<WorkspaceLayout>) {
 
   const enforceWarmPoolLimit = useCallback(() => {
     const pinned = new Set(activePaneKeysRef.current.values());
-    while (panePoolRef.current.size > MAX_WARM_PANES) {
+    const limit = isMobileViewport() ? MOBILE_MAX_WARM_PANES : MAX_WARM_PANES;
+    while (panePoolRef.current.size > limit) {
       let evicted = false;
       for (const key of panePoolRef.current.keys()) {
         if (!pinned.has(key)) {
