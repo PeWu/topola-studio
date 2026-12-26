@@ -2,7 +2,7 @@ import type { PluginManifest } from '@oaksjs/plugin/types';
 import type { DataSource, PaneSession } from '@oaksjs/shell';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createWorkspaceLayout, type WorkspaceLayout } from '../../lib/layout.js';
 import { parseStudioUrl } from '../../lib/url-state.js';
 import {
@@ -106,6 +106,10 @@ describe('usePanePool helpers', () => {
 });
 
 describe('usePanePool LRU pool & session management', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
   it('evicts oldest unpinned entries when exceeding MAX_WARM_PANES while keeping active panes pinned', () => {
     const layout = createWorkspaceLayout('main-side');
     const { api } = createHookInstance(layout);
@@ -130,6 +134,30 @@ describe('usePanePool LRU pool & session management', () => {
     expect(entries[2]!.session.destroy).toHaveBeenCalledTimes(1);
     expect(entries[2]!.wrapperEl.remove).toHaveBeenCalledTimes(1);
     expect(entries[3]!.session.destroy).toHaveBeenCalledTimes(1);
+  });
+
+  it('caps warm pool at 3 entries on mobile viewports while preserving pinned active panes', () => {
+    vi.stubGlobal('window', {
+      matchMedia: () => ({ matches: true }),
+      innerWidth: 375,
+    });
+    const layout = createWorkspaceLayout('single');
+    const { api } = createHookInstance(layout);
+
+    for (let i = 1; i <= 5; i++) {
+      const entry = makeFakeWarmEntry(`m${i}`, 'pane-1');
+      api.panePoolRef.current.set(entry.key, entry);
+    }
+    api.activePaneKeysRef.current.set('pane-1', 'm1');
+
+    api.enforceWarmPoolLimit();
+
+    expect(api.panePoolRef.current.size).toBe(3);
+    expect(api.panePoolRef.current.has('m1')).toBe(true);
+    expect(api.panePoolRef.current.has('m2')).toBe(false);
+    expect(api.panePoolRef.current.has('m3')).toBe(false);
+    expect(api.panePoolRef.current.has('m4')).toBe(true);
+    expect(api.panePoolRef.current.has('m5')).toBe(true);
   });
 
   it('prefers dev session over warm pool session and destroys dev panes cleanly', () => {

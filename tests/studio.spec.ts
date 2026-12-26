@@ -2192,3 +2192,78 @@ test('Back to the launcher releases the busy state before an obsolete load finis
     page.frameLocator('iframe[data-oaks-plugin="person-info-oaks"]').locator('h1'),
   ).toContainText('Łukasz');
 });
+
+test('mobile UX regressions: pinned rail actions, VisualizationInfoModal header, search dismiss, bottom-sheet drawer & landscape vertical split tabs', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 667 });
+  await page.goto('/?source=demo&plugin=topola-oaks');
+  await expect(
+    page.frameLocator('iframe[data-oaks-plugin="topola-oaks"]').locator('#topola-chart'),
+  ).toBeVisible();
+
+  // 1. MobileVisualizationBar pins info & catalog buttons inside the 375px viewport
+  const catalogBtnBox = await page.getByTestId('mobile-rail-catalog').boundingBox();
+  const infoBtnBox = await page.getByTestId('mobile-rail-info-topola-oaks').boundingBox();
+  expect(catalogBtnBox).not.toBeNull();
+  expect(infoBtnBox).not.toBeNull();
+  expect(catalogBtnBox!.x + catalogBtnBox!.width).toBeLessThanOrEqual(375);
+  expect(infoBtnBox!.x + infoBtnBox!.width).toBeLessThanOrEqual(375);
+
+  // 2. Topbar icon buttons share uniform height on mobile
+  const shareBox = await page.getByTestId('btn-share-link').boundingBox();
+  const exportBox = await page.getByTestId('btn-export-menu').boundingBox();
+  const gearBox = await page.getByTestId('btn-studio-menu').boundingBox();
+  expect(Math.round(shareBox!.height)).toBe(Math.round(gearBox!.height));
+  expect(Math.round(exportBox!.height)).toBe(Math.round(gearBox!.height));
+
+  // 3. VisualizationInfoModal header stays compact and leaves generous scrollable body height
+  await page.getByTestId('mobile-rail-info-topola-oaks').click();
+  await expect(page.getByTestId('visualization-info-modal')).toBeVisible();
+  const modalMetrics = await page.evaluate(() => {
+    const modal = document.querySelector('[data-testid="visualization-info-modal"]')!;
+    const header = modal.children[0]!.getBoundingClientRect();
+    const body = modal.children[1]!.getBoundingClientRect();
+    return {
+      modalH: modal.getBoundingClientRect().height,
+      headerH: header.height,
+      bodyH: body.height,
+      overflowX: modal.scrollWidth - modal.clientWidth,
+    };
+  });
+  expect(modalMetrics.overflowX).toBeLessThanOrEqual(1);
+  expect(modalMetrics.headerH / modalMetrics.modalH).toBeLessThan(0.45);
+  expect(modalMetrics.bodyH).toBeGreaterThan(250);
+  await page.getByTestId('viz-info-close-btn').click();
+  await expect(page.getByTestId('visualization-info-modal')).toBeHidden();
+
+  // 4. PersonSearch has enlarged close target (>= 32px) and closes when tapping the canvas area
+  await page.getByTestId('btn-mobile-search-toggle').click();
+  await expect(page.getByTestId('person-search-results')).toBeVisible();
+  const clearBox = await page.getByTestId('btn-person-search-clear').boundingBox();
+  expect(clearBox!.width).toBeGreaterThanOrEqual(32);
+  expect(clearBox!.height).toBeGreaterThanOrEqual(32);
+  await page.mouse.click(180, 560);
+  await expect(page.getByTestId('person-search-results')).toBeHidden();
+
+  // 5. SettingsDrawer renders as a full-width bottom sheet below topbar on < sm
+  await page.getByTestId('btn-quick-customize').click();
+  await expect(page.getByTestId('settings-drawer')).toBeVisible();
+  const drawerRects = await page.evaluate(() => ({
+    topbarBottom: document.querySelector('[data-testid="studio-topbar"]')!.getBoundingClientRect()
+      .bottom,
+    drawer: document.querySelector('[data-testid="settings-drawer"]')!.getBoundingClientRect(),
+  }));
+  expect(drawerRects.drawer.top).toBeGreaterThanOrEqual(drawerRects.topbarBottom - 1);
+  expect(drawerRects.drawer.width).toBeGreaterThanOrEqual(374);
+  await page.keyboard.press('Escape');
+
+  // 6. Short landscape phone (844x390) with 3 panes falls back to mobile-pane-tabs
+  await page.setViewportSize({ width: 844, height: 390 });
+  await page.goto('/?source=demo&layout=main-two-right');
+  await expect(page.getByTestId('mobile-pane-tabs')).toBeVisible();
+  const closeTabBox = await page.getByTestId('mobile-pane-close-pane-1').boundingBox();
+  expect(closeTabBox).not.toBeNull();
+  expect(closeTabBox!.x + closeTabBox!.width).toBeLessThanOrEqual(844);
+  await expect(page.getByRole('tablist').getByRole('button')).toHaveCount(0);
+});
