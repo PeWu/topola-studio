@@ -3,18 +3,24 @@ import BACH_GEDCOM from './data/bach.ged?raw';
 import CURIE_GEDCOM from './data/curie.ged?raw';
 import TUDOR_GEDCOM from './data/tudor.ged?raw';
 import { createDemoDataSource } from './demo-tree.js';
-import type { StudioLocale } from './i18n.js';
+import { i18n, type StudioLocale } from './i18n.js';
 import { makeAvatarSvg } from './lib/avatar.js';
 import type { SourceSpec } from './lib/url-state.js';
+
+type PresetTitleKey =
+  'presetDemoTitle' | 'presetCurieTitle' | 'presetTudorTitle' | 'presetBachTitle';
+type PresetSubtitleKey =
+  'presetDemoSubtitle' | 'presetCurieSubtitle' | 'presetTudorSubtitle' | 'presetBachSubtitle';
+type PresetTagKey = 'presetDemoTag' | 'presetCurieTag' | 'presetTudorTag' | 'presetBachTag';
 
 /** Descriptor for a built-in sample family tree bundled with Topola Studio. */
 interface PredefinedDataset {
   id: string;
-  title: { en: string; pl: string };
-  subtitle: { en: string; pl: string };
+  titleKey: PresetTitleKey;
+  subtitleKey: PresetSubtitleKey;
   personCount: number;
   generations: number;
-  tag: { en: string; pl: string };
+  tagKey: PresetTagKey;
   createDataSource: () => GedcomDataSource;
 }
 
@@ -22,32 +28,20 @@ interface PredefinedDataset {
 export const PREDEFINED_DATASETS: readonly PredefinedDataset[] = [
   {
     id: 'demo',
-    title: {
-      en: 'Kowalski–Nowak Family',
-      pl: 'Rodzina Kowalskich i Nowaków',
-    },
-    subtitle: {
-      en: '4 generations · Portraits, coordinates, Polish diacritics & citations',
-      pl: '4 pokolenia · Portrety, współrzędne, polskie znaki i źródła',
-    },
+    titleKey: 'presetDemoTitle',
+    subtitleKey: 'presetDemoSubtitle',
     personCount: 13,
     generations: 4,
-    tag: { en: 'Sample', pl: 'Przykładowe' },
+    tagKey: 'presetDemoTag',
     createDataSource: createDemoDataSource,
   },
   {
     id: 'curie',
-    title: {
-      en: 'Skłodowska–Curie Family',
-      pl: 'Rodzina Skłodowskich i Curie',
-    },
-    subtitle: {
-      en: '4 generations · 5 Nobel laureates across Warsaw & Paris',
-      pl: '4 pokolenia · 5 noblistów z Warszawy i Paryża',
-    },
+    titleKey: 'presetCurieTitle',
+    subtitleKey: 'presetCurieSubtitle',
     personCount: 12,
     generations: 4,
-    tag: { en: 'Science', pl: 'Nauka' },
+    tagKey: 'presetCurieTag',
     createDataSource: () =>
       new GedcomDataSource({
         id: 'preset:curie',
@@ -67,17 +61,11 @@ export const PREDEFINED_DATASETS: readonly PredefinedDataset[] = [
   },
   {
     id: 'tudor',
-    title: {
-      en: 'House of Tudor',
-      pl: 'Dynastia Tudorów',
-    },
-    subtitle: {
-      en: '4 generations · Multiple marriages, royal titles & biographies',
-      pl: '4 pokolenia · Wielokrotne małżeństwa, tytuły i biografie',
-    },
+    titleKey: 'presetTudorTitle',
+    subtitleKey: 'presetTudorSubtitle',
     personCount: 12,
     generations: 4,
-    tag: { en: 'History', pl: 'Historia' },
+    tagKey: 'presetTudorTag',
     createDataSource: () =>
       new GedcomDataSource({
         id: 'preset:tudor',
@@ -93,17 +81,11 @@ export const PREDEFINED_DATASETS: readonly PredefinedDataset[] = [
   },
   {
     id: 'bach',
-    title: {
-      en: 'Bach Musical Dynasty',
-      pl: 'Muzyczna dynastia Bachów',
-    },
-    subtitle: {
-      en: '5 generations · Johann Sebastian Bach, ancestors & composer sons',
-      pl: '5 pokoleń · Jan Sebastian Bach, przodkowie i synowie kompozytorzy',
-    },
+    titleKey: 'presetBachTitle',
+    subtitleKey: 'presetBachSubtitle',
     personCount: 13,
     generations: 5,
-    tag: { en: 'Music', pl: 'Muzyka' },
+    tagKey: 'presetBachTag',
     createDataSource: () =>
       new GedcomDataSource({
         id: 'preset:bach',
@@ -131,10 +113,11 @@ export function getLocalizedSourceLabel(
   locale: StudioLocale,
 ): string {
   if (spec.kind === 'demo') {
-    return PREDEFINED_DATASETS[0]!.title[locale];
+    return i18n.t(PREDEFINED_DATASETS[0]!.titleKey, { lng: locale });
   }
   if (spec.kind === 'preset') {
-    return getPredefinedDataset(spec.presetId)?.title[locale] ?? fallbackLabel;
+    const preset = getPredefinedDataset(spec.presetId);
+    return preset ? i18n.t(preset.titleKey, { lng: locale }) : fallbackLabel;
   }
   if (spec.kind === 'wikitree') {
     return `WikiTree (${spec.wikitreeId})`;

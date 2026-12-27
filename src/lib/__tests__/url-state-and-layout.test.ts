@@ -52,6 +52,10 @@ describe('url-state', () => {
 
   it('handles case-insensitive locale and rejects empty source suffixes', () => {
     expect(parseStudioUrl('?locale=PL').locale).toBe('pl');
+    expect(parseStudioUrl('?locale=de-DE').locale).toBe('de');
+    expect(parseStudioUrl('?locale=pt_BR').locale).toBe('pt');
+    expect(parseStudioUrl('?locale=uk').locale).toBe('uk');
+    expect(parseStudioUrl('?locale=ja').locale).toBe('en');
     expect(parseStudioUrl('?source=url:').source).toEqual({ kind: 'invalid', raw: 'url:' });
     expect(parseStudioUrl('?source=wikitree:').source).toEqual({
       kind: 'invalid',

@@ -1,5 +1,7 @@
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
 import {
+  Check,
+  ChevronRight,
   Code2,
   ExternalLink,
   Languages,
@@ -12,7 +14,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import { toStudioLocale, type StudioLocale } from '../i18n.js';
+import { LOCALE_LABELS, SUPPORTED_LOCALES, toStudioLocale, type StudioLocale } from '../i18n.js';
 import type { PluginApprovalRecord } from '../lib/approvals.js';
 import type { PresetLayoutId } from '../lib/layout.js';
 import { GITHUB_REPO_URL } from '../lib/links.js';
@@ -78,37 +80,55 @@ export function StudioSettingsMenu({
           className="z-50 max-h-[var(--radix-dropdown-menu-content-available-height)] w-68 max-w-[calc(100vw-1rem)] overflow-y-auto rounded-xl border border-slate-200 bg-white p-2 shadow-xl dark:border-slate-700 dark:bg-slate-900"
         >
           {/* Language Switcher */}
-          <div className="px-2 py-1.5">
-            <DropdownMenu.Label className="mb-1.5 flex items-center gap-1.5 text-[10.5px] font-bold tracking-wide text-slate-500 uppercase dark:text-slate-400">
-              <Languages className="h-3.5 w-3.5" />
-              {t('languageLabel')}
-            </DropdownMenu.Label>
-            <DropdownMenu.RadioGroup
-              value={locale}
-              onValueChange={(val) => onLocaleChange(val as StudioLocale)}
-              className="grid grid-cols-2 gap-1 rounded-lg border border-slate-200 bg-slate-100 p-0.5 text-xs font-semibold dark:border-slate-700 dark:bg-slate-800"
-            >
-              {(
-                [
-                  { code: 'en', label: 'English' },
-                  { code: 'pl', label: 'Polski' },
-                ] as const
-              ).map((item) => (
-                <DropdownMenu.RadioItem
-                  key={item.code}
-                  value={item.code}
-                  data-testid={`btn-locale-${item.code}`}
-                  onSelect={(e) => e.preventDefault()}
-                  className={`cursor-pointer rounded-md px-2 py-1 text-center outline-none transition data-[highlighted]:ring-2 data-[highlighted]:ring-blue-500 ${
-                    locale === item.code
-                      ? 'bg-white text-blue-700 shadow-2xs dark:bg-slate-700 dark:text-blue-300'
-                      : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100'
-                  }`}
+          <div className="px-1 py-1">
+            <DropdownMenu.Sub>
+              <DropdownMenu.SubTrigger
+                data-testid="btn-locale-submenu"
+                className="flex w-full cursor-pointer items-center justify-between gap-2 rounded-lg px-2 py-2 text-xs font-medium text-slate-700 outline-none select-none data-[highlighted]:bg-blue-50 data-[highlighted]:text-blue-700 data-[state=open]:bg-blue-50 data-[state=open]:text-blue-700 dark:text-slate-200 dark:data-[highlighted]:bg-blue-950/60 dark:data-[highlighted]:text-blue-300 dark:data-[state=open]:bg-blue-950/60 dark:data-[state=open]:text-blue-300"
+              >
+                <span className="flex items-center gap-2">
+                  <Languages className="h-3.5 w-3.5 shrink-0" />
+                  <span>{t('languageLabel')}</span>
+                </span>
+                <span className="flex items-center gap-1 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                  <span>{LOCALE_LABELS[locale]}</span>
+                  <ChevronRight className="h-3.5 w-3.5 shrink-0" />
+                </span>
+              </DropdownMenu.SubTrigger>
+              <DropdownMenu.Portal>
+                <DropdownMenu.SubContent
+                  sideOffset={6}
+                  alignOffset={-4}
+                  collisionPadding={8}
+                  data-testid="locale-submenu-content"
+                  className="z-50 max-h-[min(18rem,var(--radix-dropdown-menu-content-available-height))] w-44 overflow-y-auto rounded-xl border border-slate-200 bg-white p-1.5 shadow-xl dark:border-slate-700 dark:bg-slate-900"
                 >
-                  {item.label}
-                </DropdownMenu.RadioItem>
-              ))}
-            </DropdownMenu.RadioGroup>
+                  <DropdownMenu.RadioGroup
+                    value={locale}
+                    onValueChange={(val) => onLocaleChange(val as StudioLocale)}
+                  >
+                    {SUPPORTED_LOCALES.map((code) => (
+                      <DropdownMenu.RadioItem
+                        key={code}
+                        value={code}
+                        data-testid={`btn-locale-${code}`}
+                        onSelect={(e) => e.preventDefault()}
+                        className={`flex cursor-pointer items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-xs font-medium outline-none select-none data-[highlighted]:bg-blue-50 data-[highlighted]:text-blue-700 dark:data-[highlighted]:bg-blue-950/60 dark:data-[highlighted]:text-blue-300 ${
+                          locale === code
+                            ? 'bg-blue-50/70 font-semibold text-blue-700 dark:bg-blue-950/40 dark:text-blue-300'
+                            : 'text-slate-700 dark:text-slate-200'
+                        }`}
+                      >
+                        <span className="truncate">{LOCALE_LABELS[code]}</span>
+                        <DropdownMenu.ItemIndicator>
+                          <Check className="h-3.5 w-3.5 shrink-0" />
+                        </DropdownMenu.ItemIndicator>
+                      </DropdownMenu.RadioItem>
+                    ))}
+                  </DropdownMenu.RadioGroup>
+                </DropdownMenu.SubContent>
+              </DropdownMenu.Portal>
+            </DropdownMenu.Sub>
           </div>
 
           {/* Theme Switcher */}

@@ -270,6 +270,7 @@ test('inline Quick-Config Bar, simplified Topola options, gear-menu en/pl locale
 
   // Switch locale en -> pl via Gear menu and verify Topola options, Print label, and dataset label localize
   await page.getByTestId('btn-studio-menu').click();
+  await page.getByTestId('btn-locale-submenu').hover();
   await page.getByTestId('btn-locale-pl').click();
   await page.keyboard.press('Escape');
 
@@ -1045,6 +1046,7 @@ test('opens Visualization About modal from subtle info icon on rail cards (scree
 
   // 3. Switch to Polish locale and verify localized section headings in About modal
   await page.getByTestId('btn-studio-menu').click();
+  await page.getByTestId('btn-locale-submenu').hover();
   await page.getByTestId('btn-locale-pl').click();
   await page.keyboard.press('Escape');
 
@@ -1349,6 +1351,7 @@ test('mobile SettingsDrawer does not overlap wrapped topbar, number input clamps
   // Close drawer and switch locale to Polish -> <html lang="pl">
   await page.keyboard.press('Escape');
   await page.getByTestId('btn-studio-menu').click();
+  await page.getByTestId('btn-locale-submenu').hover();
   await page.getByTestId('btn-locale-pl').click();
   await expect.poll(() => page.evaluate(() => document.documentElement.lang)).toBe('pl');
 });

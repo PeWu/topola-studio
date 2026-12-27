@@ -677,24 +677,24 @@ export function DataLoaderPanel({
                     type="button"
                     disabled={busy}
                     data-testid={`preset-dataset-${ds.id}`}
-                    title={ds.subtitle[locale]}
+                    title={t(ds.subtitleKey)}
                     onClick={() => openSource(spec)}
                     className="group flex items-start justify-between gap-2.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-left shadow-2xs transition hover:border-blue-400 hover:bg-blue-50/50 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none disabled:opacity-50 dark:border-slate-800 dark:bg-slate-900 dark:hover:border-blue-500 dark:hover:bg-blue-950/30"
                   >
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-1.5">
                         <span className="text-xs font-bold text-slate-900 group-hover:text-blue-700 dark:text-slate-100 dark:group-hover:text-blue-300">
-                          {ds.title[locale]}
+                          {t(ds.titleKey)}
                         </span>
                         <span className="rounded-full bg-slate-100 px-1.5 py-0.25 text-[10px] font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
-                          {ds.tag[locale]}
+                          {t(ds.tagKey)}
                         </span>
                         <span className="text-[10.5px] font-medium text-slate-500 dark:text-slate-400">
                           ({ds.personCount})
                         </span>
                       </div>
                       <p className="mt-0.5 line-clamp-1 text-[11px] text-slate-500 dark:text-slate-400">
-                        {ds.subtitle[locale]}
+                        {t(ds.subtitleKey)}
                       </p>
                     </div>
                     {isPending ? (

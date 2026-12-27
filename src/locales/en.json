@@ -240,5 +240,17 @@
   "grampsSyncOffTooltip": "Person selection sync with Gramps is paused (click to resume)",
   "grampsEditBtn": "Edit in Gramps",
   "grampsEditTooltip": "Open the selected person in Gramps editor",
-  "grampsActionFailed": "Could not reach Gramps. Make sure Gramps is still running."
+  "grampsActionFailed": "Could not reach Gramps. Make sure Gramps is still running.",
+  "presetDemoTitle": "Kowalski–Nowak Family",
+  "presetDemoSubtitle": "4 generations · Portraits, coordinates, Polish diacritics & citations",
+  "presetDemoTag": "Sample",
+  "presetCurieTitle": "Skłodowska–Curie Family",
+  "presetCurieSubtitle": "4 generations · 5 Nobel laureates across Warsaw & Paris",
+  "presetCurieTag": "Science",
+  "presetTudorTitle": "House of Tudor",
+  "presetTudorSubtitle": "4 generations · Multiple marriages, royal titles & biographies",
+  "presetTudorTag": "History",
+  "presetBachTitle": "Bach Musical Dynasty",
+  "presetBachSubtitle": "5 generations · Johann Sebastian Bach, ancestors & composer sons",
+  "presetBachTag": "Music"
 }

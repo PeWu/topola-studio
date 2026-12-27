@@ -1,5 +1,5 @@
 import type { PluginState, SettingsValues } from '@oaksjs/plugin/types';
-import type { StudioLocale } from '../i18n.js';
+import { isStudioLocale, toStudioLocale, type StudioLocale } from '../i18n.js';
 import {
   clampRatio,
   DEFAULT_SLOT_PLUGINS,
@@ -130,7 +130,7 @@ export function savePreferredLocale(locale: StudioLocale): void {
 function loadPreferredLocale(): StudioLocale | null {
   try {
     const raw = window.localStorage.getItem(LOCALE_STORAGE_KEY);
-    if (raw === 'en' || raw === 'pl') return raw;
+    if (isStudioLocale(raw)) return raw;
   } catch {
     // ignore storage errors
   }
@@ -152,9 +152,7 @@ export function parseStudioUrl(
   const urlLocale = params.get('locale');
   const storedLocale = loadPreferredLocale();
   const browserLang = typeof navigator !== 'undefined' ? navigator.language : 'en';
-  const rawLocale =
-    urlLocale || storedLocale || (browserLang.toLowerCase().startsWith('pl') ? 'pl' : 'en');
-  const locale: StudioLocale = rawLocale.toLowerCase().startsWith('pl') ? 'pl' : 'en';
+  const locale: StudioLocale = toStudioLocale(urlLocale || storedLocale || browserLang);
 
   const staticUrl = options?.staticUrl?.trim() || null;
   const sourceParam = params.get('source');

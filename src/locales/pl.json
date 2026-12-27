@@ -244,5 +244,17 @@
   "grampsSyncOffTooltip": "Synchronizacja wybranej osoby z Gramps jest wstrzymana (kliknij, aby wznowić)",
   "grampsEditBtn": "Edytuj w Gramps",
   "grampsEditTooltip": "Otwórz wybraną osobę w edytorze Gramps",
-  "grampsActionFailed": "Nie udało się połączyć z Gramps. Upewnij się, że Gramps nadal działa."
+  "grampsActionFailed": "Nie udało się połączyć z Gramps. Upewnij się, że Gramps nadal działa.",
+  "presetDemoTitle": "Rodzina Kowalskich i Nowaków",
+  "presetDemoSubtitle": "4 pokolenia · Portrety, współrzędne, polskie znaki i źródła",
+  "presetDemoTag": "Przykładowe",
+  "presetCurieTitle": "Rodzina Skłodowskich i Curie",
+  "presetCurieSubtitle": "4 pokolenia · 5 noblistów z Warszawy i Paryża",
+  "presetCurieTag": "Nauka",
+  "presetTudorTitle": "Dynastia Tudorów",
+  "presetTudorSubtitle": "4 pokolenia · Wielokrotne małżeństwa, tytuły i biografie",
+  "presetTudorTag": "Historia",
+  "presetBachTitle": "Muzyczna dynastia Bachów",
+  "presetBachSubtitle": "5 pokoleń · Jan Sebastian Bach, przodkowie i synowie kompozytorzy",
+  "presetBachTag": "Muzyka"
 }

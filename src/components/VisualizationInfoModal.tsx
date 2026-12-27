@@ -36,7 +36,7 @@ function formatReleaseDate(isoDate: string, locale: StudioLocale): string {
   const parsed = new Date(`${isoDate}T00:00:00Z`);
   if (Number.isNaN(parsed.getTime())) return isoDate;
   try {
-    return new Intl.DateTimeFormat(locale === 'pl' ? 'pl-PL' : 'en-US', {
+    return new Intl.DateTimeFormat(locale === 'en' ? 'en-US' : locale, {
       year: 'numeric',
       month: 'short',
       day: 'numeric',
