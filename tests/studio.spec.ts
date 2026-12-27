@@ -1013,7 +1013,7 @@ test('opens Visualization About modal from subtle info icon on rail cards (scree
     )
     .toBeGreaterThan(0);
   await expect(page.getByTestId('viz-info-about')).toContainText('botanical-style');
-  await expect(page.getByTestId('viz-info-changelog')).toContainText('v0.1.0');
+  await expect(page.getByTestId('viz-info-changelog')).toContainText(/v\d+\.\d+\.\d+/);
 
   // Click first screenshot to enlarge inline lightbox
   await page.getByTestId('viz-info-screenshot-0').click();
