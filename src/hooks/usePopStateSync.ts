@@ -67,6 +67,7 @@ interface UsePopStateSyncOptions {
       PaneId,
       { pluginParam: string; settings?: SettingsValues; pluginState?: PluginState }
     >,
+    options?: { requireFetchConfirm?: boolean; fromUrl?: boolean },
   ) => Promise<void>;
   resolveAndRequestPluginForPane: (
     paneId: PaneId,
@@ -75,6 +76,8 @@ interface UsePopStateSyncOptions {
     options?: {
       settings?: SettingsValues;
       pluginState?: PluginState;
+      requireFetchConfirm?: boolean;
+      fromUrl?: boolean;
     },
   ) => Promise<void>;
   updatePaneRecord: (paneId: PaneId, updater: (prev: PaneRecord) => PaneRecord) => void;
@@ -216,6 +219,7 @@ export function usePopStateSync({
               res.nextSelected,
               registryPluginsRef.current,
               explicitPanes,
+              { requireFetchConfirm: true, fromUrl: true },
             );
           } finally {
             finishPopState();
@@ -298,6 +302,8 @@ export function usePopStateSync({
                   {
                     settings: nextSettings,
                     pluginState: targetPluginState,
+                    requireFetchConfirm: true,
+                    fromUrl: true,
                   },
                 );
               }),

@@ -297,4 +297,25 @@ describe('plugin lifecycle', () => {
     expect(h.record().paneState).toBe('error');
     expect(h.load).not.toHaveBeenCalled();
   });
+
+  it('pauses before fetching an unfamiliar cross-origin manifest when requireFetchConfirm is true', async () => {
+    const h = harness();
+    vi.stubGlobal('window', {
+      location: { href: 'https://studio.example/' },
+    });
+    const manifestUrl = 'https://third-party.example/manifest.json';
+    h.fetchManifest.mockResolvedValueOnce({ ...plugins[0]!, id: 'ext-plugin' });
+
+    await h.api.resolveAndRequestPluginForPane(pane, manifestUrl, plugins, {
+      requireFetchConfirm: true,
+      fromUrl: true,
+    });
+    expect(h.fetchManifest).not.toHaveBeenCalled();
+    expect(h.record().pendingManifestFetchUrl).toBe(manifestUrl);
+
+    h.api.handleConfirmManifestFetch(pane);
+    await Promise.resolve();
+    expect(h.fetchManifest).toHaveBeenCalledWith(manifestUrl);
+    expect(h.record().pendingManifestFetchUrl).toBeNull();
+  });
 });

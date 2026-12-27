@@ -69,6 +69,7 @@ interface StudioTopBarProps {
   approvals: PluginApprovalRecord[];
   activeDevPane: { paneId: PaneId; slotNumber: number; url: string } | null;
   customRegistryUrl?: string | null;
+  embedCustomPluginOrigin?: string | null;
   showWikiTreeProxyBanner: boolean;
   onDisconnectDevPane: (paneId: PaneId) => void;
   onResetRegistry?: () => void;
@@ -130,6 +131,7 @@ export const StudioTopBar = memo(function StudioTopBar({
   approvals,
   activeDevPane,
   customRegistryUrl = null,
+  embedCustomPluginOrigin = null,
   showWikiTreeProxyBanner,
   onDisconnectDevPane,
   onResetRegistry,
@@ -212,6 +214,20 @@ export const StudioTopBar = memo(function StudioTopBar({
               {t('customRegistryResetBtn')}
             </button>
           )}
+        </div>
+      )}
+
+      {/* Non-dismissible Custom Plugin Strip in Embed Mode so untrusted plugins cannot spoof the full viewport */}
+      {embed && embedCustomPluginOrigin && (
+        <div
+          data-testid="embed-custom-plugin-banner"
+          role="status"
+          className="flex items-center gap-1.5 border-b border-amber-300 bg-amber-100 px-3 py-1 text-[11px] font-semibold text-amber-950 dark:border-amber-800 dark:bg-amber-950/90 dark:text-amber-100"
+        >
+          <ShieldAlert className="h-3.5 w-3.5 shrink-0 text-amber-700 dark:text-amber-400" />
+          <span className="min-w-0 truncate">
+            {t('embedCustomPluginBanner', { origin: embedCustomPluginOrigin })}
+          </span>
         </div>
       )}
 

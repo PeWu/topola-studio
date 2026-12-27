@@ -2,11 +2,17 @@ import type { PluginManifest } from '@oaksjs/plugin/types';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   clearAllPluginApprovals,
+  getApprovalDatasetScope,
   hasPluginApproval,
   loadApprovals,
   recordPluginApproval,
   revokePluginApproval,
 } from '../approvals.js';
+import {
+  createSafePluginFetch,
+  isSameOriginUrl,
+  PluginResponseTooLargeError,
+} from '../plugin-fetch.js';
 import {
   getConfiguredRegistryUrl,
   getCustomRegistryDisplayUrl,
@@ -90,6 +96,7 @@ describe('security, registry, approvals, and static URL resolution', () => {
   });
 
   afterEach(() => {
+    clearAllPluginApprovals();
     Object.defineProperty(globalThis, 'window', {
       configurable: true,
       writable: true,
@@ -722,6 +729,148 @@ describe('security, registry, approvals, and static URL resolution', () => {
         url: 'https://pewu.github.io/oaks-registry/assets/p/preview.png',
         isDarkAsset: false,
       });
+    });
+  });
+
+  describe('session-only approvals and dataset scope', () => {
+    it('classifies demo/preset as public and local/url/wikitree/gramps as private', () => {
+      expect(getApprovalDatasetScope({ kind: 'demo' })).toBe('public');
+      expect(getApprovalDatasetScope({ kind: 'preset', presetId: 'bach' })).toBe('public');
+      expect(getApprovalDatasetScope({ kind: 'local', treeId: 't1' })).toBe('private');
+      expect(getApprovalDatasetScope({ kind: 'url', url: 'https://example.com/a.ged' })).toBe(
+        'private',
+      );
+      expect(getApprovalDatasetScope({ kind: 'wikitree', wikitreeId: 'Smith-1' })).toBe('private');
+      expect(getApprovalDatasetScope({ kind: 'gramps', url: 'http://127.0.0.1:5000' })).toBe(
+        'private',
+      );
+    });
+
+    it('keeps persist: false approvals in memory only and supports revocation', () => {
+      const manifest = makeManifest();
+      const identity = 'https://custom.example/manifest.json';
+      recordPluginApproval(manifest, { identity, isCustom: true, persist: false });
+
+      expect(window.localStorage.getItem('topola-studio:plugin-approvals:v1')).toBeNull();
+      expect(hasPluginApproval(manifest, { identity, isCustom: true })).toBe(true);
+      const list = loadApprovals();
+      expect(list).toHaveLength(1);
+      expect(list[0]?.sessionOnly).toBe(true);
+
+      revokePluginApproval(list[0]!.approvalKey);
+      expect(hasPluginApproval(manifest, { identity, isCustom: true })).toBe(false);
+    });
+
+    it('re-prompts network-enabled plugins when moving from public to private dataset', () => {
+      const netManifest = makeManifest({ networkAccess: ['https://api.example'] });
+      const offlineManifest = makeManifest({ id: 'offline-p', networkAccess: [] });
+      const identity = 'https://custom.example/manifest.json';
+
+      recordPluginApproval(netManifest, {
+        identity,
+        isCustom: true,
+        datasetScope: 'public',
+        persist: true,
+      });
+      recordPluginApproval(offlineManifest, {
+        identity: 'offline-p',
+        isCustom: true,
+        datasetScope: 'public',
+        persist: true,
+      });
+
+      expect(
+        hasPluginApproval(netManifest, { identity, isCustom: true, datasetScope: 'public' }),
+      ).toBe(true);
+      expect(
+        hasPluginApproval(netManifest, { identity, isCustom: true, datasetScope: 'private' }),
+      ).toBe(false);
+      // Offline plugins do not require re-prompting for dataset scope changes.
+      expect(
+        hasPluginApproval(offlineManifest, {
+          identity: 'offline-p',
+          isCustom: true,
+          datasetScope: 'private',
+        }),
+      ).toBe(true);
+
+      // Upgrading with a session-only private approval satisfies private without upgrading storage.
+      recordPluginApproval(netManifest, {
+        identity,
+        isCustom: true,
+        datasetScope: 'private',
+        persist: false,
+      });
+      expect(
+        hasPluginApproval(netManifest, { identity, isCustom: true, datasetScope: 'private' }),
+      ).toBe(true);
+      const stored = JSON.parse(window.localStorage.getItem('topola-studio:plugin-approvals:v1')!);
+      expect(stored.find((r: { identity: string }) => r.identity === identity).datasetScope).toBe(
+        'public',
+      );
+    });
+  });
+
+  describe('createSafePluginFetch', () => {
+    it('sets credentials omit for cross-origin and same-origin for same-origin URLs', async () => {
+      expect(isSameOriginUrl('https://pewu.github.io/other.json')).toBe(true);
+      expect(isSameOriginUrl('./local.json')).toBe(true);
+      expect(isSameOriginUrl('https://evil.example/manifest.json')).toBe(false);
+
+      const calls: Array<{ url: string; init?: RequestInit }> = [];
+      const mockFetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        calls.push({ url: String(input), init });
+        return new Response('{"ok":true}', {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        });
+      });
+      const safeFetch = createSafePluginFetch({ baseFetch: mockFetch as typeof fetch });
+
+      await safeFetch('https://evil.example/manifest.json');
+      await safeFetch('https://pewu.github.io/topola-studio/plugins/manifest.json');
+
+      expect(calls[0]?.init?.credentials).toBe('omit');
+      expect(calls[0]?.init?.signal).toBeDefined();
+      expect(calls[1]?.init?.credentials).toBe('same-origin');
+    });
+
+    it('rejects oversized manifests and bundles via streaming cap and Content-Length', async () => {
+      const mockFetch = vi
+        .fn()
+        .mockResolvedValueOnce(
+          new Response('x'.repeat(200), {
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+          }),
+        )
+        .mockResolvedValueOnce(
+          new Response('x'.repeat(50), {
+            status: 200,
+            headers: { 'content-type': 'text/javascript', 'content-length': '500' },
+          }),
+        )
+        .mockResolvedValueOnce(
+          new Response('console.log(1);', {
+            status: 200,
+            headers: { 'content-type': 'text/javascript' },
+          }),
+        );
+
+      const safeFetch = createSafePluginFetch({
+        baseFetch: mockFetch as typeof fetch,
+        maxManifestBytes: 100,
+        maxBundleBytes: 200,
+      });
+
+      await expect(safeFetch('https://cdn.example/manifest.json')).rejects.toThrow(
+        PluginResponseTooLargeError,
+      );
+      await expect(safeFetch('https://cdn.example/bundle.js')).rejects.toThrow(
+        PluginResponseTooLargeError,
+      );
+      const ok = await safeFetch('https://cdn.example/small.js');
+      expect(await ok.text()).toBe('console.log(1);');
     });
   });
 });

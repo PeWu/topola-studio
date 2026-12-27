@@ -7,6 +7,7 @@ import {
 import { MediaProxy, PluginBundleLoader, QueryCache } from '@oaksjs/shell';
 import { useRef } from 'react';
 import { PersonSearchEngine } from '../lib/person-search.js';
+import { createSafePluginFetch } from '../lib/plugin-fetch.js';
 import { isWikiTreeAuthHost } from '../lib/wikitree-auth.js';
 
 interface StudioTreeStore {
@@ -38,7 +39,10 @@ export function useStudioSingletons(allowLocalHttpNetworkAccess: boolean): Studi
   const ref = useRef<StudioSingletons | null>(null);
   if (!ref.current) {
     const instance: StudioSingletons = {
-      bundleLoader: new PluginBundleLoader({ allowLocalHttpNetworkAccess }),
+      bundleLoader: new PluginBundleLoader({
+        allowLocalHttpNetworkAccess,
+        fetchImpl: createSafePluginFetch(),
+      }),
       queryCache: new QueryCache(),
       mediaProxy: new MediaProxy(),
       searchEngine: new PersonSearchEngine(),

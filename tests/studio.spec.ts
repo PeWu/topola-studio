@@ -839,13 +839,27 @@ test('custom manifest URL via query param never auto-executes until user approve
   page,
 }) => {
   const customManifestUrl = `${fixtureOrigin}/custom-manifest.json`;
+  let manifestFetches = 0;
+  page.on('request', (req) => {
+    if (req.url() === customManifestUrl) manifestFetches++;
+  });
   await page.goto(`/?plugin=${encodeURIComponent(customManifestUrl)}`);
 
+  // Pre-fetch confirmation prevents contacting the unfamiliar cross-origin server before a click.
+  await expect(page.getByTestId('manifest-fetch-prompt')).toBeVisible();
+  await expect(page.getByTestId('manifest-fetch-url')).toContainText(customManifestUrl);
+  expect(manifestFetches).toBe(0);
+  await expect(page.locator('iframe[data-oaks-plugin]')).toHaveCount(0);
+
+  await page.getByTestId('btn-confirm-manifest-fetch').click();
   await expect(page.getByTestId('security-gate-modal')).toBeVisible();
   await expect(page.getByTestId('gate-plugin-title')).toContainText('Custom Reference Fixture');
+  await expect(page.getByTestId('gate-manifest-url')).toContainText(customManifestUrl);
   await expect(page.getByTestId('gate-sha256')).toContainText(
     fixtureBundles.get('reference-plugin')!.sha256,
   );
+  // URL-opened approvals default to session-only (unchecked) and do not save to the catalog.
+  await expect(page.getByTestId('gate-remember-checkbox')).not.toBeChecked();
   await expect(page.locator('iframe[data-oaks-plugin]')).toHaveCount(0);
 
   await page.getByTestId('gate-approve-btn').click();
@@ -853,8 +867,21 @@ test('custom manifest URL via query param never auto-executes until user approve
   await expect(
     page.frameLocator('iframe[data-oaks-plugin="custom-ref-plugin"]').locator('#ref-plugin-root'),
   ).toBeVisible();
+  await expect(page.getByTestId('rail-plugin-custom-ref-plugin')).toHaveCount(0);
 
-  // Custom plugin appears in the left rail so the user can switch between it and registry plugins
+  // Reloading without "Remember" checked requires confirming again.
+  await page.reload();
+  await expect(page.getByTestId('manifest-fetch-prompt')).toBeVisible();
+  await page.getByTestId('btn-confirm-manifest-fetch').click();
+  await expect(page.getByTestId('security-gate-modal')).toBeVisible();
+  await page.getByTestId('gate-remember-checkbox').check();
+  await page.getByTestId('gate-approve-btn').click();
+  await expect(page.getByTestId('security-gate-modal')).toBeHidden();
+  await expect(
+    page.frameLocator('iframe[data-oaks-plugin="custom-ref-plugin"]').locator('#ref-plugin-root'),
+  ).toBeVisible();
+
+  // Remembered custom plugin appears in the left rail so the user can switch between it and registry plugins
   await expect(page.getByTestId('rail-plugin-custom-ref-plugin')).toBeVisible();
   await expect(page.getByTestId('rail-plugin-custom-ref-plugin')).toHaveAttribute(
     'aria-pressed',
@@ -937,10 +964,14 @@ test('network-enabled fixture gate lists exact allowed origin and Embed Mode hid
   await expect(page.getByTestId('visualization-rail')).toHaveCount(0);
   await expect(page.getByTestId('quick-settings-bar')).toHaveCount(0);
   await expect(page.getByTestId('embed-overlay')).toBeVisible();
+  await expect(page.getByTestId('manifest-fetch-prompt')).toBeVisible();
+  await page.getByTestId('btn-confirm-manifest-fetch').click();
   await expect(page.getByTestId('security-gate-modal')).toBeVisible();
   await expect(page.getByTestId('gate-network-list')).toContainText(allowedOrigin);
 
   await page.getByTestId('gate-approve-btn').click();
+  await expect(page.getByTestId('embed-custom-plugin-banner')).toBeVisible();
+  await expect(page.getByTestId('embed-custom-plugin-banner')).toContainText(fixtureOrigin);
   const probeEl = page
     .frameLocator('iframe[data-oaks-plugin="network-fixture-plugin"]')
     .locator('#network-probe-result');
@@ -1098,6 +1129,8 @@ test('canceling SecurityGate on initial custom plugin URL falls back to curated 
   const customManifestUrl = `${fixtureOrigin}/custom-manifest.json`;
   await page.goto(`/?plugin=${encodeURIComponent(customManifestUrl)}`);
 
+  await expect(page.getByTestId('manifest-fetch-prompt')).toBeVisible();
+  await page.getByTestId('btn-confirm-manifest-fetch').click();
   await expect(page.getByTestId('security-gate-modal')).toBeVisible();
   await page.getByTestId('gate-cancel-btn').click();
   await expect(page.getByTestId('security-gate-modal')).toBeHidden();
@@ -1146,6 +1179,9 @@ test('broken registry error boundary Reload button retries and recovers when reg
   });
 
   await page.goto(`/?registry=${encodeURIComponent(testRegistryUrl)}`);
+  await expect(page.getByTestId('registry-confirm-modal')).toBeVisible();
+  await expect(page.getByTestId('registry-confirm-url')).toHaveText(testRegistryUrl);
+  await page.getByTestId('btn-confirm-registry-load').click();
   await expect(page.getByTestId('custom-registry-banner')).toBeVisible();
   await expect(page.getByTestId('custom-registry-banner')).toContainText(testRegistryUrl);
   await expect(page.getByTestId('pane-error-boundary')).toBeVisible();
@@ -1636,7 +1672,10 @@ test('plugin description renders inline Markdown (underscore italics and links) 
 }) => {
   const manifestUrl = `${fixtureOrigin}/markdown-desc-manifest.json`;
   await page.goto(`/?plugin=${encodeURIComponent(manifestUrl)}`);
+  await expect(page.getByTestId('manifest-fetch-prompt')).toBeVisible();
+  await page.getByTestId('btn-confirm-manifest-fetch').click();
   await expect(page.getByTestId('security-gate-modal')).toBeVisible();
+  await page.getByTestId('gate-remember-checkbox').check();
   await page.getByTestId('gate-approve-btn').click();
   await expect(page.getByTestId('security-gate-modal')).toBeHidden();
 
@@ -1877,6 +1916,8 @@ test('docker/Caddyfile Content-Security-Policy header permits OAKS srcdoc plugin
 test('revoking plugin approval immediately evicts active unapproved pane', async ({ page }) => {
   const manifestUrl = `${fixtureOrigin}/custom-manifest.json`;
   await page.goto(`/?source=demo&plugin=${encodeURIComponent(manifestUrl)}`);
+  await expect(page.getByTestId('manifest-fetch-prompt')).toBeVisible();
+  await page.getByTestId('btn-confirm-manifest-fetch').click();
   await expect(page.getByTestId('security-gate-modal')).toBeVisible();
   await page.getByTestId('gate-approve-btn').click();
 

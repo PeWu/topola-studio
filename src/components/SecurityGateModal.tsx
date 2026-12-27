@@ -1,8 +1,10 @@
 import { resolveLocalizedManifestMetadata } from '@oaksjs/plugin/manifest';
 import type { PluginManifest } from '@oaksjs/plugin/types';
 import * as Dialog from '@radix-ui/react-dialog';
-import { AlertTriangle, Globe, ShieldAlert } from 'lucide-react';
+import { AlertTriangle, Database, Globe, ShieldAlert } from 'lucide-react';
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import type { ApprovalDatasetScope } from '../lib/approvals.js';
 
 /** Unapproved custom or network-enabled plugin awaiting explicit user confirmation before mounting. */
 export interface PendingGateRequest {
@@ -12,11 +14,21 @@ export interface PendingGateRequest {
   isCustom: boolean;
   /** Originating registry URL when the plugin came from a non-curated registry feed. */
   registryUrl?: string;
+  /** Direct custom manifest URL when loaded outside a registry. */
+  manifestUrl?: string;
+  /** Label of a curated plugin whose `id` or `title` matches this unreviewed plugin. */
+  collidesWithCurated?: string;
+  /** Human-readable name of the active dataset this plugin will receive. */
+  datasetLabel?: string;
+  /** Sensitivity tier of the active dataset (`public` vs `private`). */
+  datasetScope?: ApprovalDatasetScope;
+  /** Initial checked state for the "Remember approval" checkbox (false for URL-triggered custom plugins). */
+  defaultRemember?: boolean;
 }
 
 interface Props {
   pending: PendingGateRequest | null;
-  onApprove: (req: PendingGateRequest) => void;
+  onApprove: (req: PendingGateRequest, options?: { remember: boolean }) => void;
   onCancel: () => void;
 }
 
@@ -28,18 +40,39 @@ function resolveDisplayBundleUrl(bundleUrl: string, manifestBaseUrl: string): st
   }
 }
 
+function tryHttpOrigin(rawUrl: string): string | null {
+  try {
+    const parsed = new URL(rawUrl);
+    return parsed.protocol === 'https:' || parsed.protocol === 'http:' ? parsed.origin : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Security confirmation dialog displaying manifest metadata, SHA-256 hash, and requested network origins. */
 export function SecurityGateModal({ pending, onApprove, onCancel }: Props) {
   const { t, i18n } = useTranslation();
+  const [remember, setRemember] = useState(true);
+
+  useEffect(() => {
+    setRemember(pending?.defaultRemember ?? true);
+  }, [pending]);
 
   const manifest = pending?.manifest ?? null;
   const isCustom = pending?.isCustom ?? false;
+  const isDirectCustomManifest = Boolean(pending?.manifestUrl && !pending?.registryUrl);
   const localizedTitle = manifest
     ? resolveLocalizedManifestMetadata(manifest, i18n.language).title
     : '';
   const hasNetwork = Boolean(manifest && manifest.networkAccess.length > 0);
   const resolvedBundleUrl =
     pending && manifest ? resolveDisplayBundleUrl(manifest.bundleUrl, pending.manifestBaseUrl) : '';
+  const manifestOrigin = pending?.manifestBaseUrl ? tryHttpOrigin(pending.manifestBaseUrl) : null;
+  const bundleOrigin = resolvedBundleUrl ? tryHttpOrigin(resolvedBundleUrl) : null;
+  const hasCrossOriginBundle = Boolean(
+    isCustom && manifestOrigin && bundleOrigin && manifestOrigin !== bundleOrigin,
+  );
+  const isPrivateNetworkAccess = Boolean(hasNetwork && pending?.datasetScope === 'private');
 
   return (
     <Dialog.Root open={Boolean(pending)} onOpenChange={(o) => !o && onCancel()}>
@@ -83,6 +116,36 @@ export function SecurityGateModal({ pending, onApprove, onCancel }: Props) {
                   ({manifest.id})
                 </span>
               </div>
+              {pending.collidesWithCurated && (
+                <div
+                  data-testid="gate-curated-collision-warning"
+                  role="alert"
+                  className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 px-2.5 py-2 text-red-900 dark:border-red-900/70 dark:bg-red-950/60 dark:text-red-200"
+                >
+                  <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-red-600 dark:text-red-400" />
+                  <span>
+                    {t('gateCuratedCollisionWarning', { curated: pending.collidesWithCurated })}
+                  </span>
+                </div>
+              )}
+              {pending.datasetLabel && (
+                <div className="flex flex-wrap items-center gap-1.5 break-all">
+                  <span className="font-semibold text-slate-500 dark:text-slate-400">
+                    {t('gateFieldDataset')}:{' '}
+                  </span>
+                  <span
+                    data-testid="gate-dataset-label"
+                    className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 font-medium ${
+                      isPrivateNetworkAccess
+                        ? 'bg-amber-100 text-amber-950 dark:bg-amber-950/60 dark:text-amber-200'
+                        : 'bg-slate-200/70 text-slate-800 dark:bg-slate-700/70 dark:text-slate-100'
+                    }`}
+                  >
+                    <Database className="h-3 w-3 shrink-0" />
+                    {pending.datasetLabel}
+                  </span>
+                </div>
+              )}
               {pending.registryUrl && (
                 <div className="break-all">
                   <span className="font-semibold text-slate-500 dark:text-slate-400">
@@ -93,6 +156,28 @@ export function SecurityGateModal({ pending, onApprove, onCancel }: Props) {
                     data-testid="gate-registry-url"
                   >
                     {pending.registryUrl}
+                  </code>
+                </div>
+              )}
+              {pending.manifestUrl && !pending.registryUrl && (
+                <div className="break-all">
+                  <span className="font-semibold text-slate-500 dark:text-slate-400">
+                    {t('gateFieldManifestUrl')}:{' '}
+                  </span>
+                  <code
+                    className="font-mono text-slate-800 dark:text-slate-200"
+                    data-testid="gate-manifest-url"
+                  >
+                    {manifestOrigin && pending.manifestUrl.startsWith(manifestOrigin) ? (
+                      <>
+                        <span className="rounded bg-amber-100/80 px-1 py-0.5 font-semibold text-amber-950 dark:bg-amber-950/60 dark:text-amber-200">
+                          {manifestOrigin}
+                        </span>
+                        {pending.manifestUrl.slice(manifestOrigin.length)}
+                      </>
+                    ) : (
+                      pending.manifestUrl
+                    )}
                   </code>
                 </div>
               )}
@@ -107,6 +192,16 @@ export function SecurityGateModal({ pending, onApprove, onCancel }: Props) {
                   {resolvedBundleUrl}
                 </code>
               </div>
+              {hasCrossOriginBundle && manifestOrigin && bundleOrigin && (
+                <div
+                  data-testid="gate-cross-origin-bundle-warning"
+                  role="alert"
+                  className="flex items-start gap-2 rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-2 text-amber-950 dark:border-amber-800 dark:bg-amber-950/50 dark:text-amber-200"
+                >
+                  <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-600 dark:text-amber-400" />
+                  <span>{t('gateCrossOriginBundleWarning', { manifestOrigin, bundleOrigin })}</span>
+                </div>
+              )}
               <div className="break-all">
                 <span className="font-semibold text-slate-500 dark:text-slate-400">
                   {t('gateFieldSha256')}:{' '}
@@ -142,7 +237,20 @@ export function SecurityGateModal({ pending, onApprove, onCancel }: Props) {
               </div>
             </div>
 
-            <div className="mt-5 flex flex-wrap justify-end gap-2.5">
+            <label className="mt-3.5 flex cursor-pointer items-start gap-2 text-xs text-slate-700 select-none dark:text-slate-300">
+              <input
+                type="checkbox"
+                data-testid="gate-remember-checkbox"
+                checked={remember}
+                onChange={(e) => setRemember(e.target.checked)}
+                className="mt-0.5 h-4 w-4 shrink-0 rounded border-slate-300 accent-amber-600 focus-visible:ring-2 focus-visible:ring-amber-500 dark:border-slate-600"
+              />
+              <span>
+                {isDirectCustomManifest ? t('gateRememberAndSave') : t('gateRememberApproval')}
+              </span>
+            </label>
+
+            <div className="mt-4 flex flex-wrap justify-end gap-2.5">
               <button
                 type="button"
                 data-testid="gate-cancel-btn"
@@ -154,7 +262,7 @@ export function SecurityGateModal({ pending, onApprove, onCancel }: Props) {
               <button
                 type="button"
                 data-testid="gate-approve-btn"
-                onClick={() => onApprove(pending)}
+                onClick={() => onApprove(pending, { remember })}
                 className="rounded-lg bg-amber-600 px-4 py-2 text-xs font-semibold text-white hover:bg-amber-700 focus-visible:ring-2 focus-visible:ring-amber-500 focus-visible:outline-none"
               >
                 {t('gateApproveBtn')}

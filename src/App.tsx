@@ -27,6 +27,11 @@ const VisualizationInfoModal = lazy(() =>
 const SecurityGateModal = lazy(() =>
   import('./components/SecurityGateModal.js').then((m) => ({ default: m.SecurityGateModal })),
 );
+const RegistryConfirmModal = lazy(() =>
+  import('./components/RegistryConfirmModal.js').then((m) => ({
+    default: m.RegistryConfirmModal,
+  })),
+);
 const SettingsDrawer = lazy(() =>
   import('./components/SettingsDrawer.js').then((m) => ({ default: m.SettingsDrawer })),
 );
@@ -69,7 +74,8 @@ export function App() {
         theme={ws.theme}
         approvals={ws.approvals}
         activeDevPane={ws.activeDevPane}
-        customRegistryUrl={ws.activeCustomRegistryUrl}
+        customRegistryUrl={ws.pendingRegistryConfirmUrl ? null : ws.activeCustomRegistryUrl}
+        embedCustomPluginOrigin={ws.activeEmbedCustomPluginOrigin}
         showWikiTreeProxyBanner={
           !ws.embed &&
           ws.hasData &&
@@ -204,10 +210,12 @@ export function App() {
                       isFocused={paneId === ws.focusedPaneId}
                       isMaximized={ws.layout.maximizedPaneId === paneId}
                       pluginParam={rec.pluginParam}
+                      pluginTitle={ws.paneTitles[paneId]}
                       plugins={ws.allPlugins}
                       devModeUrl={rec.devModeUrl}
                       paneState={rec.paneState}
                       paneError={rec.paneError}
+                      pendingManifestFetchUrl={rec.pendingManifestFetchUrl}
                       supportedExports={rec.supportedExports}
                       exportingFormat={ws.exportingByPane[paneId] ?? null}
                       onRegisterContainer={ws.registerPaneContainer}
@@ -217,6 +225,8 @@ export function App() {
                       onToggleMaximize={ws.handleToggleMaximize}
                       onClose={ws.handleClosePane}
                       onReload={ws.handleReloadPane}
+                      onConfirmManifestFetch={ws.handleConfirmManifestFetch}
+                      onCancelManifestFetch={ws.handleCancelManifestFetch}
                     />
                   );
                 }}
@@ -365,6 +375,14 @@ export function App() {
                 ? (entry) => ws.handleSelectPanePlugin(ws.focusedPaneId, entry)
                 : ws.handleSelectRegistryPlugin
             }
+          />
+        )}
+
+        {ws.pendingRegistryConfirmUrl && (
+          <RegistryConfirmModal
+            registryUrl={ws.pendingRegistryConfirmUrl}
+            onConfirm={ws.handleConfirmRegistryLoad}
+            onCancel={ws.handleResetRegistry}
           />
         )}
 

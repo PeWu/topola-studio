@@ -25,7 +25,18 @@ pnpm test:e2e         # Run Playwright end-to-end tests (requires a build in dis
 pnpm format:check     # Verify Prettier formatting
 ```
 
-By default, Topola Studio loads plugins from https://pewu.github.io/oaks-registry/registry.json. Override the registry feed during local development with `VITE_REGISTRY_URL=<url>` or via the `?registry=<url>` query parameter. To disable `?registry=` overrides in a deployment, set `VITE_ALLOW_REGISTRY_OVERRIDE=0` at build time (or `ALLOW_REGISTRY_OVERRIDE=0` at runtime in Docker); overrides are disabled automatically in offline (`pnpm build:offline` / `BUNDLE_PLUGINS=1`) and single-tree (`STATIC_URL`) builds.
+By default, Topola Studio loads plugins from https://pewu.github.io/oaks-registry/registry.json. Override the registry feed during local development with `VITE_REGISTRY_URL=<url>` or via the `?registry=<url>` query parameter (cross-origin overrides prompt before fetching). To disable `?registry=` overrides in a deployment, set `VITE_ALLOW_REGISTRY_OVERRIDE=0` at build time (or `ALLOW_REGISTRY_OVERRIDE=0` at runtime in Docker); overrides are disabled automatically in offline (`pnpm build:offline` / `BUNDLE_PLUGINS=1`) and single-tree (`STATIC_URL`) builds.
+
+Production builds (`pnpm build`) enable strict `frame-src 'none'` CSP by default. Pass `VITE_STRICT_FRAME_SRC=0` only when explicitly building a preview that needs localhost Developer Mode framing.
+
+### Sharing Custom Visualizations via URL
+
+You can link directly to an OAKS v1 plugin's **`manifest.json`** (served over `https://` with CORS headers, or same-origin/loopback `http://` in development):
+
+- **Single pane:** `?plugin=https%3A%2F%2Fexample.com%2Fmanifest.json` (defaults to the demo tree when `?source=` is omitted)
+- **Multi-pane:** `?panes=topola-oaks,https%3A%2F%2Fexample.com%2Fmanifest.json` (encode literal commas inside URLs as `%2C`)
+
+Recipients are prompted **before** fetching an unfamiliar cross-origin `manifest.json` and again in the security gate before running the SHA-256-verified bundle. Approvals opened via URL apply to the current session only and are not saved to the catalog unless the user opts in; network-enabled approvals granted on built-in demo/preset trees re-prompt when switching to private local, URL, or WikiTree datasets. In `?embed=1` mode, custom plugins display a non-dismissible origin banner.
 
 ## Building Visualization Plugins
 

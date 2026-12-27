@@ -55,12 +55,18 @@ function umamiAnalyticsPlugin(options: {
   };
 }
 
-export default defineConfig(() => {
+export default defineConfig(({ command }) => {
   const base = process.env.VITE_BASE_URL || './';
-  const strictFrameSrc = process.env.VITE_STRICT_FRAME_SRC === '1';
+  const strictFrameSrc =
+    process.env.VITE_STRICT_FRAME_SRC !== undefined
+      ? process.env.VITE_STRICT_FRAME_SRC === '1'
+      : command === 'build';
 
   return {
     base,
+    define: {
+      __OAKS_STRICT_FRAME_SRC__: JSON.stringify(strictFrameSrc),
+    },
     plugins: [
       react(),
       tailwindcss(),

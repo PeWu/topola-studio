@@ -6,7 +6,7 @@ import { useTranslation } from 'react-i18next';
 import { extractSchemaDefaults } from '../components/QuickSettingsBar.js';
 import { i18n, type StudioLocale } from '../i18n.js';
 import { trackLocaleChange } from '../lib/analytics.js';
-import { hasPluginApproval } from '../lib/approvals.js';
+import { getApprovalDatasetScope, hasPluginApproval } from '../lib/approvals.js';
 import { extractGrampsEditPersonId, isLoopbackUrl } from '../lib/gramps-bridge.js';
 import {
   createWorkspaceLayout,
@@ -25,9 +25,11 @@ import {
   type PresetLayoutId,
   type WorkspaceLayout,
 } from '../lib/layout.js';
+import { isSameOriginUrl } from '../lib/plugin-fetch.js';
 import {
   extractPluginManifest,
   getCustomRegistryDisplayUrl,
+  isAllowedPluginUrl,
   isRegistryOverrideAllowed,
   loadPluginRegistry,
   loadSavedCustomPlugins,
@@ -154,6 +156,15 @@ export function useWorkspaceController() {
     () => getCustomRegistryDisplayUrl(registryUrlParam),
     [registryUrlParam],
   );
+  const confirmedRegistryUrlRef = useRef<string | null>(null);
+  const [pendingRegistryConfirmUrl, setPendingRegistryConfirmUrl] = useState<string | null>(() => {
+    if (!registryUrlParam || !activeCustomRegistryUrl) return null;
+    if (isSameOriginUrl(activeCustomRegistryUrl)) return null;
+    if (!isAllowedPluginUrl(registryUrlParam, { allowLocalHttp: ALLOW_LOCAL_HTTP_NET })) {
+      return null;
+    }
+    return activeCustomRegistryUrl;
+  });
 
   const [registryPlugins, setRegistryPlugins] = useState<RegistryPluginEntry[]>([]);
   const [customPlugins, setCustomPlugins] = useState<RegistryPluginEntry[]>(() =>
@@ -490,6 +501,8 @@ export function useWorkspaceController() {
     mountVisiblePanes,
     handleApproveGate,
     handleCancelGate,
+    handleConfirmManifestFetch,
+    handleCancelManifestFetch,
     handleRevokeApproval,
     handleClearApprovals,
     handleExport,
@@ -504,6 +517,7 @@ export function useWorkspaceController() {
     layoutRef,
     panesByIdRef,
     dataSourceRef,
+    sourceSpecRef,
     localeRef,
     effectiveThemeRef,
     rootPersonIdRef,
@@ -566,13 +580,28 @@ export function useWorkspaceController() {
     setLayout,
     dataSourceRef,
     modalOpen: Boolean(
-      settingsDrawerOpen || dataLoaderOpen || catalogModalOpen || infoModalPlugin || pendingGateCtx,
+      settingsDrawerOpen ||
+      dataLoaderOpen ||
+      catalogModalOpen ||
+      infoModalPlugin ||
+      pendingGateCtx ||
+      pendingRegistryConfirmUrl,
     ),
   });
 
   const bootstrapApp = useCallback(async () => {
     try {
       await refreshStoredTrees();
+      if (
+        registryUrlParam &&
+        activeCustomRegistryUrl &&
+        !isSameOriginUrl(activeCustomRegistryUrl) &&
+        isAllowedPluginUrl(registryUrlParam, { allowLocalHttp: ALLOW_LOCAL_HTTP_NET }) &&
+        confirmedRegistryUrlRef.current !== registryUrlParam
+      ) {
+        setPendingRegistryConfirmUrl(activeCustomRegistryUrl);
+        return;
+      }
       let loadedPlugins: RegistryPluginEntry[] = [];
       try {
         const loadPromise = loadPluginRegistry(registryUrlParam, {
@@ -665,13 +694,17 @@ export function useWorkspaceController() {
             pluginState: initialUrl.paneStates[paneId] ?? null,
           };
         });
-        await mountVisiblePanes(src.ds, src.nextRoot, src.nextSelected, loadedPlugins, explicit);
+        await mountVisiblePanes(src.ds, src.nextRoot, src.nextSelected, loadedPlugins, explicit, {
+          requireFetchConfirm: true,
+          fromUrl: true,
+        });
       }
     } finally {
       setInitialBooting(false);
     }
   }, [
     activateSourceSpec,
+    activeCustomRegistryUrl,
     allowRegistryOverride,
     autoLoadOnBoot,
     initialUrl,
@@ -984,12 +1017,14 @@ export function useWorkspaceController() {
               rec?.pluginParam ?? pickDefaultPluginForSlot(idx, allPluginsRef.current, []);
             const activeKey = activePaneKeysRef.current.get(paneId);
             const liveEntry = activeKey ? panePoolRef.current.get(activeKey) : undefined;
+            const nextDatasetScope = getApprovalDatasetScope(spec);
             const isApprovedIfManaged =
               Boolean(rec?.devModeUrl) ||
               (Boolean(liveEntry) &&
                 hasPluginApproval(liveEntry!.manifest, {
                   identity: liveEntry!.identity,
                   isCustom: liveEntry!.isCustom,
+                  datasetScope: nextDatasetScope,
                 }));
 
             if (
@@ -1065,6 +1100,9 @@ export function useWorkspaceController() {
                     rec?.settings ??
                     {},
                   pluginState: null,
+                  fromUrl:
+                    isCustomManifestUrl(pluginParam) &&
+                    !allPluginsRef.current.some((p) => p.customManifestUrl === pluginParam),
                 },
               );
             }
@@ -1720,6 +1758,13 @@ export function useWorkspaceController() {
     }
   }, [handleBackToDataLoader]);
 
+  const handleConfirmRegistryLoad = useCallback(() => {
+    if (!registryUrlParam) return;
+    confirmedRegistryUrlRef.current = registryUrlParam;
+    setPendingRegistryConfirmUrl(null);
+    void bootstrapApp();
+  }, [bootstrapApp, registryUrlParam]);
+
   const handleResetRegistry = useCallback(() => {
     try {
       const url = new URL(window.location.href);
@@ -1779,7 +1824,9 @@ export function useWorkspaceController() {
         const match = allPlugins.find((p) => pluginEntryKey(p) === rec.pluginParam);
         map[paneId] = match
           ? resolveLocalizedManifestMetadata(match, locale).title
-          : rec.pluginParam;
+          : rec.manifest
+            ? resolveLocalizedManifestMetadata(rec.manifest, locale).title
+            : rec.pluginParam;
       }
     }
     return map;
@@ -1806,6 +1853,24 @@ export function useWorkspaceController() {
     }
     return null;
   }, [panesById, visiblePaneIds]);
+
+  const activeEmbedCustomPluginOrigin = useMemo(() => {
+    if (!embed) return null;
+    for (const paneId of visiblePaneIds) {
+      const rec = panesById[paneId];
+      if (!rec || rec.devModeUrl || !rec.manifest) continue;
+      if (rec.paneState !== 'ready' && rec.paneState !== 'booting') continue;
+      const isDirectCustom = isCustomManifestUrl(rec.pluginParam);
+      const match = registryPlugins.find((p) => p.id === rec.pluginParam);
+      if (!isDirectCustom && (!match || match.curated)) continue;
+      try {
+        return new URL(rec.manifestBaseUrl).origin;
+      } catch {
+        return rec.manifestBaseUrl;
+      }
+    }
+    return null;
+  }, [embed, panesById, registryPlugins, visiblePaneIds]);
 
   const fullStudioHref = useMemo(() => {
     if (!embed) return '';
@@ -1970,6 +2035,8 @@ export function useWorkspaceController() {
     activePaneSlots,
     activeDevPane,
     activeCustomRegistryUrl,
+    activeEmbedCustomPluginOrigin,
+    pendingRegistryConfirmUrl,
     fullStudioHref,
     settingsTargetPaneId,
     settingsTargetPane,
@@ -2020,6 +2087,7 @@ export function useWorkspaceController() {
     handleThemeChange,
     handleLocaleChange,
     handleBrandHomeClick,
+    handleConfirmRegistryLoad,
     handleResetRegistry,
     handleBackToDataLoader,
     handleOpenDataLoader,
@@ -2052,6 +2120,8 @@ export function useWorkspaceController() {
     handleReloadPane,
     handleApproveGate,
     handleCancelGate,
+    handleConfirmManifestFetch,
+    handleCancelManifestFetch,
     handleRevokeApproval,
     handleClearApprovals,
     handleWikiTreeLogin,

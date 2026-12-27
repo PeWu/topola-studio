@@ -267,6 +267,21 @@ export function StudioSettingsMenu({
                       <div className="mt-0.5 truncate font-mono text-[10px] text-slate-500 dark:text-slate-400">
                         {t('gateFieldSha256')}: {rec.sha256.slice(0, 16)}…
                       </div>
+                      {(rec.sessionOnly ||
+                        (rec.datasetScope === 'public' && rec.networkAccess.length > 0)) && (
+                        <div className="mt-0.5 flex flex-wrap gap-1 text-[10px] font-medium">
+                          {rec.sessionOnly && (
+                            <span className="rounded bg-slate-200/80 px-1.5 py-0.5 text-slate-700 dark:bg-slate-700 dark:text-slate-200">
+                              {t('approvalSessionOnlyBadge')}
+                            </span>
+                          )}
+                          {rec.datasetScope === 'public' && rec.networkAccess.length > 0 && (
+                            <span className="rounded bg-amber-100 px-1.5 py-0.5 text-amber-900 dark:bg-amber-950/60 dark:text-amber-200">
+                              {t('approvalDemoOnlyBadge')}
+                            </span>
+                          )}
+                        </div>
+                      )}
                       {rec.registryUrl && (
                         <div
                           title={rec.registryUrl}

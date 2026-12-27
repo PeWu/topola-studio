@@ -12,6 +12,7 @@ import {
   Maximize2,
   Minimize2,
   RefreshCw,
+  ShieldAlert,
   X,
 } from 'lucide-react';
 import { memo, useCallback, useEffect, useState } from 'react';
@@ -30,10 +31,12 @@ interface Props {
   isFocused: boolean;
   isMaximized: boolean;
   pluginParam: string;
+  pluginTitle?: string;
   plugins: RegistryPluginEntry[];
   devModeUrl: string | null;
   paneState: PaneSessionState;
   paneError: string | null;
+  pendingManifestFetchUrl?: string | null;
   supportedExports: ExportFormat[];
   exportingFormat: ExportFormat | null;
   onRegisterContainer: (paneId: PaneId, el: HTMLDivElement | null) => void;
@@ -43,6 +46,8 @@ interface Props {
   onToggleMaximize: (paneId: PaneId) => void;
   onClose?: (paneId: PaneId) => void;
   onReload: (paneId: PaneId) => void;
+  onConfirmManifestFetch?: (paneId: PaneId) => void;
+  onCancelManifestFetch?: (paneId: PaneId) => void;
 }
 
 /**
@@ -57,10 +62,12 @@ export const VisualizationPane = memo(function VisualizationPane({
   isFocused,
   isMaximized,
   pluginParam,
+  pluginTitle,
   plugins,
   devModeUrl,
   paneState,
   paneError,
+  pendingManifestFetchUrl = null,
   supportedExports,
   exportingFormat,
   onRegisterContainer,
@@ -70,6 +77,8 @@ export const VisualizationPane = memo(function VisualizationPane({
   onToggleMaximize,
   onClose,
   onReload,
+  onConfirmManifestFetch,
+  onCancelManifestFetch,
 }: Props) {
   const { t, i18n } = useTranslation();
   const [showBootingOverlay, setShowBootingOverlay] = useState(false);
@@ -94,9 +103,10 @@ export const VisualizationPane = memo(function VisualizationPane({
   const currentPlugin = plugins.find((p) => pluginEntryKey(p) === pluginParam);
   const title = devModeUrl
     ? `${t('devModeShort')} (${devModeUrl})`
-    : currentPlugin
-      ? resolveLocalizedManifestMetadata(currentPlugin, i18n.language).title
-      : pluginParam;
+    : (pluginTitle ??
+      (currentPlugin
+        ? resolveLocalizedManifestMetadata(currentPlugin, i18n.language).title
+        : pluginParam));
 
   return (
     <section
@@ -269,6 +279,62 @@ export const VisualizationPane = memo(function VisualizationPane({
             <div className="flex items-center gap-2.5 rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm font-medium text-slate-700 shadow-sm dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200">
               <Loader2 className="h-4 w-4 animate-spin text-blue-600 dark:text-blue-400" />
               {t('bootingPlugin')}
+            </div>
+          </div>
+        )}
+
+        {pendingManifestFetchUrl && paneState !== 'error' && (
+          <div
+            role="region"
+            aria-label={t('manifestFetchTitle')}
+            data-testid="manifest-fetch-prompt"
+            data-pane-id={paneId}
+            className="absolute inset-0 z-20 flex items-center justify-center bg-slate-50/95 p-4 dark:bg-slate-950/95"
+          >
+            <div className="w-full max-w-md rounded-2xl border border-amber-300 bg-white p-5 shadow-lg dark:border-amber-800 dark:bg-slate-900">
+              <div className="flex items-start gap-3">
+                <div className="rounded-xl bg-amber-100 p-2 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300">
+                  <ShieldAlert className="h-5 w-5" />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">
+                    {t('manifestFetchTitle')}
+                  </h2>
+                  <p className="mt-1 text-xs leading-relaxed text-slate-600 dark:text-slate-300">
+                    {t('manifestFetchDesc')}
+                  </p>
+                </div>
+              </div>
+              <div className="mt-3 rounded-xl border border-slate-200 bg-slate-50 p-2.5 text-xs break-all dark:border-slate-700 dark:bg-slate-800/70">
+                <code
+                  data-testid="manifest-fetch-url"
+                  className="font-mono text-slate-800 dark:text-slate-200"
+                >
+                  {pendingManifestFetchUrl}
+                </code>
+              </div>
+              <div className="mt-4 flex flex-wrap justify-end gap-2">
+                {onCancelManifestFetch && (
+                  <button
+                    type="button"
+                    data-testid="btn-cancel-manifest-fetch"
+                    onClick={() => onCancelManifestFetch(paneId)}
+                    className="rounded-lg border border-slate-300 bg-white px-3.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none dark:border-slate-600 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+                  >
+                    {t('gateCancelBtn')}
+                  </button>
+                )}
+                {onConfirmManifestFetch && (
+                  <button
+                    type="button"
+                    data-testid="btn-confirm-manifest-fetch"
+                    onClick={() => onConfirmManifestFetch(paneId)}
+                    className="rounded-lg bg-amber-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-amber-700 focus-visible:ring-2 focus-visible:ring-amber-500 focus-visible:outline-none"
+                  >
+                    {t('manifestFetchConfirmBtn')}
+                  </button>
+                )}
+              </div>
             </div>
           </div>
         )}

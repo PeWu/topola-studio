@@ -28,10 +28,12 @@ import { i18n, type StudioLocale } from '../i18n.js';
 import { trackPluginLoad } from '../lib/analytics.js';
 import {
   clearAllPluginApprovals,
+  getApprovalDatasetScope,
   hasPluginApproval,
   loadApprovals,
   recordPluginApproval,
   revokePluginApproval,
+  type ApprovalDatasetScope,
   type PluginApprovalRecord,
 } from '../lib/approvals.js';
 import {
@@ -40,6 +42,7 @@ import {
   type PaneId,
   type WorkspaceLayout,
 } from '../lib/layout.js';
+import { isSameOriginUrl } from '../lib/plugin-fetch.js';
 import {
   extractPluginManifest,
   isAllowedBundleUrl,
@@ -49,7 +52,7 @@ import {
   saveCustomPlugins,
   type RegistryPluginEntry,
 } from '../lib/registry.js';
-import { isCustomManifestUrl } from '../lib/url-state.js';
+import { isCustomManifestUrl, type SourceSpec } from '../lib/url-state.js';
 import type {
   DevPaneEntry,
   PaneRecord,
@@ -69,6 +72,22 @@ interface ActivationOptions {
   pluginState: PluginState;
   explicitPluginState?: boolean;
   pushHistory?: boolean;
+  /** Initial state of the "Remember approval" checkbox in SecurityGateModal (default `true`). */
+  defaultRemember?: boolean;
+  /** Whether to save a custom manifest URL to the persistent catalog on activation (default `true`). */
+  saveToCatalog?: boolean;
+}
+
+interface PendingManifestFetchTarget {
+  pluginParam: string;
+  pluginsList: RegistryPluginEntry[];
+  options?: {
+    overrideSource?: { ds: DataSource; rootId: string | null; selId: string | null };
+    settings?: SettingsValues;
+    pluginState?: PluginState;
+    pushHistory?: boolean;
+    fromUrl?: boolean;
+  };
 }
 
 interface RetryTarget {
@@ -90,6 +109,7 @@ interface UsePluginLifecycleOptions {
   layoutRef: MutableRefObject<WorkspaceLayout>;
   panesByIdRef: MutableRefObject<Record<PaneId, PaneRecord>>;
   dataSourceRef: MutableRefObject<DataSource | null>;
+  sourceSpecRef?: MutableRefObject<SourceSpec>;
   localeRef: MutableRefObject<StudioLocale>;
   effectiveThemeRef: MutableRefObject<ThemeMode>;
   rootPersonIdRef: MutableRefObject<string | null>;
@@ -114,7 +134,7 @@ interface UsePluginLifecycleOptions {
   }>;
   destroyDevPane: (paneId?: PaneId) => void;
   evictWarmPane: (key: string) => void;
-  evictUnapprovedPanes: () => PaneId[];
+  evictUnapprovedPanes: (datasetScope?: ApprovalDatasetScope) => PaneId[];
   setVisiblePaneWrapperForPane: (paneId: PaneId, targetWrapper: HTMLDivElement | null) => void;
   enforceWarmPoolLimit: () => void;
   waitForPaneContainer: (paneId: PaneId) => Promise<HTMLDivElement | null>;
@@ -146,11 +166,13 @@ export function usePluginLifecycle({
   layoutRef,
   panesByIdRef,
   dataSourceRef,
+  sourceSpecRef,
   localeRef,
   effectiveThemeRef,
   rootPersonIdRef,
   selectedPersonIdRef,
   registryPluginsRef,
+  allPluginsRef,
   registryLoadPromiseRef,
   settingsByPanePluginRef,
   lastPluginTargetByPaneRef,
@@ -185,6 +207,11 @@ export function usePluginLifecycle({
   const [approvals, setApprovals] = useState<PluginApprovalRecord[]>(() => loadApprovals());
   const [exportingByPane, setExportingByPane] = useState<Record<PaneId, ExportFormat | null>>({});
   const exportingPanesRef = useRef(new Map<PaneId, AbortController>());
+  const confirmedManifestUrlsRef = useRef(new Set<string>());
+  const pendingManifestFetchTargetsRef = useRef(new Map<PaneId, PendingManifestFetchTarget>());
+  const currentDatasetScope = useCallback((): ApprovalDatasetScope | undefined => {
+    return sourceSpecRef ? getApprovalDatasetScope(sourceSpecRef.current) : undefined;
+  }, [sourceSpecRef]);
   const cancelPaneExport = useCallback((paneId: PaneId) => {
     const operation = exportingPanesRef.current.get(paneId);
     if (!operation) return;
@@ -271,6 +298,7 @@ export function usePluginLifecycle({
           !hasPluginApproval(prevEntry.manifest, {
             identity: prevEntry.identity,
             isCustom: prevEntry.isCustom,
+            datasetScope: currentDatasetScope(),
           })
         ) {
           evictWarmPane(prevKey);
@@ -307,6 +335,7 @@ export function usePluginLifecycle({
           devModeUrl: null,
           paneState: 'ready',
           paneError: null,
+          pendingManifestFetchUrl: null,
           pluginState: restoredPluginState,
           settingsSchema: warm.settingsSchema,
           supportedExports: warm.supportedExports,
@@ -351,6 +380,7 @@ export function usePluginLifecycle({
         devModeUrl: null,
         paneState: 'booting',
         paneError: null,
+        pendingManifestFetchUrl: null,
         settingsSchema: null,
         supportedExports: [],
       }));
@@ -533,6 +563,7 @@ export function usePluginLifecycle({
       broadcastRootPerson,
       broadcastSelectedPerson,
       cancelPaneExport,
+      currentDatasetScope,
       navigationRevisionRef,
       readNavigation,
       windowOpener,
@@ -582,6 +613,7 @@ export function usePluginLifecycle({
         devModeUrl: localhostUrl,
         paneState: 'booting',
         paneError: null,
+        pendingManifestFetchUrl: null,
         settingsSchema: null,
         supportedExports: [],
       }));
@@ -746,9 +778,10 @@ export function usePluginLifecycle({
         activation: { manifest, options: { ...options, pushHistory: false } },
       });
       settingsByPanePluginRef.current[`${paneId}::${options.pluginParam}`] = options.settings;
-      if (isCustomManifestUrl(options.pluginParam)) {
+      if (isCustomManifestUrl(options.pluginParam) && options.saveToCatalog !== false) {
         upsertCustomPlugin(manifest, options.pluginParam);
       }
+      pendingManifestFetchTargetsRef.current.delete(paneId);
 
       if (options.pushHistory && dataSourceRef.current) {
         pendingHistoryPushRef.current = true;
@@ -757,6 +790,7 @@ export function usePluginLifecycle({
       updatePaneRecord(paneId, (rec) => ({
         ...rec,
         pluginParam: options.pluginParam,
+        pendingManifestFetchUrl: null,
         settings: options.settings,
         pluginState: options.pluginState,
       }));
@@ -810,9 +844,26 @@ export function usePluginLifecycle({
       if (overrideSource && overrideSource.navigationRevision === undefined) {
         overrideSource = { ...overrideSource, navigationRevision: navigationRevisionRef.current };
       }
+      const datasetScope = currentDatasetScope();
       if (
-        !hasPluginApproval(manifest, { identity: options.identity, isCustom: options.isCustom })
+        !hasPluginApproval(manifest, {
+          identity: options.identity,
+          isCustom: options.isCustom,
+          datasetScope,
+        })
       ) {
+        const ds = overrideSource?.ds ?? dataSourceRef.current;
+        const datasetLabel = ds?.getSourceInfo?.().label;
+        const normalizedTitle = manifest.title.trim().toLowerCase();
+        const curatedMatch = options.isCustom
+          ? registryPluginsRef.current.find(
+              (p) =>
+                p.curated &&
+                (p.id === manifest.id || p.title.trim().toLowerCase() === normalizedTitle),
+            )
+          : undefined;
+        const isDirectManifest =
+          !options.registryUrl && isCustomManifestUrl(options.manifestBaseUrl);
         setPendingGateQueue((prev) => [
           ...prev.filter((item) => item.targetPaneId !== paneId),
           {
@@ -823,6 +874,15 @@ export function usePluginLifecycle({
               identity: options.identity,
               isCustom: options.isCustom,
               ...(options.registryUrl ? { registryUrl: options.registryUrl } : {}),
+              ...(isDirectManifest ? { manifestUrl: options.manifestBaseUrl } : {}),
+              ...(curatedMatch
+                ? { collidesWithCurated: `${curatedMatch.title} (${curatedMatch.id})` }
+                : {}),
+              ...(datasetLabel ? { datasetLabel } : {}),
+              ...(datasetScope ? { datasetScope } : {}),
+              ...(options.defaultRemember !== undefined
+                ? { defaultRemember: options.defaultRemember }
+                : {}),
             },
             pluginParam: options.pluginParam,
             settings: options.settings,
@@ -837,7 +897,13 @@ export function usePluginLifecycle({
       setPendingGateQueue((prev) => prev.filter((item) => item.targetPaneId !== paneId));
       await activateApprovedPlugin(paneId, manifest, options, overrideSource);
     },
-    [activateApprovedPlugin, dataSourceRef, navigationRevisionRef],
+    [
+      activateApprovedPlugin,
+      currentDatasetScope,
+      dataSourceRef,
+      navigationRevisionRef,
+      registryPluginsRef,
+    ],
   );
 
   // Resolve a plugin param (registry ID or custom manifest URL) for a specific pane
@@ -851,6 +917,10 @@ export function usePluginLifecycle({
         settings?: SettingsValues;
         pluginState?: PluginState;
         pushHistory?: boolean;
+        /** Pause for user confirmation before contacting an unfamiliar cross-origin manifest URL. */
+        requireFetchConfirm?: boolean;
+        /** When true, default SecurityGateModal's "Remember" checkbox to unchecked. */
+        fromUrl?: boolean;
       },
     ) => {
       const resolveSeq = (resolveSeqByPaneRef.current.get(paneId) ?? 0) + 1;
@@ -875,15 +945,49 @@ export function usePluginLifecycle({
       const targetPluginState = options?.pluginState ?? null;
 
       if (isCustomManifestUrl(pluginParam)) {
+        pendingManifestFetchTargetsRef.current.delete(paneId);
         if (!isAllowedPluginUrl(pluginParam, { allowLocalHttp: allowLocalHttpNet })) {
           rememberFailure();
           updatePaneRecord(paneId, (rec) => ({
             ...rec,
             paneState: 'error',
             paneError: i18n.t('errUnsupportedManifestUrl', { lng: localeRef.current }),
+            pendingManifestFetchUrl: null,
           }));
           return;
         }
+        const isSavedCustom = allPluginsRef.current.some(
+          (p) => p.customManifestUrl === pluginParam,
+        );
+        if (
+          options?.requireFetchConfirm &&
+          !isSavedCustom &&
+          !isSameOriginUrl(pluginParam) &&
+          !confirmedManifestUrlsRef.current.has(pluginParam)
+        ) {
+          pendingManifestFetchTargetsRef.current.set(paneId, {
+            pluginParam,
+            pluginsList,
+            options: {
+              overrideSource: options.overrideSource,
+              settings: options.settings,
+              pluginState: options.pluginState,
+              pushHistory: options.pushHistory,
+              fromUrl: options.fromUrl,
+            },
+          });
+          updatePaneRecord(paneId, (rec) => ({
+            ...rec,
+            pluginParam,
+            paneState: 'idle',
+            paneError: null,
+            pendingManifestFetchUrl: pluginParam,
+          }));
+          return;
+        }
+        updatePaneRecord(paneId, (rec) =>
+          rec.pendingManifestFetchUrl ? { ...rec, pendingManifestFetchUrl: null } : rec,
+        );
         try {
           const manifest = await singletons.bundleLoader.fetchManifest(pluginParam);
           if (!isCurrent()) return;
@@ -912,6 +1016,8 @@ export function usePluginLifecycle({
               pluginState: targetPluginState,
               explicitPluginState: options?.pluginState !== undefined,
               pushHistory: options?.pushHistory,
+              defaultRemember: !options?.fromUrl,
+              saveToCatalog: isSavedCustom || !options?.fromUrl,
             },
             overrideSource,
           );
@@ -926,6 +1032,11 @@ export function usePluginLifecycle({
         }
         return;
       }
+
+      pendingManifestFetchTargetsRef.current.delete(paneId);
+      updatePaneRecord(paneId, (rec) =>
+        rec.pendingManifestFetchUrl ? { ...rec, pendingManifestFetchUrl: null } : rec,
+      );
 
       let effectivePlugins = pluginsList;
       if (effectivePlugins.length === 0 && registryLoadPromiseRef.current) {
@@ -963,11 +1074,13 @@ export function usePluginLifecycle({
           pluginState: targetPluginState,
           explicitPluginState: options?.pluginState !== undefined,
           pushHistory: options?.pushHistory,
+          defaultRemember: !options?.fromUrl,
         },
         overrideSource,
       );
     },
     [
+      allPluginsRef,
       allowLocalHttpNet,
       dataSourceRef,
       lastPluginTargetByPaneRef,
@@ -993,6 +1106,7 @@ export function usePluginLifecycle({
         PaneId,
         { pluginParam: string; settings?: SettingsValues; pluginState?: PluginState }
       >,
+      options?: { requireFetchConfirm?: boolean; fromUrl?: boolean },
     ) => {
       const visibleIds = getLeafPaneIds(layoutRef.current.root);
       const used: string[] = [];
@@ -1019,6 +1133,8 @@ export function usePluginLifecycle({
               explicit?.pluginState !== undefined
                 ? explicit.pluginState
                 : (existing?.pluginState ?? null),
+            requireFetchConfirm: options?.requireFetchConfirm,
+            fromUrl: options?.fromUrl,
           });
         }),
       );
@@ -1028,21 +1144,84 @@ export function usePluginLifecycle({
 
   const findPreApprovedFallbackPlugin = useCallback((): RegistryPluginEntry | undefined => {
     const plugins = registryPluginsRef.current;
+    const datasetScope = currentDatasetScope();
     const isApproved = (p: RegistryPluginEntry) =>
       hasPluginApproval(extractPluginManifest(p), {
         identity: pluginApprovalIdentity(p),
         isCustom: !p.curated,
+        datasetScope,
       });
     const topola = plugins.find((p) => p.id === 'topola-oaks');
     if (topola && isApproved(topola)) return topola;
     return plugins.find(isApproved);
-  }, [registryPluginsRef]);
+  }, [currentDatasetScope, registryPluginsRef]);
+
+  const fallbackOrReturnToLoader = useCallback(
+    (paneId: PaneId) => {
+      const hasSession = Boolean(getActiveSessionForPane(paneId));
+      if (hasSession) return;
+      // Only auto-fallback to a plugin that is already approved so canceling never re-opens SecurityGateModal in a loop.
+      const fallback = findPreApprovedFallbackPlugin();
+      if (dataSourceRef.current && fallback) {
+        void requestPluginActivationForPane(paneId, extractPluginManifest(fallback), {
+          manifestBaseUrl: fallback.manifestBaseUrl,
+          identity: pluginApprovalIdentity(fallback),
+          isCustom: !fallback.curated,
+          registryUrl: pluginRegistrySourceUrl(fallback),
+          pluginParam: fallback.id,
+          settings: settingsByPanePluginRef.current[`${paneId}::${fallback.id}`] ?? {},
+          pluginState: null,
+        });
+      } else if (!embed && !isStaticMode && getAllActivePaneSessions().length === 0) {
+        onBackToDataLoader();
+      }
+    },
+    [
+      dataSourceRef,
+      embed,
+      findPreApprovedFallbackPlugin,
+      getActiveSessionForPane,
+      getAllActivePaneSessions,
+      isStaticMode,
+      onBackToDataLoader,
+      requestPluginActivationForPane,
+      settingsByPanePluginRef,
+    ],
+  );
+
+  const handleConfirmManifestFetch = useCallback(
+    (paneId: PaneId) => {
+      const target = pendingManifestFetchTargetsRef.current.get(paneId);
+      pendingManifestFetchTargetsRef.current.delete(paneId);
+      if (!target) return;
+      confirmedManifestUrlsRef.current.add(target.pluginParam);
+      updatePaneRecord(paneId, (rec) => ({ ...rec, pendingManifestFetchUrl: null }));
+      void resolveAndRequestPluginForPane(paneId, target.pluginParam, target.pluginsList, {
+        ...target.options,
+        requireFetchConfirm: false,
+        fromUrl: target.options?.fromUrl ?? true,
+      });
+    },
+    [resolveAndRequestPluginForPane, updatePaneRecord],
+  );
+
+  const handleCancelManifestFetch = useCallback(
+    (paneId: PaneId) => {
+      pendingManifestFetchTargetsRef.current.delete(paneId);
+      updatePaneRecord(paneId, (rec) => ({ ...rec, pendingManifestFetchUrl: null }));
+      fallbackOrReturnToLoader(paneId);
+    },
+    [fallbackOrReturnToLoader, updatePaneRecord],
+  );
 
   const handleApproveGate = useCallback(
-    (req: PendingGateRequest) => {
+    (req: PendingGateRequest, options?: { remember: boolean }) => {
+      const remember = options?.remember ?? req.defaultRemember ?? true;
       const updated = recordPluginApproval(req.manifest, {
         identity: req.identity,
         isCustom: req.isCustom,
+        datasetScope: req.datasetScope,
+        persist: remember,
         ...(req.registryUrl ? { registryUrl: req.registryUrl } : {}),
       });
       setApprovals(updated);
@@ -1063,6 +1242,7 @@ export function usePluginLifecycle({
           pluginState: ctx.pluginState,
           explicitPluginState: ctx.explicitPluginState,
           pushHistory: true,
+          saveToCatalog: remember,
         },
         ctx.overrideSource,
       );
@@ -1074,37 +1254,8 @@ export function usePluginLifecycle({
     const ctx = pendingGateCtx;
     setPendingGateQueue((prev) => prev.slice(1));
     if (!ctx) return;
-    const paneId = ctx.targetPaneId;
-    const hasSession = Boolean(getActiveSessionForPane(paneId));
-    if (!hasSession) {
-      // Only auto-fallback to a plugin that is already approved so canceling never re-opens SecurityGateModal in a loop.
-      const fallback = findPreApprovedFallbackPlugin();
-      if (dataSourceRef.current && fallback) {
-        void requestPluginActivationForPane(paneId, extractPluginManifest(fallback), {
-          manifestBaseUrl: fallback.manifestBaseUrl,
-          identity: pluginApprovalIdentity(fallback),
-          isCustom: !fallback.curated,
-          registryUrl: pluginRegistrySourceUrl(fallback),
-          pluginParam: fallback.id,
-          settings: settingsByPanePluginRef.current[`${paneId}::${fallback.id}`] ?? {},
-          pluginState: null,
-        });
-      } else if (!embed && !isStaticMode && getAllActivePaneSessions().length === 0) {
-        onBackToDataLoader();
-      }
-    }
-  }, [
-    dataSourceRef,
-    embed,
-    findPreApprovedFallbackPlugin,
-    getActiveSessionForPane,
-    getAllActivePaneSessions,
-    isStaticMode,
-    onBackToDataLoader,
-    pendingGateCtx,
-    requestPluginActivationForPane,
-    settingsByPanePluginRef,
-  ]);
+    fallbackOrReturnToLoader(ctx.targetPaneId);
+  }, [fallbackOrReturnToLoader, pendingGateCtx]);
 
   const handleEvictRevokedActivePanes = useCallback(
     (evictedPaneIds: PaneId[]) => {
@@ -1148,17 +1299,17 @@ export function usePluginLifecycle({
   const handleRevokeApproval = useCallback(
     (key: string) => {
       setApprovals(revokePluginApproval(key));
-      const evicted = evictUnapprovedPanes();
+      const evicted = evictUnapprovedPanes(currentDatasetScope());
       handleEvictRevokedActivePanes(evicted);
     },
-    [evictUnapprovedPanes, handleEvictRevokedActivePanes],
+    [currentDatasetScope, evictUnapprovedPanes, handleEvictRevokedActivePanes],
   );
 
   const handleClearApprovals = useCallback(() => {
     setApprovals(clearAllPluginApprovals());
-    const evicted = evictUnapprovedPanes();
+    const evicted = evictUnapprovedPanes(currentDatasetScope());
     handleEvictRevokedActivePanes(evicted);
-  }, [evictUnapprovedPanes, handleEvictRevokedActivePanes]);
+  }, [currentDatasetScope, evictUnapprovedPanes, handleEvictRevokedActivePanes]);
 
   const handleExport = useCallback(
     async (paneId: PaneId, format: ExportFormat, options?: ExportOptions) => {
@@ -1277,6 +1428,8 @@ export function usePluginLifecycle({
     mountVisiblePanes,
     handleApproveGate,
     handleCancelGate,
+    handleConfirmManifestFetch,
+    handleCancelManifestFetch,
     handleRevokeApproval,
     handleClearApprovals,
     cancelPaneExport,

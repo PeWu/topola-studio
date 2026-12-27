@@ -10,7 +10,7 @@ import type { DataSource, PaneSession, PaneSessionState } from '@oaksjs/shell';
 import { useCallback, useRef, type MutableRefObject } from 'react';
 import type { PendingGateRequest } from '../components/SecurityGateModal.js';
 import type { StudioLocale } from '../i18n.js';
-import { hasPluginApproval } from '../lib/approvals.js';
+import { hasPluginApproval, type ApprovalDatasetScope } from '../lib/approvals.js';
 import {
   DEFAULT_SLOT_PLUGINS,
   getLeafPaneIds,
@@ -32,6 +32,7 @@ export interface PaneRecord {
   devModeUrl: string | null;
   paneState: PaneSessionState;
   paneError: string | null;
+  pendingManifestFetchUrl: string | null;
   settings: SettingsValues;
   pluginState: PluginState;
   settingsSchema: SettingsSchema | null;
@@ -105,6 +106,7 @@ export function createPaneRecord(
     devModeUrl: null,
     paneState: 'idle',
     paneError: null,
+    pendingManifestFetchUrl: null,
     settings,
     pluginState,
     settingsSchema: null,
@@ -223,21 +225,28 @@ export function usePanePool(layoutRef: MutableRefObject<WorkspaceLayout>) {
    * Evicts all warm panes (active AND inactive) whose plugin no longer has approval.
    * Returns the list of active `PaneId`s that were evicted so the caller can fall back cleanly.
    */
-  const evictUnapprovedPanes = useCallback((): PaneId[] => {
-    const evictedActivePaneIds: PaneId[] = [];
-    for (const [key, entry] of Array.from(panePoolRef.current.entries())) {
-      if (
-        !hasPluginApproval(entry.manifest, { identity: entry.identity, isCustom: entry.isCustom })
-      ) {
-        const wasActive = activePaneKeysRef.current.get(entry.paneId) === key;
-        evictWarmPane(key);
-        if (wasActive && !evictedActivePaneIds.includes(entry.paneId)) {
-          evictedActivePaneIds.push(entry.paneId);
+  const evictUnapprovedPanes = useCallback(
+    (datasetScope?: ApprovalDatasetScope): PaneId[] => {
+      const evictedActivePaneIds: PaneId[] = [];
+      for (const [key, entry] of Array.from(panePoolRef.current.entries())) {
+        if (
+          !hasPluginApproval(entry.manifest, {
+            identity: entry.identity,
+            isCustom: entry.isCustom,
+            datasetScope,
+          })
+        ) {
+          const wasActive = activePaneKeysRef.current.get(entry.paneId) === key;
+          evictWarmPane(key);
+          if (wasActive && !evictedActivePaneIds.includes(entry.paneId)) {
+            evictedActivePaneIds.push(entry.paneId);
+          }
         }
       }
-    }
-    return evictedActivePaneIds;
-  }, [evictWarmPane]);
+      return evictedActivePaneIds;
+    },
+    [evictWarmPane],
+  );
 
   const setVisiblePaneWrapperForPane = useCallback(
     (paneId: PaneId, targetWrapper: HTMLDivElement | null) => {

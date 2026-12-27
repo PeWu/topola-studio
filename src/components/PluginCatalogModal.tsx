@@ -40,7 +40,10 @@ interface Props {
   strictFrameSrc?: boolean;
 }
 
-const DEFAULT_STRICT_FRAME_SRC = import.meta.env.VITE_STRICT_FRAME_SRC === '1';
+const DEFAULT_STRICT_FRAME_SRC =
+  typeof __OAKS_STRICT_FRAME_SRC__ !== 'undefined'
+    ? __OAKS_STRICT_FRAME_SRC__
+    : import.meta.env.VITE_STRICT_FRAME_SRC === '1';
 
 /** Dialog for browsing registry plugins, loading custom OAKS manifest URLs, and connecting localhost dev mode. */
 export function PluginCatalogModal({
