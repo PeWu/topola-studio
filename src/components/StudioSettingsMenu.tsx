@@ -19,6 +19,7 @@ import type { PluginApprovalRecord } from '../lib/approvals.js';
 import type { PresetLayoutId } from '../lib/layout.js';
 import { GITHUB_REPO_URL } from '../lib/links.js';
 import type { StudioTheme } from '../lib/theme.js';
+import { LocaleFlag } from './LocaleFlag.js';
 
 interface Props {
   onLocaleChange: (locale: StudioLocale) => void;
@@ -90,7 +91,8 @@ export function StudioSettingsMenu({
                   <Languages className="h-3.5 w-3.5 shrink-0" />
                   <span>{t('languageLabel')}</span>
                 </span>
-                <span className="flex items-center gap-1 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                <span className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                  <LocaleFlag locale={locale} />
                   <span>{LOCALE_LABELS[locale]}</span>
                   <ChevronRight className="h-3.5 w-3.5 shrink-0" />
                 </span>
@@ -101,7 +103,7 @@ export function StudioSettingsMenu({
                   alignOffset={-4}
                   collisionPadding={8}
                   data-testid="locale-submenu-content"
-                  className="z-50 max-h-[min(18rem,var(--radix-dropdown-menu-content-available-height))] w-44 overflow-y-auto rounded-xl border border-slate-200 bg-white p-1.5 shadow-xl dark:border-slate-700 dark:bg-slate-900"
+                  className="z-50 max-h-[min(18rem,var(--radix-dropdown-menu-content-available-height))] w-48 overflow-y-auto rounded-xl border border-slate-200 bg-white p-1.5 shadow-xl dark:border-slate-700 dark:bg-slate-900"
                 >
                   <DropdownMenu.RadioGroup
                     value={locale}
@@ -119,7 +121,10 @@ export function StudioSettingsMenu({
                             : 'text-slate-700 dark:text-slate-200'
                         }`}
                       >
-                        <span className="truncate">{LOCALE_LABELS[code]}</span>
+                        <span className="flex min-w-0 items-center gap-2">
+                          <LocaleFlag locale={code} />
+                          <span className="truncate">{LOCALE_LABELS[code]}</span>
+                        </span>
                         <DropdownMenu.ItemIndicator>
                           <Check className="h-3.5 w-3.5 shrink-0" />
                         </DropdownMenu.ItemIndicator>
