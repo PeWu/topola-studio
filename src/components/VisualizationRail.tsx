@@ -154,8 +154,11 @@ export const MobileVisualizationBar = memo(function MobileVisualizationBar({
                     })}
                   </span>
                 )}
-                {plugin.customManifestUrl && (
-                  <span className="rounded bg-purple-100 px-1 py-0.5 text-[9px] font-semibold text-purple-800 dark:bg-purple-900/60 dark:text-purple-200">
+                {!plugin.curated && (
+                  <span
+                    data-testid={`mobile-rail-custom-badge-${plugin.id}`}
+                    className="rounded bg-purple-100 px-1 py-0.5 text-[9px] font-semibold text-purple-800 dark:bg-purple-900/60 dark:text-purple-200"
+                  >
                     {t('badgeCustomShort')}
                   </span>
                 )}
@@ -419,8 +422,11 @@ export const VisualizationRail = memo(function VisualizationRail({
                     </div>
                   )}
                   <div className="absolute top-1.5 left-1.5 flex items-center gap-1">
-                    {isCustomUrl && (
-                      <span className="rounded-full bg-purple-100/95 px-1.5 py-0.5 text-[9px] font-semibold text-purple-800 shadow-2xs">
+                    {!plugin.curated && (
+                      <span
+                        data-testid={`rail-custom-badge-${plugin.id}`}
+                        className="rounded-full bg-purple-100/95 px-1.5 py-0.5 text-[9px] font-semibold text-purple-800 shadow-2xs"
+                      >
                         {t('badgeCustomShort')}
                       </span>
                     )}

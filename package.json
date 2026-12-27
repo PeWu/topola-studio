@@ -13,7 +13,7 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "build:gh-pages": "VITE_BASE_URL=./ VITE_STRICT_FRAME_SRC=1 pnpm build",
-    "build:offline": "pnpm bundle:plugins && VITE_BASE_URL=./ VITE_STRICT_FRAME_SRC=1 VITE_REGISTRY_URL=./plugins/registry.json pnpm build",
+    "build:offline": "pnpm bundle:plugins && VITE_BASE_URL=./ VITE_STRICT_FRAME_SRC=1 VITE_REGISTRY_URL=./plugins/registry.json VITE_ALLOW_REGISTRY_OVERRIDE=0 pnpm build",
     "build:wikitree": "VITE_BASE_URL=./ VITE_STRICT_FRAME_SRC=1 pnpm build",
     "bundle:plugins": "node scripts/bundle-plugins.mjs",
     "deploy-wikitree": "./deploy-wikitree.sh",

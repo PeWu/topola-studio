@@ -267,6 +267,14 @@ export function StudioSettingsMenu({
                       <div className="mt-0.5 truncate font-mono text-[10px] text-slate-500 dark:text-slate-400">
                         {t('gateFieldSha256')}: {rec.sha256.slice(0, 16)}…
                       </div>
+                      {rec.registryUrl && (
+                        <div
+                          title={rec.registryUrl}
+                          className="mt-0.5 truncate font-mono text-[10px] text-slate-500 dark:text-slate-400"
+                        >
+                          {t('approvalRegistryLabel')}: {rec.registryUrl}
+                        </div>
+                      )}
                     </div>
                   ))}
                 </div>

@@ -25,7 +25,7 @@ pnpm test:e2e         # Run Playwright end-to-end tests (requires a build in dis
 pnpm format:check     # Verify Prettier formatting
 ```
 
-By default, Topola Studio loads plugins from https://pewu.github.io/oaks-registry/registry.json. Override the registry feed during local development with `VITE_REGISTRY_URL=<url>` or via the `?registry=<url>` query parameter.
+By default, Topola Studio loads plugins from https://pewu.github.io/oaks-registry/registry.json. Override the registry feed during local development with `VITE_REGISTRY_URL=<url>` or via the `?registry=<url>` query parameter. To disable `?registry=` overrides in a deployment, set `VITE_ALLOW_REGISTRY_OVERRIDE=0` at build time (or `ALLOW_REGISTRY_OVERRIDE=0` at runtime in Docker); overrides are disabled automatically in offline (`pnpm build:offline` / `BUNDLE_PLUGINS=1`) and single-tree (`STATIC_URL`) builds.
 
 ## Building Visualization Plugins
 

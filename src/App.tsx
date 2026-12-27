@@ -69,6 +69,7 @@ export function App() {
         theme={ws.theme}
         approvals={ws.approvals}
         activeDevPane={ws.activeDevPane}
+        customRegistryUrl={ws.activeCustomRegistryUrl}
         showWikiTreeProxyBanner={
           !ws.embed &&
           ws.hasData &&
@@ -77,6 +78,7 @@ export function App() {
           !ws.dismissedWikiTreeProxyBanner
         }
         onDisconnectDevPane={ws.handleDisconnectDevPane}
+        onResetRegistry={ws.handleResetRegistry}
         onBrandHomeClick={ws.handleBrandHomeClick}
         onSwitchSource={ws.handleSwitchSourceDirect}
         onOpenDataLoader={ws.handleOpenDataLoader}

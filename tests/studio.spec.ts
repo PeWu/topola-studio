@@ -1146,6 +1146,8 @@ test('broken registry error boundary Reload button retries and recovers when reg
   });
 
   await page.goto(`/?registry=${encodeURIComponent(testRegistryUrl)}`);
+  await expect(page.getByTestId('custom-registry-banner')).toBeVisible();
+  await expect(page.getByTestId('custom-registry-banner')).toContainText(testRegistryUrl);
   await expect(page.getByTestId('pane-error-boundary')).toBeVisible();
 
   failRegistry = false;
@@ -1153,11 +1155,19 @@ test('broken registry error boundary Reload button retries and recovers when reg
   await expect(page.getByTestId('pane-error-boundary')).toHaveCount(0);
   await expect(page.getByTestId('data-loader-panel')).toBeVisible();
   await expect(page.getByTestId('rail-plugin-custom-ref-plugin')).toBeVisible();
+  await expect(page.getByTestId('rail-custom-badge-custom-ref-plugin')).toBeVisible();
 
   // Even though the overridden ?registry= feed claims curated: true and networkAccess: [],
-  // launching a dataset must still enforce SecurityGateModal.
+  // launching a dataset must still enforce SecurityGateModal and display the registry URL.
   await page.getByTestId('preset-dataset-demo').click();
   await expect(page.getByTestId('security-gate-modal')).toBeVisible();
+  await expect(page.getByTestId('gate-registry-url')).toHaveText(testRegistryUrl);
+
+  // Clicking the reset button removes ?registry= and returns to the default registry.
+  await page.getByTestId('gate-cancel-btn').click();
+  await page.getByTestId('btn-reset-registry').click();
+  await expect(page).not.toHaveURL(/registry=/);
+  await expect(page.getByTestId('custom-registry-banner')).toHaveCount(0);
 });
 
 test('rejects empty/0-person GEDCOM, deduplicates re-uploaded filenames, and skips CORS proxy offer on HTTP 500', async ({

@@ -269,4 +269,32 @@ describe('plugin lifecycle', () => {
     expect(shell.download).toHaveBeenCalledOnce();
     expect(h.toast.mock.calls.every(([message]) => message === null)).toBe(true);
   });
+
+  it('rejects disallowed bundleUrl schemes before fetching the bundle', async () => {
+    const h = harness();
+    const manifestUrl = 'https://example.com/bad/manifest.json';
+    h.fetchManifest.mockResolvedValueOnce({
+      ...plugins[0]!,
+      bundleUrl: 'data:text/javascript,alert(1)',
+    });
+    await h.api.resolveAndRequestPluginForPane(pane, manifestUrl, plugins);
+    expect(h.record().paneState).toBe('error');
+    expect(h.record().paneError).toMatch(/bundle URLs must use HTTPS/i);
+    expect(h.load).not.toHaveBeenCalled();
+
+    const badBundle = { ...plugins[0]!, bundleUrl: 'http://evil.example/bundle.js' };
+    await h.api.mountVerifiedPluginForPane(
+      pane,
+      badBundle,
+      'https://example.com/reg.json',
+      h.dataSourceRef.current,
+      'root',
+      'root',
+      {},
+      null,
+      { pluginParam: badBundle.id, identity: badBundle.id, isCustom: false },
+    );
+    expect(h.record().paneState).toBe('error');
+    expect(h.load).not.toHaveBeenCalled();
+  });
 });

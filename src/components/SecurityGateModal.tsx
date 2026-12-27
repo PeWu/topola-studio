@@ -10,6 +10,8 @@ export interface PendingGateRequest {
   manifestBaseUrl: string;
   identity: string;
   isCustom: boolean;
+  /** Originating registry URL when the plugin came from a non-curated registry feed. */
+  registryUrl?: string;
 }
 
 interface Props {
@@ -81,6 +83,19 @@ export function SecurityGateModal({ pending, onApprove, onCancel }: Props) {
                   ({manifest.id})
                 </span>
               </div>
+              {pending.registryUrl && (
+                <div className="break-all">
+                  <span className="font-semibold text-slate-500 dark:text-slate-400">
+                    {t('gateFieldRegistryUrl')}:{' '}
+                  </span>
+                  <code
+                    className="font-mono text-slate-800 dark:text-slate-200"
+                    data-testid="gate-registry-url"
+                  >
+                    {pending.registryUrl}
+                  </code>
+                </div>
+              )}
               <div className="break-all">
                 <span className="font-semibold text-slate-500 dark:text-slate-400">
                   {t('gateFieldBundleUrl')}:{' '}

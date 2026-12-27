@@ -12,6 +12,7 @@ import {
   Printer,
   RefreshCw,
   Share2,
+  ShieldAlert,
   X,
 } from 'lucide-react';
 import { memo } from 'react';
@@ -67,8 +68,10 @@ interface StudioTopBarProps {
   theme: StudioTheme;
   approvals: PluginApprovalRecord[];
   activeDevPane: { paneId: PaneId; slotNumber: number; url: string } | null;
+  customRegistryUrl?: string | null;
   showWikiTreeProxyBanner: boolean;
   onDisconnectDevPane: (paneId: PaneId) => void;
+  onResetRegistry?: () => void;
   onBrandHomeClick: () => void;
   onSwitchSource: (spec: SourceSpec) => void;
   onOpenDataLoader: () => void;
@@ -126,8 +129,10 @@ export const StudioTopBar = memo(function StudioTopBar({
   theme,
   approvals,
   activeDevPane,
+  customRegistryUrl = null,
   showWikiTreeProxyBanner,
   onDisconnectDevPane,
+  onResetRegistry,
   onBrandHomeClick,
   onSwitchSource,
   onOpenDataLoader,
@@ -180,6 +185,33 @@ export const StudioTopBar = memo(function StudioTopBar({
           >
             {t('devModeDisconnectBtn')}
           </button>
+        </div>
+      )}
+
+      {/* Custom Registry Banner (non-dismissible so untrusted ?registry= overrides are always visible) */}
+      {customRegistryUrl && (
+        <div
+          data-testid="custom-registry-banner"
+          role="status"
+          className="flex flex-wrap items-center justify-between gap-2 border-b border-amber-300 bg-amber-100 px-3 py-1.5 text-xs font-semibold text-amber-950 sm:gap-3 sm:px-4 dark:border-amber-800 dark:bg-amber-950/90 dark:text-amber-100"
+        >
+          <div className="flex min-w-0 flex-1 items-center gap-2">
+            <ShieldAlert className="h-4 w-4 shrink-0 text-amber-700 dark:text-amber-400" />
+            <span className="min-w-0 break-all">
+              {t('customRegistryBanner')}{' '}
+              <code className="font-mono font-semibold">{customRegistryUrl}</code>
+            </span>
+          </div>
+          {onResetRegistry && (
+            <button
+              type="button"
+              data-testid="btn-reset-registry"
+              onClick={onResetRegistry}
+              className="shrink-0 rounded bg-amber-900 px-2.5 py-0.5 text-amber-50 hover:bg-amber-800 focus-visible:ring-2 focus-visible:ring-amber-900 focus-visible:outline-none dark:bg-amber-200 dark:text-amber-950 dark:hover:bg-amber-100"
+            >
+              {t('customRegistryResetBtn')}
+            </button>
+          )}
         </div>
       )}
 

@@ -42,7 +42,10 @@ import {
 } from '../lib/layout.js';
 import {
   extractPluginManifest,
+  isAllowedBundleUrl,
   isAllowedPluginUrl,
+  pluginApprovalIdentity,
+  pluginRegistrySourceUrl,
   saveCustomPlugins,
   type RegistryPluginEntry,
 } from '../lib/registry.js';
@@ -60,6 +63,7 @@ interface ActivationOptions {
   manifestBaseUrl: string;
   identity: string;
   isCustom: boolean;
+  registryUrl?: string;
   pluginParam: string;
   settings: SettingsValues;
   pluginState: PluginState;
@@ -361,6 +365,13 @@ export function usePluginLifecycle({
         wasBundleCached = false;
       }
       try {
+        if (
+          !isAllowedBundleUrl(manifest.bundleUrl, manifestBaseUrl, {
+            allowLocalHttp: allowLocalHttpNet,
+          })
+        ) {
+          throw new Error(i18n.t('errUnsupportedBundleUrl', { lng: localeRef.current }));
+        }
         const verified = await singletons.bundleLoader.loadVerifiedBundle(
           manifest,
           manifestBaseUrl,
@@ -811,6 +822,7 @@ export function usePluginLifecycle({
               manifestBaseUrl: options.manifestBaseUrl,
               identity: options.identity,
               isCustom: options.isCustom,
+              ...(options.registryUrl ? { registryUrl: options.registryUrl } : {}),
             },
             pluginParam: options.pluginParam,
             settings: options.settings,
@@ -875,6 +887,19 @@ export function usePluginLifecycle({
         try {
           const manifest = await singletons.bundleLoader.fetchManifest(pluginParam);
           if (!isCurrent()) return;
+          if (
+            !isAllowedBundleUrl(manifest.bundleUrl, pluginParam, {
+              allowLocalHttp: allowLocalHttpNet,
+            })
+          ) {
+            rememberFailure();
+            updatePaneRecord(paneId, (rec) => ({
+              ...rec,
+              paneState: 'error',
+              paneError: i18n.t('errUnsupportedBundleUrl', { lng: localeRef.current }),
+            }));
+            return;
+          }
           await requestPluginActivationForPane(
             paneId,
             manifest,
@@ -930,8 +955,9 @@ export function usePluginLifecycle({
         extractPluginManifest(found),
         {
           manifestBaseUrl: found.manifestBaseUrl,
-          identity: found.id,
+          identity: pluginApprovalIdentity(found),
           isCustom: !found.curated,
+          registryUrl: pluginRegistrySourceUrl(found),
           pluginParam: found.id,
           settings: targetSettings,
           pluginState: targetPluginState,
@@ -1003,7 +1029,10 @@ export function usePluginLifecycle({
   const findPreApprovedFallbackPlugin = useCallback((): RegistryPluginEntry | undefined => {
     const plugins = registryPluginsRef.current;
     const isApproved = (p: RegistryPluginEntry) =>
-      hasPluginApproval(extractPluginManifest(p), { identity: p.id, isCustom: !p.curated });
+      hasPluginApproval(extractPluginManifest(p), {
+        identity: pluginApprovalIdentity(p),
+        isCustom: !p.curated,
+      });
     const topola = plugins.find((p) => p.id === 'topola-oaks');
     if (topola && isApproved(topola)) return topola;
     return plugins.find(isApproved);
@@ -1014,6 +1043,7 @@ export function usePluginLifecycle({
       const updated = recordPluginApproval(req.manifest, {
         identity: req.identity,
         isCustom: req.isCustom,
+        ...(req.registryUrl ? { registryUrl: req.registryUrl } : {}),
       });
       setApprovals(updated);
       const ctx = pendingGateCtx;
@@ -1027,6 +1057,7 @@ export function usePluginLifecycle({
           manifestBaseUrl: req.manifestBaseUrl,
           identity: req.identity,
           isCustom: req.isCustom,
+          ...(req.registryUrl ? { registryUrl: req.registryUrl } : {}),
           pluginParam: ctx.pluginParam,
           settings: ctx.settings,
           pluginState: ctx.pluginState,
@@ -1051,8 +1082,9 @@ export function usePluginLifecycle({
       if (dataSourceRef.current && fallback) {
         void requestPluginActivationForPane(paneId, extractPluginManifest(fallback), {
           manifestBaseUrl: fallback.manifestBaseUrl,
-          identity: fallback.id,
+          identity: pluginApprovalIdentity(fallback),
           isCustom: !fallback.curated,
+          registryUrl: pluginRegistrySourceUrl(fallback),
           pluginParam: fallback.id,
           settings: settingsByPanePluginRef.current[`${paneId}::${fallback.id}`] ?? {},
           pluginState: null,
@@ -1092,8 +1124,9 @@ export function usePluginLifecycle({
         if (dataSourceRef.current && fallback) {
           void requestPluginActivationForPane(paneId, extractPluginManifest(fallback), {
             manifestBaseUrl: fallback.manifestBaseUrl,
-            identity: fallback.id,
+            identity: pluginApprovalIdentity(fallback),
             isCustom: !fallback.curated,
+            registryUrl: pluginRegistrySourceUrl(fallback),
             pluginParam: fallback.id,
             settings: settingsByPanePluginRef.current[`${paneId}::${fallback.id}`] ?? {},
             pluginState: null,

@@ -9,9 +9,17 @@ import {
 } from '../approvals.js';
 import {
   getConfiguredRegistryUrl,
+  getCustomRegistryDisplayUrl,
+  isAllowedBundleUrl,
   isAllowedPluginUrl,
+  isRegistryOverrideAllowed,
   loadPluginRegistry,
   loadSavedCustomPlugins,
+  MAX_REGISTRY_BYTES,
+  MAX_REGISTRY_PLUGINS,
+  pluginApprovalIdentity,
+  pluginRegistrySourceUrl,
+  RegistryTooLargeError,
   resolvePluginAssetUrl,
   resolvePluginPreviewUrl,
 } from '../registry.js';
@@ -277,6 +285,215 @@ describe('security, registry, approvals, and static URL resolution', () => {
         });
       }
     });
+
+    it('fetches registries with credentials: omit and sets isCustom flag', async () => {
+      const fetchMock = vi.fn().mockResolvedValue({
+        ok: true,
+        json: async () => ({ plugins: [] }),
+      });
+      globalThis.fetch = fetchMock as unknown as typeof fetch;
+
+      const custom = await loadPluginRegistry('https://custom.example/registry.json');
+      expect(custom.isCustom).toBe(true);
+      expect(fetchMock).toHaveBeenCalledWith(
+        'https://custom.example/registry.json',
+        expect.objectContaining({ credentials: 'omit' }),
+      );
+
+      const trusted = await loadPluginRegistry(
+        'https://pewu.github.io/oaks-registry/registry.json',
+      );
+      expect(trusted.isCustom).toBe(false);
+    });
+
+    it('ignores overrideUrl when allowRegistryOverride is false', async () => {
+      const fetchMock = vi.fn().mockResolvedValue({
+        ok: true,
+        json: async () => ({ plugins: [] }),
+      });
+      globalThis.fetch = fetchMock as unknown as typeof fetch;
+
+      const loaded = await loadPluginRegistry('https://attacker.example/registry.json', {
+        allowRegistryOverride: false,
+      });
+      expect(loaded.registryUrl).toBe('https://pewu.github.io/oaks-registry/registry.json');
+      expect(loaded.isCustom).toBe(false);
+    });
+
+    it('evaluates isRegistryOverrideAllowed from meta tag, static mode, and default', () => {
+      const origDocument = globalThis.document;
+      try {
+        Object.defineProperty(globalThis, 'document', {
+          configurable: true,
+          writable: true,
+          value: { querySelector: () => null },
+        });
+        expect(isRegistryOverrideAllowed()).toBe(true);
+        expect(isRegistryOverrideAllowed({ isStaticMode: true })).toBe(false);
+
+        Object.defineProperty(globalThis, 'document', {
+          configurable: true,
+          writable: true,
+          value: {
+            querySelector: (sel: string) =>
+              sel === 'meta[name="topola-allow-registry-override"]'
+                ? { getAttribute: () => '{{ env `ALLOW_REGISTRY_OVERRIDE` | html }}' }
+                : null,
+          },
+        });
+        expect(isRegistryOverrideAllowed()).toBe(true);
+
+        Object.defineProperty(globalThis, 'document', {
+          configurable: true,
+          writable: true,
+          value: {
+            querySelector: (sel: string) =>
+              sel === 'meta[name="topola-allow-registry-override"]'
+                ? { getAttribute: () => '0' }
+                : null,
+          },
+        });
+        expect(isRegistryOverrideAllowed()).toBe(false);
+
+        Object.defineProperty(globalThis, 'document', {
+          configurable: true,
+          writable: true,
+          value: {
+            querySelector: (sel: string) =>
+              sel === 'meta[name="topola-allow-registry-override"]'
+                ? { getAttribute: () => '1' }
+                : null,
+          },
+        });
+        expect(isRegistryOverrideAllowed({ isStaticMode: true })).toBe(true);
+      } finally {
+        Object.defineProperty(globalThis, 'document', {
+          configurable: true,
+          writable: true,
+          value: origDocument,
+        });
+      }
+    });
+
+    it('computes getCustomRegistryDisplayUrl relative to the default registry', () => {
+      expect(getCustomRegistryDisplayUrl(undefined)).toBeNull();
+      expect(getCustomRegistryDisplayUrl('   ')).toBeNull();
+      expect(
+        getCustomRegistryDisplayUrl('https://pewu.github.io/oaks-registry/registry.json'),
+      ).toBeNull();
+      expect(getCustomRegistryDisplayUrl('https://custom.example/reg.json')).toBe(
+        'https://custom.example/reg.json',
+      );
+      expect(getCustomRegistryDisplayUrl('./local-reg.json')).toBe(
+        'https://pewu.github.io/topola-studio/local-reg.json',
+      );
+    });
+
+    it('rejects oversized registries by Content-Length and streamed body', async () => {
+      const cancel = vi.fn().mockResolvedValue(undefined);
+      globalThis.fetch = vi.fn().mockResolvedValue({
+        ok: true,
+        headers: new Headers({ 'content-length': String(MAX_REGISTRY_BYTES + 1) }),
+        body: { cancel },
+      }) as unknown as typeof fetch;
+
+      await expect(loadPluginRegistry('https://big.example/reg.json')).rejects.toBeInstanceOf(
+        RegistryTooLargeError,
+      );
+      expect(cancel).toHaveBeenCalled();
+
+      const chunk = new Uint8Array(MAX_REGISTRY_BYTES / 2 + 10);
+      let reads = 0;
+      const readerCancel = vi.fn().mockResolvedValue(undefined);
+      const releaseLock = vi.fn();
+      globalThis.fetch = vi.fn().mockResolvedValue({
+        ok: true,
+        headers: new Headers(),
+        body: {
+          getReader: () => ({
+            read: async () => (reads++ < 2 ? { done: false, value: chunk } : { done: true }),
+            cancel: readerCancel,
+            releaseLock,
+          }),
+        },
+      }) as unknown as typeof fetch;
+
+      await expect(loadPluginRegistry('https://stream.example/reg.json')).rejects.toBeInstanceOf(
+        RegistryTooLargeError,
+      );
+      expect(readerCancel).toHaveBeenCalled();
+      expect(releaseLock).toHaveBeenCalled();
+    });
+
+    it('truncates registries above MAX_REGISTRY_PLUGINS and deduplicates plugin IDs', async () => {
+      vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const many = Array.from({ length: MAX_REGISTRY_PLUGINS + 10 }, (_, i) =>
+        makeManifest({ id: `plugin-${String(i).padStart(3, '0')}`, title: `Plugin ${i}` }),
+      );
+      globalThis.fetch = vi.fn().mockResolvedValue({
+        ok: true,
+        json: async () => ({ plugins: many }),
+      }) as unknown as typeof fetch;
+      const truncated = await loadPluginRegistry('https://many.example/reg.json');
+      expect(truncated.plugins).toHaveLength(MAX_REGISTRY_PLUGINS);
+
+      globalThis.fetch = vi.fn().mockResolvedValue({
+        ok: true,
+        json: async () => ({
+          plugins: [
+            makeManifest({ id: 'dup-plugin', title: 'First' }),
+            makeManifest({ id: 'dup-plugin', title: 'Second' }),
+          ],
+        }),
+      }) as unknown as typeof fetch;
+      const deduped = await loadPluginRegistry('https://dup.example/reg.json');
+      expect(deduped.plugins).toHaveLength(1);
+      expect(deduped.plugins[0]!.title).toBe('First');
+    });
+
+    it('validates resolved bundleUrl and skips registry entries with disallowed bundle URLs', async () => {
+      vi.spyOn(console, 'warn').mockImplementation(() => {});
+      expect(
+        isAllowedBundleUrl('./plugin.js', 'https://example.org/reg.json', {
+          allowLocalHttp: false,
+        }),
+      ).toBe(true);
+      expect(
+        isAllowedBundleUrl('data:text/javascript,alert(1)', 'https://example.org/reg.json', {
+          allowLocalHttp: true,
+        }),
+      ).toBe(false);
+      expect(
+        isAllowedBundleUrl('http://evil.example/p.js', 'https://example.org/reg.json', {
+          allowLocalHttp: true,
+        }),
+      ).toBe(false);
+      expect(
+        isAllowedBundleUrl('http://127.0.0.1:4173/p.js', 'https://example.org/reg.json', {
+          allowLocalHttp: false,
+        }),
+      ).toBe(false);
+      expect(
+        isAllowedBundleUrl('http://127.0.0.1:4173/p.js', 'https://example.org/reg.json', {
+          allowLocalHttp: true,
+        }),
+      ).toBe(true);
+
+      globalThis.fetch = vi.fn().mockResolvedValue({
+        ok: true,
+        json: async () => ({
+          plugins: [
+            makeManifest({ id: 'bad-data', bundleUrl: 'data:text/javascript,1' }),
+            makeManifest({ id: 'bad-http', bundleUrl: 'http://evil.example/bundle.js' }),
+            makeManifest({ id: 'good-https', bundleUrl: 'https://cdn.example/bundle.js' }),
+          ],
+        }),
+      }) as unknown as typeof fetch;
+      const loaded = await loadPluginRegistry('https://reg.example/reg.json', {
+        allowLocalHttpNetworkAccess: false,
+      });
+      expect(loaded.plugins.map((p) => p.id)).toEqual(['good-https']);
+    });
   });
 
   describe('resolveGedcomUrl', () => {
@@ -325,6 +542,68 @@ describe('security, registry, approvals, and static URL resolution', () => {
 
       recordPluginApproval(m1, { identity: 'custom', isCustom: true });
       expect(clearAllPluginApprovals()).toHaveLength(0);
+    });
+
+    it('scopes approval identity for untrusted registries and persists registryUrl', () => {
+      const curatedEntry = {
+        ...makeManifest({ id: 'topola-oaks', networkAccess: ['https://api.example'] }),
+        curated: true,
+        manifestBaseUrl: 'https://pewu.github.io/oaks-registry/registry.json',
+      };
+      const evilEntry = {
+        ...makeManifest({
+          id: 'topola-oaks',
+          bundleUrl: './evil.js',
+          networkAccess: ['https://api.example'],
+        }),
+        curated: false,
+        manifestBaseUrl: 'https://evil.example/registry.json',
+      };
+      const evilRedirectedBundle = {
+        ...evilEntry,
+        bundleUrl: 'https://other.example/evil.js',
+      };
+      const directCustom = {
+        ...evilEntry,
+        manifestBaseUrl: 'https://dev.example/manifest.json',
+        customManifestUrl: 'https://dev.example/manifest.json',
+      };
+
+      expect(pluginApprovalIdentity(curatedEntry)).toBe('topola-oaks');
+      expect(pluginRegistrySourceUrl(curatedEntry)).toBeUndefined();
+      expect(pluginApprovalIdentity(directCustom)).toBe('https://dev.example/manifest.json');
+      expect(pluginRegistrySourceUrl(directCustom)).toBeUndefined();
+      expect(pluginRegistrySourceUrl(evilEntry)).toBe('https://evil.example/registry.json');
+      expect(pluginApprovalIdentity(evilEntry)).not.toBe('topola-oaks');
+      expect(pluginApprovalIdentity(evilEntry)).not.toBe(
+        pluginApprovalIdentity(evilRedirectedBundle),
+      );
+
+      recordPluginApproval(curatedEntry, {
+        identity: pluginApprovalIdentity(curatedEntry),
+        isCustom: false,
+      });
+      // Approval for curated network plugin must NOT authorize the spoofed untrusted-registry entry
+      expect(
+        hasPluginApproval(evilEntry, {
+          identity: pluginApprovalIdentity(evilEntry),
+          isCustom: true,
+        }),
+      ).toBe(false);
+
+      const saved = recordPluginApproval(evilEntry, {
+        identity: pluginApprovalIdentity(evilEntry),
+        isCustom: true,
+        registryUrl: pluginRegistrySourceUrl(evilEntry),
+      });
+      expect(saved[0]!.registryUrl).toBe('https://evil.example/registry.json');
+      expect(loadApprovals()[0]!.registryUrl).toBe('https://evil.example/registry.json');
+      expect(
+        hasPluginApproval(evilRedirectedBundle, {
+          identity: pluginApprovalIdentity(evilRedirectedBundle),
+          isCustom: true,
+        }),
+      ).toBe(false);
     });
 
     it('isolates approvals and WikiTree user metadata to sessionStorage on apps.wikitree.com', () => {

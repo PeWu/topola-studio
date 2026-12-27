@@ -27,10 +27,15 @@ import {
 } from '../lib/layout.js';
 import {
   extractPluginManifest,
+  getCustomRegistryDisplayUrl,
+  isRegistryOverrideAllowed,
   loadPluginRegistry,
   loadSavedCustomPlugins,
+  pluginApprovalIdentity,
   pluginEntryKey,
+  pluginRegistrySourceUrl,
   RegistryFetchError,
+  RegistryTooLargeError,
   RegistryUrlProtocolError,
   saveCustomPlugins,
   type RegistryPluginEntry,
@@ -138,7 +143,17 @@ export function useWorkspaceController() {
   const [selectedPersonId, setSelectedPersonId] = useState<string | null>(
     initialUrl.selectedPersonId,
   );
-  const [registryUrlParam] = useState<string | undefined>(initialUrl.registryUrl);
+  const allowRegistryOverride = useMemo(
+    () => isRegistryOverrideAllowed({ isStaticMode }),
+    [isStaticMode],
+  );
+  const [registryUrlParam] = useState<string | undefined>(() =>
+    allowRegistryOverride ? initialUrl.registryUrl : undefined,
+  );
+  const activeCustomRegistryUrl = useMemo(
+    () => getCustomRegistryDisplayUrl(registryUrlParam),
+    [registryUrlParam],
+  );
 
   const [registryPlugins, setRegistryPlugins] = useState<RegistryPluginEntry[]>([]);
   const [customPlugins, setCustomPlugins] = useState<RegistryPluginEntry[]>(() =>
@@ -562,6 +577,7 @@ export function useWorkspaceController() {
       try {
         const loadPromise = loadPluginRegistry(registryUrlParam, {
           allowLocalHttpNetworkAccess: ALLOW_LOCAL_HTTP_NET,
+          allowRegistryOverride,
         }).then((reg) => reg.plugins);
         registryLoadPromiseRef.current = loadPromise;
         loadedPlugins = await loadPromise;
@@ -580,9 +596,14 @@ export function useWorkspaceController() {
                   lng: localeRef.current,
                   protocol: err.protocol,
                 })
-              : err instanceof Error
-                ? err.message
-                : String(err);
+              : err instanceof RegistryTooLargeError
+                ? i18n.t('errRegistryTooLarge', {
+                    lng: localeRef.current,
+                    maxMb: (err.maxBytes / (1024 * 1024)).toFixed(0),
+                  })
+                : err instanceof Error
+                  ? err.message
+                  : String(err);
         updatePaneRecord(layoutRef.current.focusedPaneId, (rec) => ({
           ...rec,
           paneState: 'error',
@@ -651,6 +672,7 @@ export function useWorkspaceController() {
     }
   }, [
     activateSourceSpec,
+    allowRegistryOverride,
     autoLoadOnBoot,
     initialUrl,
     mountVisiblePanes,
@@ -1087,8 +1109,9 @@ export function useWorkspaceController() {
       const remembered = settingsByPanePluginRef.current[`${paneId}::${param}`] ?? {};
       void requestPluginActivationForPane(paneId, extractPluginManifest(entry), {
         manifestBaseUrl: entry.manifestBaseUrl,
-        identity: entry.customManifestUrl ?? entry.id,
+        identity: pluginApprovalIdentity(entry),
         isCustom: !entry.curated,
+        registryUrl: pluginRegistrySourceUrl(entry),
         pluginParam: param,
         settings: remembered,
         pluginState: null,
@@ -1148,8 +1171,9 @@ export function useWorkspaceController() {
       const remembered = settingsByPanePluginRef.current[`${targetPaneId}::${param}`] ?? {};
       void requestPluginActivationForPane(targetPaneId, extractPluginManifest(entry), {
         manifestBaseUrl: entry.manifestBaseUrl,
-        identity: entry.customManifestUrl ?? entry.id,
+        identity: pluginApprovalIdentity(entry),
         isCustom: !entry.curated,
+        registryUrl: pluginRegistrySourceUrl(entry),
         pluginParam: param,
         settings: remembered,
         pluginState: null,
@@ -1257,8 +1281,9 @@ export function useWorkspaceController() {
                 extractPluginManifest(overrideEntry),
                 {
                   manifestBaseUrl: overrideEntry.manifestBaseUrl,
-                  identity: overrideEntry.customManifestUrl ?? overrideEntry.id,
+                  identity: pluginApprovalIdentity(overrideEntry),
                   isCustom: !overrideEntry.curated,
+                  registryUrl: pluginRegistrySourceUrl(overrideEntry),
                   pluginParam,
                   settings: remembered,
                   pluginState: null,
@@ -1695,6 +1720,16 @@ export function useWorkspaceController() {
     }
   }, [handleBackToDataLoader]);
 
+  const handleResetRegistry = useCallback(() => {
+    try {
+      const url = new URL(window.location.href);
+      url.searchParams.delete('registry');
+      window.location.assign(url.toString());
+    } catch {
+      window.location.assign(window.location.pathname);
+    }
+  }, []);
+
   const handleOpenDataLoader = useCallback(() => setDataLoaderOpen(true), []);
   const handleOpenCatalog = useCallback(() => setCatalogModalOpen(true), []);
   const handleShowPluginInfo = useCallback(
@@ -1934,6 +1969,7 @@ export function useWorkspaceController() {
     paneTitles,
     activePaneSlots,
     activeDevPane,
+    activeCustomRegistryUrl,
     fullStudioHref,
     settingsTargetPaneId,
     settingsTargetPane,
@@ -1984,6 +2020,7 @@ export function useWorkspaceController() {
     handleThemeChange,
     handleLocaleChange,
     handleBrandHomeClick,
+    handleResetRegistry,
     handleBackToDataLoader,
     handleOpenDataLoader,
     handleOpenCatalog,

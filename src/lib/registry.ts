@@ -47,16 +47,33 @@ export class RegistryUrlProtocolError extends Error {
   }
 }
 
+/** Error thrown when a plugin registry response exceeds `MAX_REGISTRY_BYTES`. */
+export class RegistryTooLargeError extends Error {
+  readonly url: string;
+  readonly maxBytes: number;
+
+  constructor(url: string, maxBytes: number) {
+    super(`Plugin registry exceeds maximum size (${maxBytes} bytes): ${url}`);
+    this.name = 'RegistryTooLargeError';
+    this.url = url;
+    this.maxBytes = maxBytes;
+  }
+}
+
 /** Result of loading and validating a remote plugin registry feed. */
 interface LoadedRegistry {
   plugins: RegistryPluginEntry[];
   registryUrl: string;
+  isCustom: boolean;
 }
 
 const DEFAULT_REGISTRY_URL = 'https://pewu.github.io/oaks-registry/registry.json';
 const REGISTRY_URL_META_NAME = 'topola-registry-url';
+const ALLOW_REGISTRY_OVERRIDE_META_NAME = 'topola-allow-registry-override';
 const CUSTOM_PLUGINS_STORAGE_KEY = 'topola-studio:custom-plugins:v1';
 const SAFE_RASTER_DATA_IMAGE_RE = /^data:image\/(png|jpeg|jpg|webp|gif);base64,/i;
+export const MAX_REGISTRY_BYTES = 2 * 1024 * 1024;
+export const MAX_REGISTRY_PLUGINS = 200;
 
 function normalizeMetaUrlValue(raw: string | null | undefined): string | null {
   if (!raw) return null;
@@ -65,6 +82,54 @@ function normalizeMetaUrlValue(raw: string | null | undefined): string | null {
   // Ignore unexpanded Caddy template placeholders (e.g. when served outside Docker/Caddy).
   if (trimmed.includes('{{') || trimmed.includes('}}')) return null;
   return trimmed;
+}
+
+function parseBooleanFlag(raw: string | null | undefined): boolean | null {
+  const normalized = normalizeMetaUrlValue(raw)?.toLowerCase();
+  if (!normalized) return null;
+  if (normalized === '0' || normalized === 'false') return false;
+  if (normalized === '1' || normalized === 'true') return true;
+  return null;
+}
+
+/**
+ * Returns `true` when the `?registry=` query-parameter override is permitted.
+ *
+ * Precedence:
+ * 1. Runtime `<meta name="topola-allow-registry-override" content="...">` (`ALLOW_REGISTRY_OVERRIDE`).
+ * 2. Build-time `VITE_ALLOW_REGISTRY_OVERRIDE` (`0`/`false` disables, set in offline builds).
+ * 3. Automatically disabled in single-tree static mode (`isStaticMode`).
+ * 4. Enabled by default.
+ */
+export function isRegistryOverrideAllowed(options?: { isStaticMode?: boolean }): boolean {
+  if (typeof document !== 'undefined') {
+    const meta = document.querySelector(`meta[name="${ALLOW_REGISTRY_OVERRIDE_META_NAME}"]`);
+    const fromMeta = parseBooleanFlag(meta?.getAttribute('content'));
+    if (fromMeta !== null) return fromMeta;
+  }
+  const fromEnv = parseBooleanFlag(
+    import.meta.env.VITE_ALLOW_REGISTRY_OVERRIDE as string | undefined,
+  );
+  if (fromEnv !== null) return fromEnv;
+  if (options?.isStaticMode) return false;
+  return true;
+}
+
+/**
+ * Returns the normalized override URL when `overrideUrl` points to a registry other than the
+ * configured default, or `null` when empty or identical to the configured default.
+ */
+export function getCustomRegistryDisplayUrl(overrideUrl: string | undefined): string | null {
+  const trimmed = overrideUrl?.trim();
+  if (!trimmed) return null;
+  const baseHref = typeof window !== 'undefined' ? window.location.href : DEFAULT_REGISTRY_URL;
+  try {
+    const resolved = new URL(trimmed, baseHref).href;
+    const trustedDefault = new URL(getConfiguredRegistryUrl(), baseHref).href;
+    return resolved === trustedDefault ? null : resolved;
+  } catch {
+    return trimmed;
+  }
 }
 
 /**
@@ -136,9 +201,57 @@ export function isAllowedPluginUrl(
   }
 }
 
+/** Returns `true` when a resolved plugin `bundleUrl` uses an allowed protocol/origin. */
+export function isAllowedBundleUrl(
+  bundleUrl: string,
+  manifestBaseUrl: string,
+  options?: { allowLocalHttp?: boolean },
+): boolean {
+  const trimmed = bundleUrl.trim();
+  if (!trimmed) return false;
+  const allowLocalHttp = options?.allowLocalHttp ?? isLocalHttpAllowedByHost();
+  try {
+    const resolved = new URL(trimmed, manifestBaseUrl);
+    return isAllowedRegistryUrl(resolved, allowLocalHttp);
+  } catch {
+    return false;
+  }
+}
+
 /** Unique selection key matching `activePluginParam` (manifest URL for custom plugins, `id` for registry plugins). */
 export function pluginEntryKey(entry: RegistryPluginEntry): string {
   return entry.customManifestUrl ?? entry.id;
+}
+
+/**
+ * Stable approval identity for a plugin entry.
+ * - Direct custom manifest URLs: the manifest URL itself.
+ * - Curated registry plugins: bare `id` (preserves existing default-registry approvals).
+ * - Non-curated registry plugins: scoped to `(manifestBaseUrl, id, resolvedBundleUrl)` so an
+ *   untrusted registry cannot reuse approvals granted to another registry or redirect bundle fetches.
+ */
+export function pluginApprovalIdentity(
+  entry: Pick<
+    RegistryPluginEntry,
+    'id' | 'curated' | 'manifestBaseUrl' | 'customManifestUrl' | 'bundleUrl'
+  >,
+): string {
+  if (entry.customManifestUrl) return entry.customManifestUrl;
+  if (entry.curated) return entry.id;
+  let resolvedBundle = entry.bundleUrl;
+  try {
+    resolvedBundle = new URL(entry.bundleUrl, entry.manifestBaseUrl).href;
+  } catch {
+    // keep raw bundleUrl when unparseable
+  }
+  return JSON.stringify(['registry', entry.manifestBaseUrl, entry.id, resolvedBundle]);
+}
+
+/** Returns the originating registry URL for non-curated registry plugins (not direct custom manifests). */
+export function pluginRegistrySourceUrl(
+  entry: Pick<RegistryPluginEntry, 'curated' | 'manifestBaseUrl' | 'customManifestUrl'>,
+): string | undefined {
+  return !entry.curated && !entry.customManifestUrl ? entry.manifestBaseUrl : undefined;
 }
 
 /** Resolves a plugin image URL (previewImage or screenshot) against `manifestBaseUrl`. */
@@ -248,7 +361,13 @@ export function loadSavedCustomPlugins(options?: {
       const check = validatePluginManifest(manifestFields, {
         allowLocalHttpNetworkAccess: options?.allowLocalHttpNetworkAccess,
       });
-      if (check.valid && check.manifest) {
+      if (
+        check.valid &&
+        check.manifest &&
+        isAllowedBundleUrl(check.manifest.bundleUrl, customManifestUrl, {
+          allowLocalHttp: options?.allowLocalHttpNetworkAccess,
+        })
+      ) {
         seenUrls.add(customManifestUrl);
         entries.push({
           ...check.manifest,
@@ -278,13 +397,64 @@ function preferredOrderIndex(id: string): number {
   return idx === -1 ? Number.MAX_SAFE_INTEGER : idx;
 }
 
+async function readRegistryJson(resp: Response, url: string, maxBytes: number): Promise<unknown> {
+  const contentLengthHeader = resp.headers?.get('content-length');
+  if (contentLengthHeader) {
+    const declared = Number(contentLengthHeader);
+    if (Number.isFinite(declared) && declared > maxBytes) {
+      await resp.body?.cancel?.().catch(() => {});
+      throw new RegistryTooLargeError(url, maxBytes);
+    }
+  }
+
+  if (resp.body && typeof resp.body.getReader === 'function') {
+    const reader = resp.body.getReader();
+    const chunks: Uint8Array[] = [];
+    let total = 0;
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        if (value) {
+          total += value.byteLength;
+          if (total > maxBytes) {
+            await reader.cancel().catch(() => {});
+            throw new RegistryTooLargeError(url, maxBytes);
+          }
+          chunks.push(value);
+        }
+      }
+    } finally {
+      reader.releaseLock();
+    }
+    const combined = new Uint8Array(total);
+    let offset = 0;
+    for (const chunk of chunks) {
+      combined.set(chunk, offset);
+      offset += chunk.byteLength;
+    }
+    return JSON.parse(new TextDecoder('utf-8').decode(combined)) as unknown;
+  }
+
+  if (typeof resp.text === 'function') {
+    const text = await resp.text();
+    if (new TextEncoder().encode(text).byteLength > maxBytes) {
+      throw new RegistryTooLargeError(url, maxBytes);
+    }
+    return JSON.parse(text) as unknown;
+  }
+
+  return (await resp.json()) as unknown;
+}
+
 /** Fetches and validates the plugin registry from `overrideUrl`, runtime/build-time config, or the default feed. */
 export async function loadPluginRegistry(
   overrideUrl?: string,
-  options?: { allowLocalHttpNetworkAccess?: boolean },
+  options?: { allowLocalHttpNetworkAccess?: boolean; allowRegistryOverride?: boolean },
 ): Promise<LoadedRegistry> {
   const defaultConfigured = getConfiguredRegistryUrl();
-  const trimmedOverride = overrideUrl?.trim() || undefined;
+  const trimmedOverride =
+    options?.allowRegistryOverride === false ? undefined : overrideUrl?.trim() || undefined;
   const configured = trimmedOverride || defaultConfigured;
   const allowLocalHttp = Boolean(options?.allowLocalHttpNetworkAccess);
 
@@ -297,45 +467,64 @@ export async function loadPluginRegistry(
   const trustedDefaultUrl = new URL(defaultConfigured, baseHref).href;
   const isTrustedRegistry = resolvedUrl === trustedDefaultUrl;
 
-  const fetchInit: RequestInit | undefined =
-    typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function'
+  const fetchInit: RequestInit = {
+    credentials: 'omit',
+    ...(typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function'
       ? { signal: AbortSignal.timeout(15_000) }
-      : undefined;
-  const resp = fetchInit ? await fetch(resolvedUrl, fetchInit) : await fetch(resolvedUrl);
+      : {}),
+  };
+  const resp = await fetch(resolvedUrl, fetchInit);
   if (!resp.ok) {
     throw new RegistryFetchError(resp.status, resolvedUrl);
   }
-  const raw = (await resp.json()) as unknown;
+  const raw = await readRegistryJson(resp, resolvedUrl, MAX_REGISTRY_BYTES);
   const rawPlugins =
     raw && typeof raw === 'object' && Array.isArray((raw as { plugins?: unknown }).plugins)
       ? ((raw as { plugins: unknown[] }).plugins as unknown[])
       : [];
+  if (rawPlugins.length > MAX_REGISTRY_PLUGINS) {
+    console.warn(
+      `Registry "${resolvedUrl}" contains ${rawPlugins.length} entries; truncating to ${MAX_REGISTRY_PLUGINS}.`,
+    );
+  }
   const plugins: RegistryPluginEntry[] = [];
+  const seenIds = new Set<string>();
 
-  for (const item of rawPlugins) {
+  for (const item of rawPlugins.slice(0, MAX_REGISTRY_PLUGINS)) {
     if (!item || typeof item !== 'object' || Array.isArray(item)) continue;
     const record = item as Record<string, unknown>;
     const { curated, githubStars, ...manifestFields } = record;
     const validation = validatePluginManifest(manifestFields, {
       allowLocalHttpNetworkAccess: options?.allowLocalHttpNetworkAccess,
     });
-    if (validation.valid && validation.manifest) {
-      plugins.push({
-        ...validation.manifest,
-        // Never allow an untrusted ?registry= override to mark plugins as curated (bypassing Security Gate).
-        curated: isTrustedRegistry ? curated !== false : false,
-        githubStars: typeof githubStars === 'number' ? githubStars : undefined,
-        manifestBaseUrl: resolvedUrl,
-      });
-    } else {
+    if (!validation.valid || !validation.manifest) {
       console.warn(
         `Skipping invalid registry plugin "${String(record.id ?? 'unknown')}":`,
         validation.errors,
       );
+      continue;
     }
+    if (seenIds.has(validation.manifest.id)) {
+      console.warn(`Skipping duplicate registry plugin "${validation.manifest.id}".`);
+      continue;
+    }
+    if (!isAllowedBundleUrl(validation.manifest.bundleUrl, resolvedUrl, { allowLocalHttp })) {
+      console.warn(
+        `Skipping registry plugin "${validation.manifest.id}" with disallowed bundleUrl "${validation.manifest.bundleUrl}".`,
+      );
+      continue;
+    }
+    seenIds.add(validation.manifest.id);
+    plugins.push({
+      ...validation.manifest,
+      // Never allow an untrusted ?registry= override to mark plugins as curated (bypassing Security Gate).
+      curated: isTrustedRegistry ? curated !== false : false,
+      githubStars: typeof githubStars === 'number' ? githubStars : undefined,
+      manifestBaseUrl: resolvedUrl,
+    });
   }
 
   plugins.sort((a, b) => preferredOrderIndex(a.id) - preferredOrderIndex(b.id));
 
-  return { plugins, registryUrl: resolvedUrl };
+  return { plugins, registryUrl: resolvedUrl, isCustom: !isTrustedRegistry };
 }

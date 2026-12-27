@@ -14,6 +14,8 @@ export interface PluginApprovalRecord {
   networkAccess: string[];
   isCustom: boolean;
   approvedAt: number;
+  /** Originating registry URL when approved from a non-curated registry feed. */
+  registryUrl?: string;
 }
 
 function getApprovalStorage(): Storage | null {
@@ -46,7 +48,8 @@ function isValidApprovalRecord(item: unknown): item is PluginApprovalRecord {
     r.networkAccess.every((n) => typeof n === 'string') &&
     typeof r.isCustom === 'boolean' &&
     typeof r.approvedAt === 'number' &&
-    Number.isFinite(r.approvedAt)
+    Number.isFinite(r.approvedAt) &&
+    (r.registryUrl === undefined || typeof r.registryUrl === 'string')
   );
 }
 
@@ -86,7 +89,7 @@ export function hasPluginApproval(
 /** Records (or refreshes) approval for a plugin manifest and returns the updated approval list. */
 export function recordPluginApproval(
   manifest: PluginManifest,
-  options: { identity: string; isCustom: boolean },
+  options: { identity: string; isCustom: boolean; registryUrl?: string },
 ): PluginApprovalRecord[] {
   const key = computeApprovalKey(options.identity, manifest.sha256, manifest.networkAccess);
   const existing = loadApprovals().filter((r) => r.approvalKey !== key);
@@ -100,6 +103,7 @@ export function recordPluginApproval(
       networkAccess: [...manifest.networkAccess].sort(),
       isCustom: options.isCustom,
       approvedAt: Date.now(),
+      ...(options.registryUrl ? { registryUrl: options.registryUrl } : {}),
     },
     ...existing,
   ];
