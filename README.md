@@ -4,6 +4,10 @@ Privacy-first genealogy visualization studio and [OAKS](https://github.com/PeWu/
 
 **Live App:** https://pewu.github.io/topola-studio/
 
+If you find this project useful, consider buying me a coffee.
+
+[![buy me a coffee](https://www.buymeacoffee.com/assets/img/custom_images/yellow_img.png)](https://www.buymeacoffee.com/pewu)
+
 ## Features
 
 - **Local imports:** Studio processes local GEDCOM and GEDZIP files in the browser. Local trees normally persist in IndexedDB; on the shared WikiTree host they remain in memory. Archive portraits are available locally. Linked images are off by default: opting in for an upload or saved file allows the host to contact image servers for that activation only. Reloading, following a local bookmark, or dropping onto the workspace does not opt in. This is separate from plugin network approval.
