@@ -24,12 +24,14 @@ describe('wikitree-auth', () => {
       'https://apps.wikitree.com/apps/wiech13/topola-studio/?source=wikitree:Windsor-1&authcode=abc',
     );
     expect(login).toContain('action=clientLogin');
+    expect(login).toContain('appId=topola-studio');
     expect(login).not.toContain('authcode');
 
     const logout = buildWikiTreeLogoutUrl(
       'https://apps.wikitree.com/apps/wiech13/topola-studio/?authcode=abc',
     );
     expect(logout).toContain('doLogout=1');
+    expect(logout).toContain('appId=topola-studio');
     expect(logout).not.toContain('authcode');
   });
 

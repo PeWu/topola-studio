@@ -138,6 +138,7 @@ export function buildWikiTreeLoginUrl(returnUrl?: string): string {
   );
   const params = new URLSearchParams({
     action: 'clientLogin',
+    appId: WIKITREE_APP_ID,
     returnURL: target,
   });
   return `${WIKITREE_API_URL}?${params.toString()}`;
@@ -150,6 +151,7 @@ export function buildWikiTreeLogoutUrl(returnUrl?: string): string {
   );
   const params = new URLSearchParams({
     action: 'clientLogin',
+    appId: WIKITREE_APP_ID,
     doLogout: '1',
     returnURL: target,
   });
