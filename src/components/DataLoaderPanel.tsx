@@ -348,6 +348,56 @@ export function DataLoaderPanel({
     </form>
   );
 
+  const samplesSection = (
+    <section data-testid="launcher-samples-panel" className="w-full space-y-2">
+      <div className="flex items-center justify-center gap-1.5 text-xs font-bold text-slate-500 dark:text-slate-400">
+        <Sparkles className="h-3.5 w-3.5 text-blue-600 dark:text-blue-400" />
+        <span>{t('launcherSamplesHeading')}</span>
+      </div>
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+        {PREDEFINED_DATASETS.map((ds) => {
+          const spec: SourceSpec =
+            ds.id === 'demo' ? { kind: 'demo' } : { kind: 'preset', presetId: ds.id };
+          const specKey = sourceSpecKey(spec);
+          const isPending = loading && pendingKey === specKey;
+          return (
+            <button
+              key={ds.id}
+              type="button"
+              disabled={busy}
+              data-testid={`preset-dataset-${ds.id}`}
+              title={t(ds.subtitleKey)}
+              onClick={() => openSource(spec)}
+              className="group flex items-start justify-between gap-2.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-left shadow-2xs transition hover:border-blue-400 hover:bg-blue-50/50 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none disabled:opacity-50 dark:border-slate-800 dark:bg-slate-900 dark:hover:border-blue-500 dark:hover:bg-blue-950/30"
+            >
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="text-xs font-bold text-slate-900 group-hover:text-blue-700 dark:text-slate-100 dark:group-hover:text-blue-300">
+                    {t(ds.titleKey)}
+                  </span>
+                  <span className="rounded-full bg-slate-100 px-1.5 py-0.25 text-[10px] font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                    {t(ds.tagKey)}
+                  </span>
+                  <span className="text-[10.5px] font-medium text-slate-500 dark:text-slate-400">
+                    ({ds.personCount})
+                  </span>
+                </div>
+                <p className="mt-0.5 line-clamp-1 text-[11px] text-slate-500 dark:text-slate-400">
+                  {t(ds.subtitleKey)}
+                </p>
+              </div>
+              {isPending ? (
+                <Loader2 className="mt-0.5 h-3.5 w-3.5 shrink-0 animate-spin text-blue-600" />
+              ) : (
+                <ArrowRight className="mt-0.5 h-3.5 w-3.5 shrink-0 text-slate-400 transition group-hover:translate-x-0.5 group-hover:text-blue-600 dark:group-hover:text-blue-400" />
+              )}
+            </button>
+          );
+        })}
+      </div>
+    </section>
+  );
+
   return (
     <div
       data-testid="data-loader-panel"
@@ -460,15 +510,10 @@ export function DataLoaderPanel({
               data-testid="launcher-wikitree-hero"
               className="rounded-2xl border border-emerald-200/90 bg-gradient-to-b from-emerald-50/60 to-white p-4 shadow-xs sm:p-5 dark:border-emerald-800/70 dark:from-emerald-950/35 dark:to-slate-900"
             >
-              <div className="mb-3 flex items-center justify-between gap-2">
-                <h2 className="flex items-center gap-2 text-sm font-bold text-slate-900 dark:text-slate-100">
-                  <TreePine className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
-                  {t('wikitreeBadge')}
-                </h2>
-                <span className="inline-flex items-center rounded-full bg-emerald-100 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-800 dark:bg-emerald-950/80 dark:text-emerald-300">
-                  {t('launcherWtDirectBadge')}
-                </span>
-              </div>
+              <h2 className="mb-3 flex items-center gap-2 text-sm font-bold text-slate-900 dark:text-slate-100">
+                <TreePine className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+                {t('wikitreeBadge')}
+              </h2>
 
               {wtUser && (
                 <>
@@ -705,6 +750,9 @@ export function DataLoaderPanel({
 
                     <div className="flex flex-col justify-start">{urlFormElement}</div>
                   </div>
+                  <div className="mt-4 border-t border-slate-100 pt-3.5 dark:border-slate-800">
+                    {samplesSection}
+                  </div>
                 </div>
               )}
             </section>
@@ -853,54 +901,7 @@ export function DataLoaderPanel({
         {/* Recent & Sample Datasets below */}
         <div className="flex flex-col items-center gap-3.5">
           {!onWtHost && recentDatasetsBlock}
-
-          <section data-testid="launcher-samples-panel" className="w-full space-y-2">
-            <div className="flex items-center justify-center gap-1.5 text-xs font-bold text-slate-500 dark:text-slate-400">
-              <Sparkles className="h-3.5 w-3.5 text-blue-600 dark:text-blue-400" />
-              <span>{t('launcherSamplesHeading')}</span>
-            </div>
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-              {PREDEFINED_DATASETS.map((ds) => {
-                const spec: SourceSpec =
-                  ds.id === 'demo' ? { kind: 'demo' } : { kind: 'preset', presetId: ds.id };
-                const specKey = sourceSpecKey(spec);
-                const isPending = loading && pendingKey === specKey;
-                return (
-                  <button
-                    key={ds.id}
-                    type="button"
-                    disabled={busy}
-                    data-testid={`preset-dataset-${ds.id}`}
-                    title={t(ds.subtitleKey)}
-                    onClick={() => openSource(spec)}
-                    className="group flex items-start justify-between gap-2.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-left shadow-2xs transition hover:border-blue-400 hover:bg-blue-50/50 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none disabled:opacity-50 dark:border-slate-800 dark:bg-slate-900 dark:hover:border-blue-500 dark:hover:bg-blue-950/30"
-                  >
-                    <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="text-xs font-bold text-slate-900 group-hover:text-blue-700 dark:text-slate-100 dark:group-hover:text-blue-300">
-                          {t(ds.titleKey)}
-                        </span>
-                        <span className="rounded-full bg-slate-100 px-1.5 py-0.25 text-[10px] font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
-                          {t(ds.tagKey)}
-                        </span>
-                        <span className="text-[10.5px] font-medium text-slate-500 dark:text-slate-400">
-                          ({ds.personCount})
-                        </span>
-                      </div>
-                      <p className="mt-0.5 line-clamp-1 text-[11px] text-slate-500 dark:text-slate-400">
-                        {t(ds.subtitleKey)}
-                      </p>
-                    </div>
-                    {isPending ? (
-                      <Loader2 className="mt-0.5 h-3.5 w-3.5 shrink-0 animate-spin text-blue-600" />
-                    ) : (
-                      <ArrowRight className="mt-0.5 h-3.5 w-3.5 shrink-0 text-slate-400 transition group-hover:translate-x-0.5 group-hover:text-blue-600 dark:group-hover:text-blue-400" />
-                    )}
-                  </button>
-                );
-              })}
-            </div>
-          </section>
+          {!onWtHost && samplesSection}
 
           <div className="pt-1">
             <a

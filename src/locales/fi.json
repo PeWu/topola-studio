@@ -254,12 +254,11 @@
   "presetBachSubtitle": "5 sukupolvea · Johann Sebastian Bach, esivanhemmat ja säveltäjäpojat",
   "presetBachTag": "Musiikki",
   "launcherWtHeadline": "Visualisoi WikiTree-sukupuusi",
-  "launcherWtSubtitle": "Suora WikiTree-API-yhteys — syötä mikä tahansa WikiTree-tunnus tai kirjaudu sisään avataksesi oman sukupuusi ja yksityiset profiilit.",
-  "launcherWtDirectBadge": "Suora yhteys",
+  "launcherWtSubtitle": "Syötä mikä tahansa WikiTree-tunnus tai kirjaudu sisään avataksesi oman sukupuusi ja yksityiset profiilit.",
   "launcherWtOrAnyProfile": "tai avaa mikä tahansa WikiTree-profiili",
   "launcherWtSignInPromptTitle": "Onko sinulla WikiTree-tili?",
   "launcherWtSignInPromptDesc": "Kirjaudu sisään avataksesi oman sukupuusi, seurantalistasi ja Trusted Listin yksityiset profiilit.",
   "launcherWtTryLabel": "Kokeile:",
-  "launcherOtherSourcesTitle": "Muut lähteet: paikallinen GEDCOM-tiedosto tai URL",
+  "launcherOtherSourcesTitle": "Muut lähteet: GEDCOM-tiedosto, URL tai esimerkkisukupuut",
   "launcherOtherSourcesHint": "Pudota .ged / .gdz minne tahansa"
 }

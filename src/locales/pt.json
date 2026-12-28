@@ -256,12 +256,11 @@
   "presetBachSubtitle": "5 gerações · Johann Sebastian Bach, ancestrais e filhos compositores",
   "presetBachTag": "Música",
   "launcherWtHeadline": "Visualize sua árvore genealógica do WikiTree",
-  "launcherWtSubtitle": "Acesso direto à API do WikiTree — digite qualquer ID do WikiTree ou entre para abrir sua árvore e perfis privados.",
-  "launcherWtDirectBadge": "Conexão direta",
+  "launcherWtSubtitle": "Digite qualquer ID do WikiTree ou entre para abrir sua árvore e perfis privados.",
   "launcherWtOrAnyProfile": "ou abra qualquer perfil do WikiTree",
   "launcherWtSignInPromptTitle": "Tem uma conta no WikiTree?",
   "launcherWtSignInPromptDesc": "Entre para abrir sua própria árvore, lista de acompanhamento e perfis privados da sua Lista de Confiança.",
   "launcherWtTryLabel": "Experimente:",
-  "launcherOtherSourcesTitle": "Outras fontes: arquivo GEDCOM local ou URL",
+  "launcherOtherSourcesTitle": "Outras fontes: arquivo GEDCOM, URL ou árvores de exemplo",
   "launcherOtherSourcesHint": "Solte .ged / .gdz em qualquer lugar"
 }

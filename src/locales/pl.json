@@ -258,12 +258,11 @@
   "presetBachSubtitle": "5 pokoleń · Jan Sebastian Bach, przodkowie i synowie kompozytorzy",
   "presetBachTag": "Muzyka",
   "launcherWtHeadline": "Wizualizuj swoje drzewo genealogiczne WikiTree",
-  "launcherWtSubtitle": "Bezpośredni dostęp do API WikiTree — wpisz dowolne ID WikiTree lub zaloguj się, aby otworzyć swoje drzewo i prywatne profile.",
-  "launcherWtDirectBadge": "Bezpośrednie połączenie",
+  "launcherWtSubtitle": "Wpisz dowolne ID WikiTree lub zaloguj się, aby otworzyć swoje drzewo i prywatne profile.",
   "launcherWtOrAnyProfile": "lub otwórz dowolny profil WikiTree",
   "launcherWtSignInPromptTitle": "Masz konto WikiTree?",
   "launcherWtSignInPromptDesc": "Zaloguj się, aby otworzyć własne drzewo, listę obserwowanych i prywatne profile z listy zaufanych.",
   "launcherWtTryLabel": "Wypróbuj:",
-  "launcherOtherSourcesTitle": "Inne źródła: lokalny plik GEDCOM lub URL",
+  "launcherOtherSourcesTitle": "Inne źródła: plik GEDCOM, URL lub przykładowe drzewa",
   "launcherOtherSourcesHint": "Upuść plik .ged / .gdz w dowolnym miejscu"
 }
