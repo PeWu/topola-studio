@@ -256,5 +256,14 @@
   "presetTudorTag": "Historie",
   "presetBachTitle": "Hudební dynastie Bachů",
   "presetBachSubtitle": "5 generací · Johann Sebastian Bach, předci a synové skladatelé",
-  "presetBachTag": "Hudba"
+  "presetBachTag": "Hudba",
+  "launcherWtHeadline": "Vizualizujte svůj rodokmen z WikiTree",
+  "launcherWtSubtitle": "Přímý přístup k API WikiTree — zadejte libovolné ID WikiTree nebo se přihlaste pro svůj rodokmen a soukromé profily.",
+  "launcherWtDirectBadge": "Přímé připojení",
+  "launcherWtOrAnyProfile": "nebo otevřete libovolný profil WikiTree",
+  "launcherWtSignInPromptTitle": "Máte účet na WikiTree?",
+  "launcherWtSignInPromptDesc": "Přihlaste se pro otevření vlastního rodokmenu, seznamu sledovaných a soukromých profilů z důvěryhodného seznamu.",
+  "launcherWtTryLabel": "Vyzkoušejte:",
+  "launcherOtherSourcesTitle": "Další zdroje: místní soubor GEDCOM nebo URL",
+  "launcherOtherSourcesHint": "Přetáhněte .ged / .gdz kamkoli"
 }

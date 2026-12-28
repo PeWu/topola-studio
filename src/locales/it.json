@@ -254,5 +254,14 @@
   "presetTudorTag": "Storia",
   "presetBachTitle": "Dinastia musicale dei Bach",
   "presetBachSubtitle": "5 generazioni · Johann Sebastian Bach, antenati e figli compositori",
-  "presetBachTag": "Musica"
+  "presetBachTag": "Musica",
+  "launcherWtHeadline": "Visualizza il tuo albero genealogico WikiTree",
+  "launcherWtSubtitle": "Accesso diretto all’API di WikiTree — inserisci un ID WikiTree o accedi per aprire il tuo albero e i profili privati.",
+  "launcherWtDirectBadge": "Connessione diretta",
+  "launcherWtOrAnyProfile": "oppure apri un qualsiasi profilo WikiTree",
+  "launcherWtSignInPromptTitle": "Hai un account WikiTree?",
+  "launcherWtSignInPromptDesc": "Accedi per aprire il tuo albero, la tua Watchlist e i profili privati della tua Trusted List.",
+  "launcherWtTryLabel": "Prova:",
+  "launcherOtherSourcesTitle": "Altre fonti: file GEDCOM locale o URL",
+  "launcherOtherSourcesHint": "Trascina .ged / .gdz ovunque"
 }

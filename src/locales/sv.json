@@ -252,5 +252,14 @@
   "presetTudorTag": "Historia",
   "presetBachTitle": "Musikdynastin Bach",
   "presetBachSubtitle": "5 generationer · Johann Sebastian Bach, förfäder och komponerande söner",
-  "presetBachTag": "Musik"
+  "presetBachTag": "Musik",
+  "launcherWtHeadline": "Visualisera ditt WikiTree-släktträd",
+  "launcherWtSubtitle": "Direkt WikiTree-API-åtkomst — ange valfritt WikiTree-ID eller logga in för ditt eget träd och privata profiler.",
+  "launcherWtDirectBadge": "Direktanslutning",
+  "launcherWtOrAnyProfile": "eller öppna valfri WikiTree-profil",
+  "launcherWtSignInPromptTitle": "Har du ett WikiTree-konto?",
+  "launcherWtSignInPromptDesc": "Logga in för att öppna ditt eget träd, din bevakningslista och privata profiler på din Trusted List.",
+  "launcherWtTryLabel": "Prova:",
+  "launcherOtherSourcesTitle": "Andra källor: lokal GEDCOM-fil eller URL",
+  "launcherOtherSourcesHint": "Släpp .ged / .gdz var som helst"
 }

@@ -157,6 +157,8 @@ test('unified shell starts with Left Visualization Rail + centered DataLoaderPan
   await expect(page.getByTestId('rail-plugin-person-info-oaks')).toBeVisible();
   await expect(page.getByTestId('data-loader-panel')).toBeVisible();
   await expect(page.getByTestId('split-handle-split-root')).toBeHidden();
+  await expect(page.getByTestId('launcher-own-data-panel')).toBeVisible();
+  await expect(page.getByTestId('launcher-wikitree-hero')).toHaveCount(0);
   await expect(page.getByTestId('launcher-file-dropzone')).toBeVisible();
   await expect(page.getByTestId('launcher-url-input')).toBeVisible();
   await expect(page.getByTestId('btn-dataset-switcher')).toHaveCount(0);
@@ -766,7 +768,19 @@ test('offers WikiTree sign-in on apps.wikitree.com when opening a private profil
 
   await page.goto('/');
   await expect(page.getByTestId('btn-wikitree-login')).toBeVisible();
+  await expect(page.getByTestId('launcher-wikitree-hero')).toBeVisible();
+  await expect(page.getByTestId('launcher-own-data-panel')).toHaveCount(0);
   await expect(page.getByTestId('launcher-wikitree-login')).toBeVisible();
+
+  // Secondary GEDCOM file / URL sources start collapsed on apps.wikitree.com and expand on click
+  const otherSourcesToggle = page.getByTestId('launcher-other-sources-toggle');
+  await expect(otherSourcesToggle).toHaveAttribute('aria-expanded', 'false');
+  await expect(page.getByTestId('launcher-file-dropzone')).toHaveCount(0);
+  await otherSourcesToggle.click();
+  await expect(otherSourcesToggle).toHaveAttribute('aria-expanded', 'true');
+  await expect(page.getByTestId('launcher-file-dropzone')).toBeVisible();
+  await expect(page.getByTestId('launcher-url-input')).toBeVisible();
+  await expect(page.getByTestId('launcher-session-only-notice')).toBeVisible();
 
   await page.getByTestId('launcher-wikitree-input').fill('Secret-1');
   await page.getByTestId('launcher-wikitree-submit').click();

@@ -252,5 +252,14 @@
   "presetTudorTag": "История",
   "presetBachTitle": "Музикална династия Бах",
   "presetBachSubtitle": "5 поколения · Йохан Себастиан Бах, предци и синове композитори",
-  "presetBachTag": "Музика"
+  "presetBachTag": "Музика",
+  "launcherWtHeadline": "Визуализирайте родословното си дърво от WikiTree",
+  "launcherWtSubtitle": "Директен достъп до API на WikiTree — въведете WikiTree ID или влезте за вашето дърво и лични профили.",
+  "launcherWtDirectBadge": "Директна връзка",
+  "launcherWtOrAnyProfile": "или отворете произволен профил в WikiTree",
+  "launcherWtSignInPromptTitle": "Имате акаунт в WikiTree?",
+  "launcherWtSignInPromptDesc": "Влезте, за да отворите собственото си дърво, списъка за наблюдение и личните профили от Trusted List.",
+  "launcherWtTryLabel": "Опитайте:",
+  "launcherOtherSourcesTitle": "Други източници: локален GEDCOM файл или URL",
+  "launcherOtherSourcesHint": "Пуснете .ged / .gdz навсякъде"
 }

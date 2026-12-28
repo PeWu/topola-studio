@@ -252,5 +252,14 @@
   "presetTudorTag": "Geschiedenis",
   "presetBachTitle": "Muzikale dynastie Bach",
   "presetBachSubtitle": "5 generaties · Johann Sebastian Bach, voorouders en componerende zonen",
-  "presetBachTag": "Muziek"
+  "presetBachTag": "Muziek",
+  "launcherWtHeadline": "Visualiseer je WikiTree-stamboom",
+  "launcherWtSubtitle": "Directe toegang tot de WikiTree-API — voer een WikiTree-ID in of log in voor je eigen stamboom en privéprofielen.",
+  "launcherWtDirectBadge": "Directe verbinding",
+  "launcherWtOrAnyProfile": "of open een willekeurig WikiTree-profiel",
+  "launcherWtSignInPromptTitle": "Heb je een WikiTree-account?",
+  "launcherWtSignInPromptDesc": "Log in om je eigen stamboom, volglijst en privéprofielen op je Trusted List te openen.",
+  "launcherWtTryLabel": "Probeer:",
+  "launcherOtherSourcesTitle": "Andere bronnen: lokaal GEDCOM-bestand of URL",
+  "launcherOtherSourcesHint": "Sleep .ged / .gdz overal naartoe"
 }

@@ -256,5 +256,14 @@
   "presetTudorTag": "История",
   "presetBachTitle": "Музыкальная династия Бахов",
   "presetBachSubtitle": "5 поколений · Иоганн Себастьян Бах, предки и сыновья-композиторы",
-  "presetBachTag": "Музыка"
+  "presetBachTag": "Музыка",
+  "launcherWtHeadline": "Визуализируйте своё древо WikiTree",
+  "launcherWtSubtitle": "Прямой доступ к API WikiTree — введите любой ID WikiTree или войдите, чтобы открыть своё древо и закрытые профили.",
+  "launcherWtDirectBadge": "Прямое подключение",
+  "launcherWtOrAnyProfile": "или откройте любой профиль WikiTree",
+  "launcherWtSignInPromptTitle": "Есть аккаунт WikiTree?",
+  "launcherWtSignInPromptDesc": "Войдите, чтобы открыть своё древо, список наблюдения и закрытые профили из Trusted List.",
+  "launcherWtTryLabel": "Попробуйте:",
+  "launcherOtherSourcesTitle": "Другие источники: локальный файл GEDCOM или URL",
+  "launcherOtherSourcesHint": "Перетащите .ged / .gdz в любое место"
 }

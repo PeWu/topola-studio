@@ -252,5 +252,14 @@
   "presetTudorTag": "Történelem",
   "presetBachTitle": "Bach zenészdinasztia",
   "presetBachSubtitle": "5 generáció · Johann Sebastian Bach, ősök és zeneszerző fiai",
-  "presetBachTag": "Zene"
+  "presetBachTag": "Zene",
+  "launcherWtHeadline": "Jelenítsd meg a WikiTree családfádat",
+  "launcherWtSubtitle": "Közvetlen WikiTree API-hozzáférés — adj meg bármilyen WikiTree-azonosítót, vagy jelentkezz be saját fád és privát profilok megnyitásához.",
+  "launcherWtDirectBadge": "Közvetlen kapcsolat",
+  "launcherWtOrAnyProfile": "vagy nyiss meg bármilyen WikiTree-profilt",
+  "launcherWtSignInPromptTitle": "Van WikiTree-fiókod?",
+  "launcherWtSignInPromptDesc": "Jelentkezz be saját fád, figyelőlistád és a Trusted List privát profiljainak megnyitásához.",
+  "launcherWtTryLabel": "Próbáld ki:",
+  "launcherOtherSourcesTitle": "Egyéb források: helyi GEDCOM-fájl vagy URL",
+  "launcherOtherSourcesHint": "Húzz be .ged / .gdz fájlt bárhová"
 }

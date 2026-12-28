@@ -252,5 +252,14 @@
   "presetTudorTag": "Geschichte",
   "presetBachTitle": "Musikerfamilie Bach",
   "presetBachSubtitle": "5 Generationen · Johann Sebastian Bach, Vorfahren & komponierende Söhne",
-  "presetBachTag": "Musik"
+  "presetBachTag": "Musik",
+  "launcherWtHeadline": "Visualisiere deinen WikiTree-Stammbaum",
+  "launcherWtSubtitle": "Direkter WikiTree-API-Zugriff — gib eine beliebige WikiTree-ID ein oder melde dich für deinen Stammbaum und private Profile an.",
+  "launcherWtDirectBadge": "Direkte Verbindung",
+  "launcherWtOrAnyProfile": "oder ein beliebiges WikiTree-Profil öffnen",
+  "launcherWtSignInPromptTitle": "Hast du ein WikiTree-Konto?",
+  "launcherWtSignInPromptDesc": "Melde dich an, um deinen eigenen Stammbaum, deine Beobachtungsliste und private Profile deiner Trusted List zu öffnen.",
+  "launcherWtTryLabel": "Beispiel:",
+  "launcherOtherSourcesTitle": "Weitere Quellen: Lokale GEDCOM-Datei oder URL",
+  "launcherOtherSourcesHint": ".ged / .gdz überall ablegen"
 }
