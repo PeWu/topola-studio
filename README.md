@@ -15,7 +15,7 @@ If you find this project useful, consider buying me a coffee.
 - **Sandboxed OAKS plugins:** Visualizations run in an isolated sandbox with verified code integrity, keeping plugins safely separated from the app and your stored data.
 - **Live plugin catalog & custom manifests:** Loads curated plugins from [`oaks-registry`](https://github.com/PeWu/oaks-registry) (Topola Tree Chart, Fancy Tree, Person Info Page, and more) plus any custom OAKS manifest URL.
 - **Multiple data sources & WikiTree auth:** Drag-and-drop `.ged` / `.gdz`, load remote URLs, explore built-in sample trees (Kowalski–Nowak, Skłodowska–Curie, Bach, Tudor), or query WikiTree profiles — including direct WikiTree sign-in and Watchlist browsing on `apps.wikitree.com`.
-- **Exports & localization:** Export SVG, PNG, PDF, and print directly; full English and Polish UI.
+- **Exports & localization:** Export SVG, PNG, PDF, and print directly; UI localized in 15 languages (Bulgarian, Czech, Dutch, English, Finnish, French, German, Hungarian, Italian, Polish, Portuguese, Russian, Spanish, Swedish, and Ukrainian).
 
 ## Development
 
