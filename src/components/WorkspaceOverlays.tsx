@@ -1,4 +1,4 @@
-import { AlertCircle, ExternalLink, Loader2, Lock, Upload, X } from 'lucide-react';
+import { AlertCircle, ExternalLink, Info, Loader2, Upload, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { SourceSpec } from '../lib/url-state.js';
 
@@ -177,7 +177,7 @@ export function WorkspaceOverlays({
                   role="status"
                   className="pointer-events-auto flex items-center gap-3 rounded-xl border border-blue-200 bg-white px-3.5 py-2.5 text-xs text-slate-800 shadow-xl sm:px-4 sm:py-3 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
                 >
-                  <Lock className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                  <Info className="h-4 w-4 shrink-0 text-blue-600 dark:text-blue-400" />
                   <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
                     {workspaceToastInfo}
                   </span>

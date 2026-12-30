@@ -421,11 +421,12 @@ export const VisualizationRail = memo(function VisualizationRail({
                       <span className="truncate">{plugin.id}</span>
                     </div>
                   )}
-                  <div className="absolute top-1.5 left-1.5 flex items-center gap-1">
+                  <div className="absolute top-1.5 left-1.5 flex max-w-[calc(100%-5.5rem)] items-center gap-1">
                     {!plugin.curated && (
                       <span
                         data-testid={`rail-custom-badge-${plugin.id}`}
-                        className="rounded-full bg-purple-100/95 px-1.5 py-0.5 text-[9px] font-semibold text-purple-800 shadow-2xs"
+                        title={t('badgeCustomShort')}
+                        className="min-w-0 truncate rounded-full bg-purple-100/95 px-1.5 py-0.5 text-[9px] font-semibold text-purple-800 shadow-2xs"
                       >
                         {t('badgeCustomShort')}
                       </span>

@@ -473,7 +473,7 @@ export function SettingsDrawer({
               </div>
             )}
           </div>
-          <div className="flex shrink-0 items-center gap-1">
+          <div className="flex max-w-[60%] shrink-0 items-center gap-1">
             {modifiedCount > 0 && (
               <button
                 type="button"
@@ -481,10 +481,12 @@ export function SettingsDrawer({
                 onClick={onResetDefaults}
                 title={t('resetDefaultsBtn')}
                 aria-label={t('resetDefaultsBtn')}
-                className="inline-flex h-9 w-9 items-center justify-center gap-1 rounded-md text-[11px] font-semibold whitespace-nowrap text-blue-700 hover:bg-blue-50 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none sm:h-auto sm:w-auto sm:px-2 sm:py-1 dark:text-blue-400 dark:hover:bg-blue-950/60"
+                className="inline-flex h-9 w-9 max-w-full min-w-0 items-center justify-center gap-1 rounded-md text-[11px] font-semibold text-blue-700 hover:bg-blue-50 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none sm:h-auto sm:w-auto sm:px-2 sm:py-1 dark:text-blue-400 dark:hover:bg-blue-950/60"
               >
-                <RotateCcw className="h-4 w-4 sm:h-3 sm:w-3" />
-                <span className="hidden sm:inline">{t('resetDefaultsBtn')}</span>
+                <RotateCcw className="h-4 w-4 shrink-0 sm:h-3 sm:w-3" />
+                <span className="hidden max-w-[130px] truncate sm:inline">
+                  {t('resetDefaultsBtn')}
+                </span>
               </button>
             )}
             <button

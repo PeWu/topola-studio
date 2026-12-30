@@ -77,6 +77,7 @@ interface StudioTopBarProps {
   onSwitchSource: (spec: SourceSpec) => void;
   onOpenDataLoader: () => void;
   onSetRootPerson: (personId: string) => void;
+  onInspectPerson?: (personId: string) => void;
   onSelectPreset: (preset: PresetLayoutId) => void;
   onShareLink: () => void;
   onExport: (paneId: PaneId, format: ExportFormat, options?: ExportOptions) => void;
@@ -139,6 +140,7 @@ export const StudioTopBar = memo(function StudioTopBar({
   onSwitchSource,
   onOpenDataLoader,
   onSetRootPerson,
+  onInspectPerson,
   onSelectPreset,
   onShareLink,
   onExport,
@@ -278,7 +280,9 @@ export const StudioTopBar = memo(function StudioTopBar({
               searchEngine={searchEngine}
               dataSource={dataSource}
               rootPersonId={rootPersonId}
+              selectedPersonId={selectedPersonId}
               onSelectPerson={onSetRootPerson}
+              onInspectPerson={onInspectPerson}
             />
           )}
 

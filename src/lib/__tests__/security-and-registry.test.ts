@@ -501,6 +501,25 @@ describe('security, registry, approvals, and static URL resolution', () => {
       });
       expect(loaded.plugins.map((p) => p.id)).toEqual(['good-https']);
     });
+
+    it('accepts forward-compatible unknown optional manifest fields in registry entries', async () => {
+      globalThis.fetch = vi.fn().mockResolvedValue({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          registryVersion: '1',
+          plugins: [
+            {
+              ...makeManifest({ id: 'future-plugin', bundleUrl: 'https://cdn.example/bundle.js' }),
+              category: 'trees',
+              supportedExports: ['svg', 'png'],
+            },
+          ],
+        }),
+      }) as unknown as typeof fetch;
+      const loaded = await loadPluginRegistry('https://reg.example/reg.json');
+      expect(loaded.plugins.map((p) => p.id)).toEqual(['future-plugin']);
+    });
   });
 
   describe('resolveGedcomUrl', () => {

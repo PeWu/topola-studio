@@ -108,13 +108,13 @@ Because records are keyed by `paneId` rather than `pluginId`, two panes can safe
   - Icon 1: Single pane
   - Icon 2: 70/30 Main + Side
   - Icon 3: 1 + 2 Stacked Right
-- **Export button:** Exports the **focused pane**. When >1 pane is open, the dropdown header indicates which pane is being exported (e.g. `Pane 1 · Topola Chart`). Each pane header also provides a direct export action when the plugin declares exports.
+- **Export button:** Exports the **focused pane** when it declares export formats. When focusing a non-exportable pane in multi-pane mode, stays sticky on the most recently focused (or first visible) exportable pane so the button stays actionable. When >1 pane is open, the button badge and dropdown header indicate which pane is being exported (e.g. `Pane 1 · Topola Chart`). Each pane header also provides a direct export action when the plugin declares exports.
 
 ### 3.2 Left Visualization Rail (`VisualizationRail.tsx`)
 
 - **1-click behavior:**
-  - When a dataset is loaded in multi-pane mode, clicking an already-open plugin focuses its existing pane instead of duplicating it; clicking another plugin loads it into `focusedPaneId`.
-  - Before a dataset is loaded, clicking a plugin already assigned to another visible slot swaps it with `focusedPaneId` so slots stay distinct.
+  - When a dataset is loaded, clicking a plugin in the rail loads it into `focusedPaneId` (no-op if `focusedPaneId` already runs that plugin). Because `PaneRecord`s are keyed by `paneId`, users can open the same visualization in multiple panes with independent settings.
+  - Before a dataset is loaded, clicking a plugin already assigned to another visible slot swaps it with `focusedPaneId` so initial slots stay distinct.
   - Hovering an inactive card also exposes an **Open in split pane** (`+ Split`) button when fewer than 3 panes are open.
 - **Active slot badges:** Instead of a single blue dot, each active card shows compact numbered badges for every visible pane currently running that plugin:
   - `1` (blue) for `pane-1`
@@ -151,14 +151,14 @@ Because records are keyed by `paneId` rather than `pluginId`, two panes can safe
 
 ### 3.6 Responsive / Mobile Behavior (`< 768px` or canvas `< 560px`)
 
-- Multi-pane splits are impractical in tight viewports, so whenever viewport width is `< 768px` or the split canvas width is `< 560px`, `<SplitLayout />` renders a compact **pane tab bar** (`[1 Topola Chart] [2 Person Info]`) above a single full-width viewport showing `focusedPaneId`.
+- Multi-pane splits are impractical in tight viewports: initial layout defaults to `single` on mobile (`< 768px`) and `main-side` on desktop. Whenever multiple panes are open and viewport width is `< 768px` or the split canvas width is `< 560px`, `<SplitLayout />` hides the per-pane `<VisualizationPane />` header bar and renders a compact **pane tab bar** (`[1 Topola Chart] [2 Person Info]`, with tab switching, close, and add) above a single full-width viewport showing `focusedPaneId`.
 - The desktop layout preset and ratios are preserved in state so widening the window restores the split view seamlessly.
 
 ---
 
 ## 4. Cross-Pane Synchronization & Session Lifecycle
 
-Pane pool and session container lifecycle are managed by `src/hooks/usePanePool.ts`, coordinated with URL state and data sources in `src/App.tsx`.
+Pane pool and session container lifecycle are managed by `src/hooks/usePanePool.ts` and `src/hooks/usePluginLifecycle.ts`, coordinated with URL state and data sources in `src/hooks/useWorkspaceController.ts` (mounted by `src/App.tsx`).
 
 ### 4.1 Shared Selection & Root Sync
 
@@ -221,8 +221,8 @@ All mounted `PaneSession`s share the same `dataSource`, `queryCache`, and `media
 - `src/components/VisualizationRail.tsx` — Render multi-pane slot badges (`1`/`2`/`3`) and focus ring; clicking loads into `focusedPaneId`.
 - `src/components/QuickSettingsBar.tsx` — Optional focused-pane badge/title prefix in multi-pane mode.
 - `src/components/SettingsDrawer.tsx` — Display target pane/plugin title in drawer header.
-- `src/App.tsx` — Wire `usePanePool`, `<LayoutPicker />`, and `<SplitLayout />`; coordinate cross-pane sync and URL state.
-- `src/locales/en.json` & `src/locales/pl.json` — Add i18n keys for layout presets, pane actions (maximize/restore, switch visualization), and focused-pane labels.
+- `src/hooks/useWorkspaceController.ts` & `src/App.tsx` — Wire `usePanePool`, `usePluginLifecycle`, `<LayoutPicker />`, and `<SplitLayout />`; coordinate cross-pane sync, sticky QuickSettings/Export targeting, and URL state.
+- `src/locales/*.json` (15 supported locales) — Add i18n keys for layout presets, pane actions (maximize/restore, switch visualization), and focused-pane labels.
 - `tests/studio.spec.ts` — Add E2E coverage for multi-pane workflows.
 
 ---

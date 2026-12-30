@@ -237,7 +237,7 @@ export function PluginCatalogModal({
                         })}
                       </div>
 
-                      <div className="mt-3 flex items-center justify-between gap-2 border-t border-slate-100 pt-2.5 dark:border-slate-800">
+                      <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2.5 dark:border-slate-800">
                         <div className="flex min-w-0 flex-1 items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400">
                           <span title={plugin.author} className="truncate">
                             {plugin.author}
@@ -255,7 +255,7 @@ export function PluginCatalogModal({
                             </a>
                           )}
                         </div>
-                        <div className="flex shrink-0 items-center gap-1.5">
+                        <div className="flex max-w-full shrink-0 flex-wrap items-center justify-end gap-1.5">
                           {onShowPluginInfo && (
                             <button
                               type="button"
@@ -287,7 +287,7 @@ export function PluginCatalogModal({
                             type="button"
                             data-testid={`select-plugin-${plugin.id}`}
                             onClick={() => onSelectRegistryPlugin(plugin)}
-                            className={`shrink-0 rounded-lg px-3 py-2 text-xs font-semibold whitespace-nowrap focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none sm:py-1 ${
+                            className={`max-w-full rounded-lg px-3 py-2 text-center text-xs leading-tight font-semibold focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none sm:py-1 ${
                               isActive
                                 ? 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-200'
                                 : 'bg-blue-600 text-white hover:bg-blue-700'

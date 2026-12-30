@@ -359,6 +359,7 @@ export function loadSavedCustomPlugins(options?: {
         ...manifestFields
       } = item as Record<string, unknown>;
       const check = validatePluginManifest(manifestFields, {
+        strict: false,
         allowLocalHttpNetworkAccess: options?.allowLocalHttpNetworkAccess,
       });
       if (
@@ -495,6 +496,7 @@ export async function loadPluginRegistry(
     const record = item as Record<string, unknown>;
     const { curated, githubStars, ...manifestFields } = record;
     const validation = validatePluginManifest(manifestFields, {
+      strict: false,
       allowLocalHttpNetworkAccess: options?.allowLocalHttpNetworkAccess,
     });
     if (!validation.valid || !validation.manifest) {

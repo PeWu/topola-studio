@@ -144,5 +144,7 @@ describe('QuickSettingsBar', () => {
     expect(html).toContain('data-testid="quick-hidden-count-badge"');
     expect(html).toContain('>+2<');
     expect(html).toContain('aria-label="Pane 2 · Person Info"');
+    expect(html).toContain('data-testid="quick-settings-pane-title"');
+    expect(html).toContain('>Person Info<');
   });
 });

@@ -1,5 +1,5 @@
 import type { SettingsField, SettingsSchema, SettingsValues } from '@oaksjs/plugin/types';
-import { ChevronRight, Minus, Plus, RotateCcw, SlidersHorizontal } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Minus, Plus, RotateCcw, SlidersHorizontal } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getPaneBadgeStyle } from '../lib/layout.js';
@@ -114,8 +114,8 @@ export function QuickSettingsBar({
             className="flex items-center gap-1"
           >
             <span
-              title={field.label}
-              className="hidden max-w-[110px] truncate text-[11px] font-semibold whitespace-nowrap text-slate-500 sm:inline xl:max-w-[136px] dark:text-slate-400"
+              title={field.description ?? field.label}
+              className="max-w-[110px] truncate text-[11px] font-semibold whitespace-nowrap text-slate-500 xl:max-w-[136px] dark:text-slate-400"
             >
               {field.label}
             </span>
@@ -148,12 +148,13 @@ export function QuickSettingsBar({
       return (
         <div
           key={field.key}
+          title={field.description ?? field.label}
           data-testid={`quick-setting-${field.key}`}
           className="flex items-center gap-1"
         >
           <label
             htmlFor={selectId}
-            title={field.label}
+            title={field.description ?? field.label}
             className="max-w-[110px] truncate text-[11px] font-semibold whitespace-nowrap text-slate-500 xl:max-w-[136px] dark:text-slate-400"
           >
             {field.label}
@@ -190,11 +191,12 @@ export function QuickSettingsBar({
           key={field.key}
           role="group"
           aria-label={field.label}
+          title={field.description ?? field.label}
           data-testid={`quick-setting-${field.key}`}
           className="flex items-center gap-1"
         >
           <span
-            title={field.label}
+            title={field.description ?? field.label}
             className="max-w-[110px] truncate text-[11px] font-semibold whitespace-nowrap text-slate-500 xl:max-w-[136px] dark:text-slate-400"
           >
             {field.label}
@@ -272,12 +274,14 @@ export function QuickSettingsBar({
       return (
         <div
           key={field.key}
+          title={field.description ?? field.label}
           data-testid={`quick-setting-${field.key}`}
           className="flex items-center gap-1.5"
         >
           <label
             htmlFor={colorId}
-            className="text-[11px] font-semibold text-slate-500 dark:text-slate-400"
+            title={field.description ?? field.label}
+            className="max-w-[110px] truncate text-[11px] font-semibold whitespace-nowrap text-slate-500 xl:max-w-[136px] dark:text-slate-400"
           >
             {field.label}
           </label>
@@ -317,12 +321,18 @@ export function QuickSettingsBar({
                 number: paneBadge.slotNumber,
                 title: paneBadge.title,
               })}
-              className="inline-flex shrink-0 items-center gap-1 border-r border-slate-200 pr-1.5 dark:border-slate-700"
+              className="inline-flex shrink-0 items-center gap-1.5 border-r border-slate-200 pr-2 dark:border-slate-700"
             >
               <span
                 className={`inline-flex h-4.5 min-w-4.5 items-center justify-center rounded px-1 text-[10px] font-bold ${getPaneBadgeStyle(paneBadge.slotNumber).badgeBg} ${getPaneBadgeStyle(paneBadge.slotNumber).badgeText}`}
               >
                 {paneBadge.slotNumber}
+              </span>
+              <span
+                data-testid="quick-settings-pane-title"
+                className="hidden max-w-[140px] truncate text-[11px] font-semibold text-slate-600 md:inline dark:text-slate-300"
+              >
+                {paneBadge.title}
               </span>
             </div>
           )}
@@ -333,10 +343,20 @@ export function QuickSettingsBar({
           ))}
         </div>
         {canScrollLeft && (
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute top-0 bottom-0 left-0 w-5 bg-gradient-to-r from-white via-white/80 to-transparent dark:from-slate-900 dark:via-slate-900/80"
-          />
+          <div className="pointer-events-none absolute top-0 bottom-0 left-0 flex items-center justify-start bg-gradient-to-r from-white via-white/85 to-transparent pr-5 dark:from-slate-900 dark:via-slate-900/85">
+            <button
+              type="button"
+              data-testid="btn-quick-scroll-left"
+              title={t('quickScrollPrev')}
+              aria-label={t('quickScrollPrev')}
+              onClick={() => {
+                scrollRef.current?.scrollBy({ left: -160, behavior: 'smooth' });
+              }}
+              className="pointer-events-auto inline-flex h-8 w-7 items-center justify-center rounded text-slate-500 hover:bg-slate-100 hover:text-slate-800 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none sm:h-6 sm:w-5 [@media(hover:none)]:hidden dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-100"
+            >
+              <ChevronLeft className="h-3.5 w-3.5" />
+            </button>
+          </div>
         )}
         {canScrollRight && (
           <div className="pointer-events-none absolute top-0 right-0 bottom-0 flex items-center justify-end bg-gradient-to-l from-white via-white/85 to-transparent pl-5 dark:from-slate-900 dark:via-slate-900/85">

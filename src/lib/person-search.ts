@@ -158,6 +158,34 @@ export class PersonSearchEngine {
   private distanceById = new Map<string, number>();
   private distancesDirty = true;
   private generation = 0;
+  private version = 0;
+  private listeners = new Set<() => void>();
+
+  private notifyChange(): void {
+    this.version += 1;
+    for (const listener of this.listeners) {
+      listener();
+    }
+  }
+
+  /** Subscribes to local search index updates (clear, upsert, initial dataset indexing). */
+  subscribe(listener: () => void): () => void {
+    this.listeners.add(listener);
+    return () => {
+      this.listeners.delete(listener);
+    };
+  }
+
+  /** Monotonic snapshot counter incremented whenever indexed entries change. */
+  getVersion(): number {
+    return this.version;
+  }
+
+  /** Returns the locally indexed candidate for an exact person ID, if known. */
+  getPersonById(id: string | null | undefined): SearchCandidate | null {
+    if (!id) return null;
+    return this.byId.get(id)?.candidate ?? null;
+  }
 
   clear(): void {
     this.generation += 1;
@@ -167,6 +195,7 @@ export class PersonSearchEngine {
     this.adjacency.clear();
     this.distanceById.clear();
     this.distancesDirty = true;
+    this.notifyChange();
   }
 
   /** Sets the active root person used to prioritize closer relatives in search results. */
@@ -226,8 +255,10 @@ export class PersonSearchEngine {
 
   /** Replaces or merges searchable individuals into the local index, preserving spouse surnames. */
   upsert(candidates: readonly SearchCandidate[]): void {
+    if (candidates.length === 0) return;
     this.addCandidates(candidates);
     this.entries = Array.from(this.byId.values());
+    this.notifyChange();
   }
 
   private addCandidates(candidates: readonly SearchCandidate[]): void {
@@ -422,6 +453,7 @@ export class PersonSearchEngine {
       if (stale()) return;
     }
     this.entries = Array.from(this.byId.values());
+    this.notifyChange();
     if (dataSource.isEager && dataSource.nativeFormat === 'gedcom') {
       const all = await dataSource.getAll();
       if (stale()) return;

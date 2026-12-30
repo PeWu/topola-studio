@@ -408,20 +408,28 @@ export function DataLoaderPanel({
       <div className="my-auto flex w-full max-w-3xl flex-col gap-3.5 sm:gap-5">
         {/* Concise Heading (+ non-destructive Cancel / Back to tree when a dataset is active) */}
         <div className="space-y-1.5 text-center">
-          <div className="relative flex flex-wrap items-center justify-center gap-3">
+          <div
+            className={
+              onCancel
+                ? 'grid grid-cols-1 justify-items-center gap-2 md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] md:items-center md:gap-3'
+                : 'flex items-center justify-center'
+            }
+          >
             {onCancel && (
               <button
                 type="button"
                 data-testid="btn-loader-cancel"
                 disabled={busy}
                 onClick={onCancel}
-                className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-2xs transition hover:border-blue-400 hover:bg-blue-50 hover:text-blue-700 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none disabled:opacity-50 sm:absolute sm:left-0 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:border-blue-500 dark:hover:bg-blue-950/50 dark:hover:text-blue-300"
+                className="inline-flex max-w-full cursor-pointer items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-2xs transition hover:border-blue-400 hover:bg-blue-50 hover:text-blue-700 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none disabled:opacity-50 md:justify-self-start dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:border-blue-500 dark:hover:bg-blue-950/50 dark:hover:text-blue-300"
               >
-                <ArrowLeft className="h-3.5 w-3.5" />
-                <span>{t('launcherBackToTree')}</span>
+                <ArrowLeft className="h-3.5 w-3.5 shrink-0" />
+                <span className="truncate">{t('launcherBackToTree')}</span>
               </button>
             )}
-            <h1 className="text-center text-xl font-extrabold tracking-tight text-slate-900 sm:text-2xl dark:text-slate-100">
+            <h1
+              className={`text-center text-xl font-extrabold tracking-tight text-slate-900 sm:text-2xl dark:text-slate-100 ${onCancel ? 'md:col-start-2' : ''}`}
+            >
               {t(onWtHost ? 'launcherWtHeadline' : 'launcherHeadline')}
             </h1>
           </div>

@@ -1,6 +1,15 @@
 import type { DataSource, SearchCandidate } from '@oaksjs/shell';
-import { AlertCircle, Loader2, Search, X } from 'lucide-react';
-import { memo, useDeferredValue, useEffect, useId, useRef, useState } from 'react';
+import { AlertCircle, ChevronRight, Crosshair, Loader2, Search, X } from 'lucide-react';
+import {
+  memo,
+  useCallback,
+  useDeferredValue,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react';
 import { flushSync } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { FOCUS_SEARCH_EVENT } from '../hooks/useStudioUtilities.js';
@@ -10,16 +19,20 @@ interface Props {
   searchEngine: PersonSearchEngine;
   dataSource: DataSource | null;
   rootPersonId?: string | null;
+  selectedPersonId?: string | null;
   onSelectPerson: (personId: string) => void;
+  onInspectPerson?: (personId: string) => void;
   compact?: boolean;
 }
 
-/** Hybrid local/remote person search combobox with keyboard navigation to focus a person in the tree. */
+/** Hybrid local/remote person search combobox with Root/Selected context and keyboard navigation. */
 export const PersonSearch = memo(function PersonSearch({
   searchEngine,
   dataSource,
   rootPersonId = null,
+  selectedPersonId = null,
   onSelectPerson,
+  onInspectPerson,
   compact = false,
 }: Props) {
   const { t } = useTranslation();
@@ -35,8 +48,15 @@ export const PersonSearch = memo(function PersonSearch({
   const [activeIndex, setActiveIndex] = useState(-1);
   const containerRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
-  const optionRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const optionRefs = useRef<Array<HTMLElement | null>>([]);
   const pendingFocusRef = useRef<'first' | 'last' | null>(null);
+
+  const subscribeSearch = useCallback(
+    (listener: () => void) => searchEngine.subscribe(listener),
+    [searchEngine],
+  );
+  const getSearchVersion = useCallback(() => searchEngine.getVersion(), [searchEngine]);
+  useSyncExternalStore(subscribeSearch, getSearchVersion, getSearchVersion);
 
   useEffect(() => {
     const onDocPointerDown = (e: PointerEvent) => {
@@ -143,6 +163,18 @@ export const PersonSearch = memo(function PersonSearch({
     setActiveIndex(-1);
   };
 
+  const inspectResult = (personId: string) => {
+    if (onInspectPerson) {
+      onInspectPerson(personId);
+    } else {
+      onSelectPerson(personId);
+    }
+    setQuery('');
+    setOpen(false);
+    setMobileExpanded(false);
+    setActiveIndex(-1);
+  };
+
   useEffect(() => {
     searchEngine.setRootPersonId(rootPersonId);
   }, [searchEngine, rootPersonId]);
@@ -189,6 +221,15 @@ export const PersonSearch = memo(function PersonSearch({
   }, [deferredQuery, dataSource, rootPersonId, open, searchEngine]);
 
   const showNearbyHeader = query.trim().length === 0 && results.length > 0 && Boolean(rootPersonId);
+  const hasDistinctSelection = Boolean(
+    rootPersonId && selectedPersonId && selectedPersonId !== rootPersonId,
+  );
+  const rootCandidate = searchEngine.getPersonById(rootPersonId);
+  const selectedCandidate = hasDistinctSelection
+    ? searchEngine.getPersonById(selectedPersonId)
+    : null;
+  const showContextChips = !compact && !open && !query && Boolean(rootCandidate);
+  const showSelectedChip = showContextChips && hasDistinctSelection;
 
   return (
     <>
@@ -210,8 +251,8 @@ export const PersonSearch = memo(function PersonSearch({
           compact
             ? 'min-w-0 flex-1 max-w-[208px] sm:w-56 sm:flex-none'
             : mobileExpanded
-              ? 'order-last z-40 w-full min-w-0 sm:order-none sm:z-auto sm:w-auto sm:flex-1 sm:max-w-xs'
-              : 'sm:w-auto sm:flex-1 sm:max-w-xs'
+              ? 'order-last z-40 w-full min-w-0 sm:order-none sm:z-auto sm:w-auto sm:flex-1 sm:max-w-md lg:max-w-lg'
+              : 'sm:w-auto sm:min-w-0 sm:flex-1 sm:max-w-md lg:max-w-lg'
         }`}
       >
         {/* Compact search icon trigger on mobile (< sm) when collapsed so topbar stays a single row */}
@@ -236,9 +277,75 @@ export const PersonSearch = memo(function PersonSearch({
         )}
 
         <div
-          className={`relative items-center ${!compact && !mobileExpanded ? 'hidden sm:flex' : 'flex'}`}
+          onClick={() => inputRef.current?.focus()}
+          className={`relative items-center gap-1.5 rounded-lg border border-slate-300 bg-white pl-2.5 pr-1.5 transition focus-within:border-blue-500 focus-within:ring-2 focus-within:ring-blue-500/20 dark:border-slate-700 dark:bg-slate-800 ${
+            !compact && !mobileExpanded ? 'hidden sm:flex' : 'flex'
+          }`}
         >
-          <Search className="pointer-events-none absolute left-2.5 h-4 w-4 text-slate-400" />
+          <Search className="h-4 w-4 shrink-0 text-slate-400" />
+
+          {showContextChips && rootCandidate && (
+            <div
+              data-testid="topbar-person-context"
+              className="hidden min-w-0 shrink items-center gap-1 sm:flex"
+            >
+              <button
+                type="button"
+                data-testid="topbar-root-chip"
+                title={`${t('topbarRootPersonTooltip')}: ${rootCandidate.name}`}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  if (hasDistinctSelection && rootPersonId && onInspectPerson) {
+                    onInspectPerson(rootPersonId);
+                  } else {
+                    inputRef.current?.focus();
+                  }
+                }}
+                className="inline-flex h-6 max-w-[140px] min-w-0 items-center gap-1.5 rounded-md bg-slate-100 px-2 text-xs font-semibold text-slate-800 transition hover:bg-slate-200/80 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none lg:max-w-[175px] dark:bg-slate-700/80 dark:text-slate-100 dark:hover:bg-slate-700"
+              >
+                <span
+                  aria-hidden="true"
+                  className="h-1.5 w-1.5 shrink-0 rounded-full bg-slate-900 dark:bg-slate-100"
+                />
+                <span className="truncate">{rootCandidate.name}</span>
+              </button>
+
+              {showSelectedChip && selectedPersonId && (
+                <>
+                  <ChevronRight
+                    aria-hidden="true"
+                    className="h-3.5 w-3.5 shrink-0 text-slate-400 dark:text-slate-500"
+                  />
+                  <div
+                    data-testid="topbar-selected-chip"
+                    className="inline-flex h-6 max-w-[190px] min-w-0 items-center gap-1 rounded-md border border-blue-200 bg-blue-50/90 py-0.5 pr-0.5 pl-2 text-xs text-slate-900 lg:max-w-[235px] dark:border-blue-800/70 dark:bg-blue-950/60 dark:text-slate-100"
+                  >
+                    <span
+                      title={selectedCandidate?.name ?? t('selectedPersonFallback')}
+                      className="min-w-0 truncate font-semibold"
+                    >
+                      {selectedCandidate?.name ?? t('selectedPersonFallback')}
+                    </span>
+                    <button
+                      type="button"
+                      data-testid="btn-topbar-set-root"
+                      title={t('topbarSetAsRootTooltip')}
+                      aria-label={t('topbarSetAsRootTooltip')}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onSelectPerson(selectedPersonId);
+                      }}
+                      className="inline-flex h-5 shrink-0 cursor-pointer items-center gap-1 rounded bg-blue-600 px-1.5 text-[10.5px] font-semibold text-white transition hover:bg-blue-700 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none dark:bg-blue-500 dark:hover:bg-blue-400"
+                    >
+                      <Crosshair className="h-2.5 w-2.5 shrink-0" />
+                      <span className="hidden md:inline">{t('topbarSetAsRootBtn')}</span>
+                    </button>
+                  </div>
+                </>
+              )}
+            </div>
+          )}
+
           <input
             ref={inputRef}
             type="text"
@@ -315,8 +422,8 @@ export const PersonSearch = memo(function PersonSearch({
               setQuery(e.target.value);
               setOpen(true);
             }}
-            placeholder={t('searchPlaceholder')}
-            className="w-full rounded-lg border border-slate-300 bg-white py-1.5 pr-10 pl-8 text-base text-slate-900 placeholder:text-slate-400 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 focus:outline-none sm:pr-9 sm:text-sm dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:placeholder:text-slate-500"
+            placeholder={showSelectedChip ? '' : t('searchPlaceholder')}
+            className="min-w-[1.5rem] flex-1 bg-transparent py-1.5 text-base text-slate-900 placeholder:text-slate-400 focus:outline-none sm:text-sm dark:text-slate-100 dark:placeholder:text-slate-500"
           />
           {query || mobileExpanded ? (
             <button
@@ -331,7 +438,7 @@ export const PersonSearch = memo(function PersonSearch({
                   setOpen(false);
                 }
               }}
-              className="absolute right-0.5 flex h-9 w-9 items-center justify-center rounded-md text-slate-400 hover:text-slate-600 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none sm:right-1 sm:h-7 sm:w-7 dark:hover:text-slate-200"
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-slate-400 hover:text-slate-600 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none sm:h-7 sm:w-7 dark:hover:text-slate-200"
               aria-label={query ? t('clearSearchLabel') : t('closeLabel')}
             >
               <X className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
@@ -341,7 +448,7 @@ export const PersonSearch = memo(function PersonSearch({
             !open && (
               <kbd
                 aria-hidden="true"
-                className="pointer-events-none absolute right-2 hidden rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-slate-500 sm:inline-block dark:border-slate-700 dark:bg-slate-900 dark:text-slate-400"
+                className="pointer-events-none hidden shrink-0 rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-slate-500 sm:inline-block dark:border-slate-700 dark:bg-slate-900 dark:text-slate-400"
               >
                 /
               </kbd>
@@ -403,34 +510,41 @@ export const PersonSearch = memo(function PersonSearch({
               >
                 {results.map((c, idx) => {
                   const isCurrentRoot = Boolean(rootPersonId && c.id === rootPersonId);
+                  const isCurrentSelected = Boolean(
+                    !isCurrentRoot && selectedPersonId && c.id === selectedPersonId,
+                  );
                   return (
-                    <li key={c.id} role="presentation">
-                      <button
-                        ref={(el) => {
-                          optionRefs.current[idx] = el;
-                        }}
-                        id={`${listboxId}-opt-${idx}`}
-                        type="button"
-                        tabIndex={-1}
-                        role="option"
-                        aria-selected={idx === activeIndex}
-                        data-testid={`person-search-result-${c.id}`}
-                        onMouseDown={(e) => e.preventDefault()}
-                        onMouseEnter={() => setActiveIndex(idx)}
-                        onClick={() => selectResult(c.id)}
-                        className={`block w-full px-3 py-2 text-left transition focus:outline-none ${
-                          idx === activeIndex
-                            ? 'bg-blue-50 ring-1 ring-inset ring-blue-200 dark:bg-blue-950/60 dark:ring-blue-800'
-                            : 'hover:bg-blue-50/70 dark:hover:bg-slate-800'
-                        }`}
-                      >
-                        <div className="flex items-center justify-between gap-2">
+                    <li
+                      key={c.id}
+                      ref={(el) => {
+                        optionRefs.current[idx] = el;
+                      }}
+                      id={`${listboxId}-opt-${idx}`}
+                      role="option"
+                      aria-selected={idx === activeIndex}
+                      data-testid={`person-search-result-${c.id}`}
+                      onMouseDown={(e) => e.preventDefault()}
+                      onMouseEnter={() => setActiveIndex(idx)}
+                      onClick={() => selectResult(c.id)}
+                      className={`flex cursor-pointer items-center justify-between gap-2 px-3 py-2 text-left transition ${
+                        idx === activeIndex
+                          ? 'bg-blue-50 ring-1 ring-inset ring-blue-200 dark:bg-blue-950/60 dark:ring-blue-800'
+                          : 'hover:bg-blue-50/70 dark:hover:bg-slate-800'
+                      }`}
+                    >
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-1.5">
                           <span className="truncate text-sm font-medium text-slate-900 dark:text-slate-100">
                             {c.name}
                           </span>
                           {isCurrentRoot && (
-                            <span className="shrink-0 rounded-full bg-blue-100 px-1.5 py-0.25 text-[10px] font-semibold text-blue-700 dark:bg-blue-900/60 dark:text-blue-200">
+                            <span className="shrink-0 rounded-full bg-slate-900 px-1.5 py-0.25 text-[10px] font-semibold text-white dark:bg-slate-100 dark:text-slate-900">
                               {t('searchCurrentPersonBadge')}
+                            </span>
+                          )}
+                          {isCurrentSelected && (
+                            <span className="shrink-0 rounded-full bg-blue-100 px-1.5 py-0.25 text-[10px] font-semibold text-blue-700 dark:bg-blue-900/60 dark:text-blue-200">
+                              {t('searchSelectedPersonBadge')}
                             </span>
                           )}
                         </div>
@@ -447,7 +561,22 @@ export const PersonSearch = memo(function PersonSearch({
                             </span>
                           )}
                         </div>
-                      </button>
+                      </div>
+                      {!compact && onInspectPerson && !isCurrentRoot && !isCurrentSelected && (
+                        <button
+                          type="button"
+                          tabIndex={-1}
+                          data-testid={`person-search-select-${c.id}`}
+                          onMouseDown={(e) => e.preventDefault()}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            inspectResult(c.id);
+                          }}
+                          className="shrink-0 rounded-md border border-slate-200 bg-white px-2 py-1 text-[11px] font-semibold text-slate-600 transition hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:border-blue-500 dark:hover:bg-blue-950/60 dark:hover:text-blue-300"
+                        >
+                          {t('searchSelectPersonBtn')}
+                        </button>
+                      )}
                     </li>
                   );
                 })}

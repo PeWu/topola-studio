@@ -58,12 +58,12 @@ export function App() {
         layoutPreset={ws.layout.preset}
         maximized={Boolean(ws.layout.maximizedPaneId)}
         shareCopied={ws.shareCopied}
-        focusedPaneId={ws.focusedPaneId}
-        focusedSlotNumber={ws.focusedSlotNumber}
-        focusedPaneTitle={ws.paneTitles[ws.focusedPaneId] ?? ws.focusedPane.pluginParam}
-        focusedPaneReady={ws.focusedPane.paneState === 'ready'}
-        focusedSupportedExports={ws.focusedPane.supportedExports}
-        focusedExportingFormat={ws.focusedExportingFormat}
+        focusedPaneId={ws.exportTargetPaneId}
+        focusedSlotNumber={ws.exportTargetSlotNumber}
+        focusedPaneTitle={ws.exportTargetTitle}
+        focusedPaneReady={ws.exportTargetPane.paneState === 'ready'}
+        focusedSupportedExports={ws.exportTargetPane.supportedExports}
+        focusedExportingFormat={ws.exportTargetExportingFormat}
         onWikiTreeAuthHost={ws.onWikiTreeAuthHost}
         wtUser={ws.wtUser}
         wtAuthChecking={ws.wtAuthChecking}
@@ -89,6 +89,7 @@ export function App() {
         onSwitchSource={ws.handleSwitchSourceDirect}
         onOpenDataLoader={ws.handleOpenDataLoader}
         onSetRootPerson={ws.handleSetRootPerson}
+        onInspectPerson={ws.handleInspectPerson}
         onSelectPreset={ws.handleSelectPreset}
         onShareLink={() => void ws.handleShareLink()}
         onExport={ws.handleExportPane}

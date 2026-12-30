@@ -132,6 +132,7 @@ export function useWorkspaceController() {
   const [initialBooting, setInitialBooting] = useState<boolean>(autoLoadOnBoot);
   const [railCollapsed, setRailCollapsed] = useState<boolean>(() => loadInitialRailCollapsed());
   const [lastConfigurablePaneId, setLastConfigurablePaneId] = useState<PaneId | null>(null);
+  const [lastExportablePaneId, setLastExportablePaneId] = useState<PaneId | null>(null);
 
   const [embed] = useState(initialUrl.embed);
   const [locale, setLocale] = useState<StudioLocale>(initialUrl.locale);
@@ -1656,6 +1657,13 @@ export function useWorkspaceController() {
     [broadcastRootPerson],
   );
 
+  const handleInspectPerson = useCallback(
+    (personId: string) => {
+      broadcastSelectedPerson(personId);
+    },
+    [broadcastSelectedPerson],
+  );
+
   const handleConnectDevMode = useCallback(
     async (localhostUrl: string) => {
       setCatalogModalOpen(false);
@@ -1731,7 +1739,14 @@ export function useWorkspaceController() {
       infoToastTimerRef.current = window.setTimeout(() => setWorkspaceToastInfo(null), 5000);
       return;
     }
-    const url = window.location.href;
+    let url = window.location.href;
+    try {
+      const shareUrl = new URL(window.location.href);
+      shareUrl.searchParams.delete('locale');
+      url = shareUrl.toString();
+    } catch {
+      // Keep current href if URL parsing fails
+    }
     if (isMobileViewport() && typeof navigator.share === 'function') {
       try {
         await navigator.share({ title: document.title, url });
@@ -1975,6 +1990,50 @@ export function useWorkspaceController() {
     [isMultiPane, settingsTargetSlotNumber, settingsTargetTitle],
   );
 
+  const focusedHasExports = hasData && focusedPane.supportedExports.length > 0;
+
+  useEffect(() => {
+    if (!hasData) {
+      setLastExportablePaneId(null);
+      return;
+    }
+    if (focusedHasExports) {
+      setLastExportablePaneId(focusedPaneId);
+    } else if (
+      lastExportablePaneId &&
+      (!visiblePaneIds.includes(lastExportablePaneId) ||
+        (panesById[lastExportablePaneId]?.supportedExports.length ?? 0) === 0)
+    ) {
+      setLastExportablePaneId(null);
+    }
+  }, [focusedHasExports, focusedPaneId, hasData, lastExportablePaneId, panesById, visiblePaneIds]);
+
+  const exportTargetPaneId: PaneId = useMemo(() => {
+    if (focusedHasExports || !isMultiPane) return focusedPaneId;
+    if (
+      lastExportablePaneId &&
+      visiblePaneIds.includes(lastExportablePaneId) &&
+      (panesById[lastExportablePaneId]?.supportedExports.length ?? 0) > 0
+    ) {
+      return lastExportablePaneId;
+    }
+    const firstExportable = visiblePaneIds.find(
+      (id) => (panesById[id]?.supportedExports.length ?? 0) > 0,
+    );
+    return firstExportable ?? focusedPaneId;
+  }, [
+    focusedHasExports,
+    focusedPaneId,
+    isMultiPane,
+    lastExportablePaneId,
+    panesById,
+    visiblePaneIds,
+  ]);
+
+  const exportTargetPane = panesById[exportTargetPaneId] ?? focusedPane;
+  const exportTargetSlotNumber = Math.max(1, visiblePaneIds.indexOf(exportTargetPaneId) + 1);
+  const exportTargetTitle = paneTitles[exportTargetPaneId] ?? exportTargetPane.pluginParam;
+  const exportTargetExportingFormat = exportingByPane[exportTargetPaneId] ?? null;
   const focusedExportingFormat = exportingByPane[focusedPaneId] ?? null;
 
   useEffect(() => {
@@ -2036,6 +2095,11 @@ export function useWorkspaceController() {
     focusedPane,
     focusedSlotNumber,
     focusedExportingFormat,
+    exportTargetPaneId,
+    exportTargetPane,
+    exportTargetSlotNumber,
+    exportTargetTitle,
+    exportTargetExportingFormat,
     paneTitles,
     activePaneSlots,
     activeDevPane,
@@ -2117,6 +2181,7 @@ export function useWorkspaceController() {
     handleSettingsChangeForPane,
     handleResetSettingsForPane,
     handleSetRootPerson,
+    handleInspectPerson,
     handleConnectDevMode,
     handleDisconnectDevPane,
     handleLoadCustomManifest,
