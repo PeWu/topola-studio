@@ -42,6 +42,7 @@ export function App() {
 
   return (
     <div className="relative flex h-full w-full flex-col overflow-hidden bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100">
+      {!ws.showDataLoader && <h1 className="sr-only">{ws.t('appTitle')}</h1>}
       <StudioTopBar
         embed={ws.embed}
         isStaticMode={ws.isStaticMode}
@@ -222,6 +223,7 @@ export function App() {
                       onRegisterContainer={ws.registerPaneContainer}
                       onFocus={ws.focusPane}
                       onSelectPlugin={ws.handleSelectPanePlugin}
+                      onOpenCatalog={ws.handleOpenCatalog}
                       onExport={ws.handleExportPane}
                       onToggleMaximize={ws.handleToggleMaximize}
                       onClose={ws.handleClosePane}
@@ -333,7 +335,7 @@ export function App() {
         {ws.catalogModalOpen && (
           <PluginCatalogModal
             open={ws.catalogModalOpen}
-            onOpenChange={ws.setCatalogModalOpen}
+            onOpenChange={ws.handleCatalogOpenChange}
             plugins={ws.allPlugins}
             activePluginKey={ws.focusedPane.pluginParam}
             activePaneSlots={ws.activePaneSlots}
@@ -341,17 +343,23 @@ export function App() {
             targetSlotNumber={ws.isMultiPane ? ws.focusedSlotNumber : null}
             effectiveTheme={ws.effectiveTheme}
             devModeUrl={ws.focusedPane.devModeUrl}
+            canOpenInSplit={ws.hasData && ws.visiblePaneIds.length < 3}
+            filter={ws.catalogFilter}
+            onFilterChange={ws.setCatalogFilter}
+            category={ws.catalogCategory}
+            onCategoryChange={ws.setCatalogCategory}
             onSelectRegistryPlugin={
               ws.hasData
                 ? (entry) => ws.handleSelectPanePlugin(ws.focusedPaneId, entry)
                 : ws.handleSelectRegistryPlugin
             }
-            onShowPluginInfo={ws.handleShowPluginInfo}
+            onOpenInSplit={ws.handleOpenPluginInSplit}
+            onShowPluginInfo={ws.handleShowPluginInfoFromCatalog}
             onRemoveCustomPlugin={ws.handleRemoveCustomPlugin}
             onLoadCustomManifest={ws.handleLoadCustomManifest}
             onConnectDevMode={(url) => void ws.handleConnectDevMode(url)}
             onDisconnectDevMode={() => {
-              ws.setCatalogModalOpen(false);
+              ws.handleCatalogOpenChange(false);
               ws.handleDisconnectDevPane(ws.focusedPaneId);
             }}
           />
@@ -362,7 +370,7 @@ export function App() {
             plugin={ws.infoModalPlugin}
             open={Boolean(ws.infoModalPlugin)}
             onOpenChange={(open) => {
-              if (!open) ws.setInfoModalPlugin(null);
+              if (!open) ws.handleCloseInfoModal();
             }}
             isActive={
               Boolean(ws.infoModalPlugin) &&
@@ -376,6 +384,7 @@ export function App() {
                 ? (entry) => ws.handleSelectPanePlugin(ws.focusedPaneId, entry)
                 : ws.handleSelectRegistryPlugin
             }
+            onBackToCatalog={ws.infoModalFromCatalog ? ws.handleBackToCatalog : undefined}
           />
         )}
 

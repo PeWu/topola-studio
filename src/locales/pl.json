@@ -271,5 +271,18 @@
   "launcherWtSignInPromptDesc": "Zaloguj się, aby otworzyć własne drzewo, listę obserwowanych i prywatne profile z listy zaufanych.",
   "launcherWtTryLabel": "Wypróbuj:",
   "launcherOtherSourcesTitle": "Inne źródła: plik GEDCOM, URL lub przykładowe drzewa",
-  "launcherOtherSourcesHint": "Upuść plik .ged / .gdz w dowolnym miejscu"
+  "launcherOtherSourcesHint": "Upuść plik .ged / .gdz w dowolnym miejscu",
+  "catalogCategoryAll": "Wszystkie",
+  "catalogCategoryTrees": "Drzewa",
+  "catalogCategoryFans": "Wachlarze",
+  "catalogCategoryTimelines": "Osie czasu",
+  "catalogCategoryDetails": "Szczegóły i listy",
+  "catalogCategoryAnalysis": "Analiza",
+  "catalogHintAncestors": "Przodkowie",
+  "catalogHintDescendants": "Potomkowie",
+  "catalogHintFullTree": "Całe drzewo",
+  "vizInfoBackToCatalog": "Wróć do katalogu",
+  "datasetMenuSamples": "Przykładowe drzewa",
+  "splitResizeHorizontalLabel": "Zmień szerokość paneli",
+  "splitResizeVerticalLabel": "Zmień wysokość paneli"
 }

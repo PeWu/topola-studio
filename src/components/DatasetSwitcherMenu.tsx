@@ -1,14 +1,15 @@
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
-import { Check, ChevronDown, Clock, Database, FolderOpen, Loader2 } from 'lucide-react';
+import { Check, ChevronDown, Clock, Database, FolderOpen, Loader2, Sparkles } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { toStudioLocale } from '../i18n.js';
 import { sourceSpecKey, type RecentDatasetEntry } from '../lib/recent-datasets.js';
 import type { SourceSpec } from '../lib/url-state.js';
-import { getLocalizedSourceLabel } from '../predefined-datasets.js';
+import { getLocalizedSourceLabel, PREDEFINED_DATASETS } from '../predefined-datasets.js';
 
 interface Props {
   currentSpec: SourceSpec;
   currentLabel: string;
+  rootPersonId?: string | null;
   usedCorsProxy?: boolean;
   loading?: boolean;
   recentDatasets: RecentDatasetEntry[];
@@ -16,10 +17,11 @@ interface Props {
   onOpenDataLoader: () => void;
 }
 
-/** Top-bar dropdown menu for switching between recent datasets or opening the data loader. */
+/** Top-bar dropdown menu for switching between recent datasets, built-in sample trees, or opening the data loader. */
 export function DatasetSwitcherMenu({
   currentSpec,
   currentLabel,
+  rootPersonId = null,
   usedCorsProxy,
   loading = false,
   recentDatasets,
@@ -29,7 +31,11 @@ export function DatasetSwitcherMenu({
   const { t, i18n } = useTranslation();
   const locale = toStudioLocale(i18n.language);
   const currentKey = sourceSpecKey(currentSpec);
-  const displayLabel = getLocalizedSourceLabel(currentSpec, currentLabel, locale);
+  const displaySpec: SourceSpec =
+    currentSpec.kind === 'wikitree' && rootPersonId
+      ? { kind: 'wikitree', wikitreeId: rootPersonId }
+      : currentSpec;
+  const displayLabel = getLocalizedSourceLabel(displaySpec, currentLabel, locale);
 
   return (
     <div className="flex min-w-0 items-center gap-1.5">
@@ -100,6 +106,32 @@ export function DatasetSwitcherMenu({
                 <DropdownMenu.Separator className="my-1.5 h-px bg-slate-100 dark:bg-slate-800" />
               </>
             )}
+
+            {/* Built-in Sample Trees */}
+            <DropdownMenu.Label className="flex items-center gap-1.5 px-2.5 py-1.5 text-[10.5px] font-bold tracking-wide text-slate-500 uppercase dark:text-slate-400">
+              <Sparkles className="h-3 w-3" />
+              {t('datasetMenuSamples')}
+            </DropdownMenu.Label>
+            {PREDEFINED_DATASETS.map((ds) => {
+              const spec: SourceSpec =
+                ds.id === 'demo' ? { kind: 'demo' } : { kind: 'preset', presetId: ds.id };
+              const isCurrent = sourceSpecKey(spec) === currentKey;
+              return (
+                <DropdownMenu.Item
+                  key={ds.id}
+                  data-testid={`switcher-sample-${ds.id}`}
+                  disabled={loading}
+                  onSelect={() => onSwitchSource(spec)}
+                  className="flex cursor-pointer items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-xs font-medium text-slate-800 outline-none data-[disabled]:pointer-events-none data-[disabled]:opacity-50 data-[highlighted]:bg-blue-50 data-[highlighted]:text-blue-700 dark:text-slate-200 dark:data-[highlighted]:bg-blue-950/60 dark:data-[highlighted]:text-blue-300"
+                >
+                  <span className="truncate">{t(ds.titleKey)}</span>
+                  {isCurrent && (
+                    <Check className="h-3.5 w-3.5 shrink-0 text-blue-600 dark:text-blue-400" />
+                  )}
+                </DropdownMenu.Item>
+              );
+            })}
+            <DropdownMenu.Separator className="my-1.5 h-px bg-slate-100 dark:bg-slate-800" />
 
             {/* Non-destructive data loader view */}
             <DropdownMenu.Item

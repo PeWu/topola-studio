@@ -147,4 +147,21 @@ describe('QuickSettingsBar', () => {
     expect(html).toContain('data-testid="quick-settings-pane-title"');
     expect(html).toContain('>Person Info<');
   });
+
+  it('always renders the All options drawer button when a plugin has settings, even with <= 4 fields and no descriptions', () => {
+    const html = renderToStaticMarkup(
+      <I18nextProvider i18n={i18n}>
+        <QuickSettingsBar
+          schema={sampleSchema}
+          values={{}}
+          drawerOpen={false}
+          onChange={vi.fn()}
+          onResetDefaults={vi.fn()}
+          onToggleDrawer={vi.fn()}
+        />
+      </I18nextProvider>,
+    );
+    expect(html).toContain('data-testid="btn-quick-customize"');
+    expect(html).not.toContain('data-testid="quick-hidden-count-badge"');
+  });
 });

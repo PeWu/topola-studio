@@ -1,6 +1,16 @@
 import { resolveLocalizedManifestMetadata } from '@oaksjs/plugin/manifest';
-import { ChevronLeft, ChevronRight, Columns2, Globe, Info, Layers, Plus, X } from 'lucide-react';
-import { memo, useCallback, useEffect, useRef, useState } from 'react';
+import {
+  ChevronLeft,
+  ChevronRight,
+  Columns2,
+  Globe,
+  Info,
+  Layers,
+  Plus,
+  Search,
+  X,
+} from 'lucide-react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getPaneBadgeStyle } from '../lib/layout.js';
 import {
@@ -230,10 +240,25 @@ export const VisualizationRail = memo(function VisualizationRail({
   onRemoveCustomPlugin,
 }: Props) {
   const { t, i18n } = useTranslation();
+  const [railFilter, setRailFilter] = useState('');
   const hasMultiPaneSlots = Boolean(
     hasData && activePaneSlots && Object.keys(activePaneSlots).length > 0,
   );
   const focusedStyle = getPaneBadgeStyle(focusedSlotNumber);
+
+  const filteredPlugins = useMemo(() => {
+    const q = railFilter.trim().toLowerCase();
+    if (!q) return plugins;
+    return plugins.filter((plugin) => {
+      const localized = resolveLocalizedManifestMetadata(plugin, i18n.language);
+      return (
+        localized.title.toLowerCase().includes(q) ||
+        localized.description.toLowerCase().includes(q) ||
+        plugin.id.toLowerCase().includes(q) ||
+        plugin.author.toLowerCase().includes(q)
+      );
+    });
+  }, [plugins, railFilter, i18n.language]);
 
   const getCardActionHint = (plugin: RegistryPluginEntry): string => {
     const localized = resolveLocalizedManifestMetadata(plugin, i18n.language);
@@ -271,44 +296,62 @@ export const VisualizationRail = memo(function VisualizationRail({
             const preview = resolvePluginPreviewUrl(plugin, effectiveTheme, 'icon');
             const localized = resolveLocalizedManifestMetadata(plugin, i18n.language);
             return (
-              <button
-                key={key}
-                type="button"
-                data-testid={`rail-plugin-${plugin.id}`}
-                title={getCardActionHint(plugin)}
-                aria-label={localized.title}
-                aria-pressed={isActive}
-                onClick={() => onSelectPlugin(plugin)}
-                className={`group relative flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-xl border transition focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none ${
-                  isActive
-                    ? `${focusedStyle.focusCardBorder} ring-2 ${focusedStyle.ringColor}`
-                    : slots.length > 0
-                      ? 'border-slate-300 ring-1 ring-slate-300/60 dark:border-slate-600 dark:ring-slate-600/60'
-                      : 'border-slate-200 hover:border-blue-300 dark:border-slate-700 dark:hover:border-blue-500'
-                }`}
-              >
-                {preview.url ? (
-                  <img
-                    src={preview.url}
-                    alt=""
-                    aria-hidden="true"
-                    loading="lazy"
-                    decoding="async"
-                    className={`h-full w-full object-cover ${
-                      effectiveTheme === 'dark' && !preview.isDarkAsset ? 'dark:brightness-90' : ''
-                    }`}
-                  />
-                ) : (
-                  <Layers className="h-4 w-4 text-slate-500 dark:text-slate-400" />
-                )}
-                {slots.length > 0 && (
-                  <span
-                    className={`absolute right-0.5 bottom-0.5 inline-flex h-3.5 min-w-3.5 items-center justify-center rounded px-0.5 text-[8.5px] font-bold shadow-xs ${getPaneBadgeStyle(slots.includes(focusedSlotNumber) ? focusedSlotNumber : slots[0]!).badgeBg} ${getPaneBadgeStyle(slots.includes(focusedSlotNumber) ? focusedSlotNumber : slots[0]!).badgeText}`}
+              <div key={key} className="group relative shrink-0">
+                <button
+                  type="button"
+                  data-testid={`rail-plugin-${plugin.id}`}
+                  title={getCardActionHint(plugin)}
+                  aria-label={localized.title}
+                  aria-pressed={isActive}
+                  onClick={() => onSelectPlugin(plugin)}
+                  className={`relative flex h-10 w-10 items-center justify-center overflow-hidden rounded-xl border transition focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none ${
+                    isActive
+                      ? `${focusedStyle.focusCardBorder} ring-2 ${focusedStyle.ringColor}`
+                      : slots.length > 0
+                        ? 'border-slate-300 ring-1 ring-slate-300/60 dark:border-slate-600 dark:ring-slate-600/60'
+                        : 'border-slate-200 hover:border-blue-300 dark:border-slate-700 dark:hover:border-blue-500'
+                  }`}
+                >
+                  {preview.url ? (
+                    <img
+                      src={preview.url}
+                      alt=""
+                      aria-hidden="true"
+                      loading="lazy"
+                      decoding="async"
+                      className={`h-full w-full object-cover ${
+                        effectiveTheme === 'dark' && !preview.isDarkAsset
+                          ? 'dark:brightness-90'
+                          : ''
+                      }`}
+                    />
+                  ) : (
+                    <Layers className="h-4 w-4 text-slate-500 dark:text-slate-400" />
+                  )}
+                  {slots.length > 0 && (
+                    <span
+                      className={`absolute right-0.5 bottom-0.5 inline-flex h-3.5 min-w-3.5 items-center justify-center rounded px-0.5 text-[8.5px] font-bold shadow-xs ${getPaneBadgeStyle(slots.includes(focusedSlotNumber) ? focusedSlotNumber : slots[0]!).badgeBg} ${getPaneBadgeStyle(slots.includes(focusedSlotNumber) ? focusedSlotNumber : slots[0]!).badgeText}`}
+                    >
+                      {slots.join('·')}
+                    </span>
+                  )}
+                </button>
+                {hasData && canOpenInSplit && onOpenInSplit && (
+                  <button
+                    type="button"
+                    data-testid={`rail-collapsed-split-${plugin.id}`}
+                    title={`${t('railOpenInSplitBtn')}: ${localized.title}`}
+                    aria-label={`${t('railOpenInSplitBtn')}: ${localized.title}`}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onOpenInSplit(plugin);
+                    }}
+                    className="absolute -top-1 -right-1 inline-flex h-4.5 w-4.5 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-600 shadow-xs transition group-focus-within:opacity-100 group-hover:opacity-100 hover:border-blue-600 hover:bg-blue-600 hover:text-white focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none [@media(hover:hover)]:opacity-0 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
                   >
-                    {slots.join('·')}
-                  </span>
+                    <Columns2 className="h-2.5 w-2.5" />
+                  </button>
                 )}
-              </button>
+              </div>
             );
           })}
         </div>
@@ -370,11 +413,36 @@ export const VisualizationRail = memo(function VisualizationRail({
         </div>
       )}
 
+      {plugins.length > 6 && (
+        <div className="relative mb-2 flex shrink-0 items-center">
+          <Search className="pointer-events-none absolute left-2.5 h-3.5 w-3.5 text-slate-400" />
+          <input
+            type="text"
+            data-testid="rail-filter-input"
+            value={railFilter}
+            onChange={(e) => setRailFilter(e.target.value)}
+            placeholder={t('catalogFilterPlaceholder')}
+            aria-label={t('catalogFilterPlaceholder')}
+            className="w-full rounded-lg border border-slate-200 bg-slate-50 py-1 pr-7 pl-7.5 text-xs text-slate-900 placeholder:text-slate-400 focus:border-blue-500 focus:bg-white focus:ring-2 focus:ring-blue-500/20 focus:outline-none dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-100 dark:focus:bg-slate-800"
+          />
+          {railFilter && (
+            <button
+              type="button"
+              onClick={() => setRailFilter('')}
+              aria-label={t('clearSearchLabel')}
+              className="absolute right-1.5 flex h-5 w-5 items-center justify-center rounded text-slate-400 hover:bg-slate-200/70 hover:text-slate-600 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none dark:hover:bg-slate-700 dark:hover:text-slate-200"
+            >
+              <X className="h-3 w-3" />
+            </button>
+          )}
+        </div>
+      )}
+
       <div
         data-testid="visualization-rail-list"
         className="rail-scroll flex min-h-0 flex-1 flex-col gap-2.5 overflow-y-auto pr-1"
       >
-        {plugins.map((plugin) => {
+        {filteredPlugins.map((plugin) => {
           const key = pluginEntryKey(plugin);
           const isActive = !devModeActive && key === activePluginKey;
           const slots = hasMultiPaneSlots ? (activePaneSlots?.[key] ?? []) : [];
@@ -519,6 +587,14 @@ export const VisualizationRail = memo(function VisualizationRail({
             </div>
           );
         })}
+        {filteredPlugins.length === 0 && railFilter.trim() && (
+          <p
+            data-testid="rail-no-matches"
+            className="rounded-xl border border-dashed border-slate-200 px-3 py-4 text-center text-[11px] text-slate-500 dark:border-slate-700 dark:text-slate-400"
+          >
+            {t('catalogNoMatches')}
+          </p>
+        )}
       </div>
 
       {onOpenCatalog && (

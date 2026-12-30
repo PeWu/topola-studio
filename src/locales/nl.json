@@ -267,5 +267,18 @@
   "launcherWtSignInPromptDesc": "Log in om je eigen stamboom, volglijst en privéprofielen op je Trusted List te openen.",
   "launcherWtTryLabel": "Probeer:",
   "launcherOtherSourcesTitle": "Andere bronnen: GEDCOM-bestand, URL of voorbeeldstambomen",
-  "launcherOtherSourcesHint": "Sleep .ged / .gdz overal naartoe"
+  "launcherOtherSourcesHint": "Sleep .ged / .gdz overal naartoe",
+  "catalogCategoryAll": "Alle",
+  "catalogCategoryTrees": "Stambomen",
+  "catalogCategoryFans": "Waaierdiagrammen",
+  "catalogCategoryTimelines": "Tijdlijnen",
+  "catalogCategoryDetails": "Details en lijsten",
+  "catalogCategoryAnalysis": "Analyse",
+  "catalogHintAncestors": "Voorouders",
+  "catalogHintDescendants": "Nakomelingen",
+  "catalogHintFullTree": "Volledige stamboom",
+  "vizInfoBackToCatalog": "Terug naar catalogus",
+  "datasetMenuSamples": "Voorbeeldstambomen",
+  "splitResizeHorizontalLabel": "Deelvensters horizontaal vergroten of verkleinen",
+  "splitResizeVerticalLabel": "Deelvensters verticaal vergroten of verkleinen"
 }

@@ -271,5 +271,18 @@
   "launcherWtSignInPromptDesc": "Увійдіть, щоб відкрити власне дерево, список спостереження та приватні профілі з Trusted List.",
   "launcherWtTryLabel": "Спробуйте:",
   "launcherOtherSourcesTitle": "Інші джерела: файл GEDCOM, URL або приклади дерев",
-  "launcherOtherSourcesHint": "Перетягніть .ged / .gdz будь-куди"
+  "launcherOtherSourcesHint": "Перетягніть .ged / .gdz будь-куди",
+  "catalogCategoryAll": "Усі",
+  "catalogCategoryTrees": "Дерева",
+  "catalogCategoryFans": "Віялові діаграми",
+  "catalogCategoryTimelines": "Лінії часу",
+  "catalogCategoryDetails": "Деталі та списки",
+  "catalogCategoryAnalysis": "Аналіз",
+  "catalogHintAncestors": "Предки",
+  "catalogHintDescendants": "Нащадки",
+  "catalogHintFullTree": "Усе дерево",
+  "vizInfoBackToCatalog": "Назад до каталогу",
+  "datasetMenuSamples": "Зразкові дерева",
+  "splitResizeHorizontalLabel": "Змінити ширину панелей",
+  "splitResizeVerticalLabel": "Змінити висоту панелей"
 }

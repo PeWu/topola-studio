@@ -1,6 +1,7 @@
 import { resolveLocalizedManifestMetadata } from '@oaksjs/plugin/manifest';
 import * as Dialog from '@radix-ui/react-dialog';
 import {
+  ArrowLeft,
   ChevronLeft,
   ChevronRight,
   ExternalLink,
@@ -30,6 +31,7 @@ interface Props {
   targetSlotNumber?: number | null;
   effectiveTheme?: 'light' | 'dark';
   onUsePlugin: (entry: RegistryPluginEntry) => void;
+  onBackToCatalog?: () => void;
 }
 
 function formatReleaseDate(isoDate: string, locale: StudioLocale): string {
@@ -56,6 +58,7 @@ export function VisualizationInfoModal({
   targetSlotNumber = null,
   effectiveTheme = 'light',
   onUsePlugin,
+  onBackToCatalog,
 }: Props) {
   const { t, i18n } = useTranslation();
   const locale = toStudioLocale(i18n.language);
@@ -133,165 +136,180 @@ export function VisualizationInfoModal({
             className="fixed top-1/2 left-1/2 z-50 flex max-h-[88dvh] w-[min(820px,calc(100vw-1.5rem))] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl [@media(max-height:500px)]:overflow-y-auto dark:border-slate-700 dark:bg-slate-900 dark:shadow-black/60"
           >
             {/* Header */}
-            <div className="relative flex shrink-0 flex-col gap-2.5 border-b border-slate-200 px-4 py-3 sm:flex-row sm:items-start sm:justify-between sm:gap-4 sm:px-6 sm:py-4 dark:border-slate-800">
-              <div className="flex min-w-0 flex-1 items-start gap-3 sm:items-center sm:gap-3.5">
-                <div className="hidden h-12 w-20 shrink-0 overflow-hidden rounded-xl border border-slate-200 bg-slate-50 sm:block dark:border-slate-700 dark:bg-slate-800">
-                  {previewUrl ? (
-                    <img
-                      src={previewUrl}
-                      alt=""
-                      aria-hidden="true"
-                      className="h-full w-full object-cover"
-                    />
-                  ) : (
-                    <div className="flex h-full w-full items-center justify-center text-slate-400">
-                      <Layers className="h-5 w-5" />
-                    </div>
-                  )}
+            <div className="relative flex shrink-0 flex-col gap-2.5 border-b border-slate-200 px-4 py-3 sm:px-6 sm:py-4 dark:border-slate-800">
+              {onBackToCatalog && (
+                <div className="flex items-center">
+                  <button
+                    type="button"
+                    data-testid="viz-info-back-to-catalog"
+                    onClick={onBackToCatalog}
+                    className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-xs font-semibold text-blue-600 transition hover:bg-blue-50 hover:text-blue-700 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none dark:text-blue-400 dark:hover:bg-blue-950/60 dark:hover:text-blue-300"
+                  >
+                    <ArrowLeft className="h-3.5 w-3.5" />
+                    <span>{t('vizInfoBackToCatalog')}</span>
+                  </button>
                 </div>
-
-                <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-1.5 pr-10 sm:gap-2 sm:pr-0">
-                    <Dialog.Title className="text-base font-extrabold tracking-tight text-slate-900 sm:text-lg dark:text-slate-100">
-                      {localized.title}
-                    </Dialog.Title>
-                    {plugin.version && (
-                      <span
-                        data-testid="viz-info-version"
-                        className="rounded-full bg-slate-100 px-2 py-0.5 font-mono text-[11px] font-semibold text-slate-700 dark:bg-slate-800 dark:text-slate-200"
-                      >
-                        v{plugin.version}
-                      </span>
-                    )}
-                    {isOffline ? (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300">
-                        <WifiOff className="h-3 w-3" />
-                        {t('badgeOffline')}
-                      </span>
+              )}
+              <div className="flex flex-col gap-2.5 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
+                <div className="flex min-w-0 flex-1 items-start gap-3 sm:items-center sm:gap-3.5">
+                  <div className="hidden h-12 w-20 shrink-0 overflow-hidden rounded-xl border border-slate-200 bg-slate-50 sm:block dark:border-slate-700 dark:bg-slate-800">
+                    {previewUrl ? (
+                      <img
+                        src={previewUrl}
+                        alt=""
+                        aria-hidden="true"
+                        className="h-full w-full object-cover"
+                      />
                     ) : (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-800 dark:bg-amber-950/50 dark:text-amber-200">
-                        <Globe className="h-3 w-3" />
-                        {t('badgeNetwork')}
-                      </span>
-                    )}
-                    {plugin.curated ? (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-blue-50 px-2 py-0.5 text-[11px] font-semibold text-blue-700 dark:bg-blue-950/60 dark:text-blue-300">
-                        <ShieldCheck className="h-3 w-3" />
-                        {t('badgeCurated')}
-                      </span>
-                    ) : (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-purple-50 px-2 py-0.5 text-[11px] font-semibold text-purple-800 dark:bg-purple-950/50 dark:text-purple-300">
-                        {t('badgeCustom')}
-                      </span>
+                      <div className="flex h-full w-full items-center justify-center text-slate-400">
+                        <Layers className="h-5 w-5" />
+                      </div>
                     )}
                   </div>
 
-                  <Dialog.Description asChild>
-                    <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-500 dark:text-slate-400">
-                      <span>
-                        {t('vizInfoByPrefix')}{' '}
-                        <strong className="font-semibold text-slate-700 dark:text-slate-200">
-                          {plugin.author}
-                        </strong>
-                      </span>
-                      {plugin.releaseDate && (
-                        <>
-                          <span aria-hidden="true">·</span>
-                          <span>
-                            {t('vizInfoReleasedPrefix')}{' '}
-                            {formatReleaseDate(plugin.releaseDate, locale)}
-                          </span>
-                        </>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-1.5 pr-10 sm:gap-2 sm:pr-0">
+                      <Dialog.Title className="text-base font-extrabold tracking-tight text-slate-900 sm:text-lg dark:text-slate-100">
+                        {localized.title}
+                      </Dialog.Title>
+                      {plugin.version && (
+                        <span
+                          data-testid="viz-info-version"
+                          className="rounded-full bg-slate-100 px-2 py-0.5 font-mono text-[11px] font-semibold text-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                        >
+                          v{plugin.version}
+                        </span>
                       )}
-                      {plugin.license && (
-                        <>
-                          <span aria-hidden="true">·</span>
-                          <span>
-                            {t('vizInfoLicensePrefix')} {plugin.license}
-                          </span>
-                        </>
+                      {isOffline ? (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300">
+                          <WifiOff className="h-3 w-3" />
+                          {t('badgeOffline')}
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-800 dark:bg-amber-950/50 dark:text-amber-200">
+                          <Globe className="h-3 w-3" />
+                          {t('badgeNetwork')}
+                        </span>
                       )}
-                      {plugin.githubStars !== undefined && (
-                        <>
-                          <span aria-hidden="true">·</span>
-                          <span
-                            title={t('catalogStarsTitle')}
-                            className="inline-flex items-center gap-0.5 font-medium text-slate-600 dark:text-slate-300"
-                          >
-                            <Star className="h-3 w-3 fill-amber-400 text-amber-500" />
-                            {plugin.githubStars}
-                          </span>
-                        </>
-                      )}
-                      {plugin.repositoryUrl && (
-                        <>
-                          <span aria-hidden="true">·</span>
-                          <a
-                            href={plugin.repositoryUrl}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            data-testid="viz-info-repo-link"
-                            className="inline-flex items-center gap-0.5 rounded font-semibold text-blue-600 hover:underline focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none dark:text-blue-400"
-                          >
-                            {t('vizInfoRepository')}
-                            <ExternalLink className="h-3 w-3" />
-                          </a>
-                        </>
-                      )}
-                      {plugin.homepageUrl && (
-                        <>
-                          <span aria-hidden="true">·</span>
-                          <a
-                            href={plugin.homepageUrl}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="inline-flex items-center gap-0.5 rounded font-semibold text-blue-600 hover:underline focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none dark:text-blue-400"
-                          >
-                            {t('vizInfoHomepage')}
-                            <ExternalLink className="h-3 w-3" />
-                          </a>
-                        </>
+                      {plugin.curated ? (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-blue-50 px-2 py-0.5 text-[11px] font-semibold text-blue-700 dark:bg-blue-950/60 dark:text-blue-300">
+                          <ShieldCheck className="h-3 w-3" />
+                          {t('badgeCurated')}
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-purple-50 px-2 py-0.5 text-[11px] font-semibold text-purple-800 dark:bg-purple-950/50 dark:text-purple-300">
+                          {t('badgeCustom')}
+                        </span>
                       )}
                     </div>
-                  </Dialog.Description>
+
+                    <Dialog.Description asChild>
+                      <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-500 dark:text-slate-400">
+                        <span>
+                          {t('vizInfoByPrefix')}{' '}
+                          <strong className="font-semibold text-slate-700 dark:text-slate-200">
+                            {plugin.author}
+                          </strong>
+                        </span>
+                        {plugin.releaseDate && (
+                          <>
+                            <span aria-hidden="true">·</span>
+                            <span>
+                              {t('vizInfoReleasedPrefix')}{' '}
+                              {formatReleaseDate(plugin.releaseDate, locale)}
+                            </span>
+                          </>
+                        )}
+                        {plugin.license && (
+                          <>
+                            <span aria-hidden="true">·</span>
+                            <span>
+                              {t('vizInfoLicensePrefix')} {plugin.license}
+                            </span>
+                          </>
+                        )}
+                        {plugin.githubStars !== undefined && (
+                          <>
+                            <span aria-hidden="true">·</span>
+                            <span
+                              title={t('catalogStarsTitle')}
+                              className="inline-flex items-center gap-0.5 font-medium text-slate-600 dark:text-slate-300"
+                            >
+                              <Star className="h-3 w-3 fill-amber-400 text-amber-500" />
+                              {plugin.githubStars}
+                            </span>
+                          </>
+                        )}
+                        {plugin.repositoryUrl && (
+                          <>
+                            <span aria-hidden="true">·</span>
+                            <a
+                              href={plugin.repositoryUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              data-testid="viz-info-repo-link"
+                              className="inline-flex items-center gap-0.5 rounded font-semibold text-blue-600 hover:underline focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none dark:text-blue-400"
+                            >
+                              {t('vizInfoRepository')}
+                              <ExternalLink className="h-3 w-3" />
+                            </a>
+                          </>
+                        )}
+                        {plugin.homepageUrl && (
+                          <>
+                            <span aria-hidden="true">·</span>
+                            <a
+                              href={plugin.homepageUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-0.5 rounded font-semibold text-blue-600 hover:underline focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none dark:text-blue-400"
+                            >
+                              {t('vizInfoHomepage')}
+                              <ExternalLink className="h-3 w-3" />
+                            </a>
+                          </>
+                        )}
+                      </div>
+                    </Dialog.Description>
+                  </div>
                 </div>
-              </div>
 
-              <div className="flex shrink-0 items-center gap-2">
-                {isActive ? (
-                  <span
-                    data-testid="viz-info-active-badge"
-                    className="inline-flex items-center gap-1.5 rounded-full bg-blue-50 px-3 py-1 text-xs font-bold text-blue-700 dark:bg-blue-950/60 dark:text-blue-300"
-                  >
-                    <span className="h-2 w-2 rounded-full bg-blue-600 dark:bg-blue-400" />
-                    {t('vizInfoActiveBadge')}
-                  </span>
-                ) : (
-                  <button
-                    type="button"
-                    data-testid="viz-info-use-btn"
-                    onClick={() => {
-                      onUsePlugin(plugin);
-                      onOpenChange(false);
-                    }}
-                    className="rounded-lg bg-blue-600 px-3.5 py-1.5 text-xs font-bold text-white shadow-xs transition hover:bg-blue-700 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none"
-                  >
-                    {targetSlotNumber
-                      ? t('vizInfoUseInPaneBtn', { number: targetSlotNumber })
-                      : t('vizInfoUseBtn')}
-                  </button>
-                )}
+                <div className="flex shrink-0 items-center gap-2">
+                  {isActive ? (
+                    <span
+                      data-testid="viz-info-active-badge"
+                      className="inline-flex items-center gap-1.5 rounded-full bg-blue-50 px-3 py-1 text-xs font-bold text-blue-700 dark:bg-blue-950/60 dark:text-blue-300"
+                    >
+                      <span className="h-2 w-2 rounded-full bg-blue-600 dark:bg-blue-400" />
+                      {t('vizInfoActiveBadge')}
+                    </span>
+                  ) : (
+                    <button
+                      type="button"
+                      data-testid="viz-info-use-btn"
+                      onClick={() => {
+                        onUsePlugin(plugin);
+                        onOpenChange(false);
+                      }}
+                      className="rounded-lg bg-blue-600 px-3.5 py-1.5 text-xs font-bold text-white shadow-xs transition hover:bg-blue-700 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none"
+                    >
+                      {targetSlotNumber
+                        ? t('vizInfoUseInPaneBtn', { number: targetSlotNumber })
+                        : t('vizInfoUseBtn')}
+                    </button>
+                  )}
 
-                <Dialog.Close asChild>
-                  <button
-                    type="button"
-                    data-testid="viz-info-close-btn"
-                    aria-label={t('closeLabel')}
-                    className="absolute top-2.5 right-2.5 flex h-9 w-9 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-600 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none sm:static sm:h-8 sm:w-8 dark:hover:bg-slate-800 dark:hover:text-slate-200"
-                  >
-                    <X className="h-5 w-5" />
-                  </button>
-                </Dialog.Close>
+                  <Dialog.Close asChild>
+                    <button
+                      type="button"
+                      data-testid="viz-info-close-btn"
+                      aria-label={t('closeLabel')}
+                      className="absolute top-2.5 right-2.5 flex h-9 w-9 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-600 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none sm:static sm:h-8 sm:w-8 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+                    >
+                      <X className="h-5 w-5" />
+                    </button>
+                  </Dialog.Close>
+                </div>
               </div>
             </div>
 

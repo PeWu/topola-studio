@@ -11,11 +11,13 @@ import {
   Loader2,
   Maximize2,
   Minimize2,
+  Plus,
   RefreshCw,
+  Search,
   ShieldAlert,
   X,
 } from 'lucide-react';
-import { memo, useCallback, useEffect, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getPaneBadgeStyle, type PaneId } from '../lib/layout.js';
 import { pluginEntryKey, type RegistryPluginEntry } from '../lib/registry.js';
@@ -42,6 +44,7 @@ interface Props {
   onRegisterContainer: (paneId: PaneId, el: HTMLDivElement | null) => void;
   onFocus: (paneId: PaneId) => void;
   onSelectPlugin: (paneId: PaneId, entry: RegistryPluginEntry) => void;
+  onOpenCatalog?: () => void;
   onExport: (paneId: PaneId, format: ExportFormat, options?: ExportOptions) => void;
   onToggleMaximize: (paneId: PaneId) => void;
   onClose?: (paneId: PaneId) => void;
@@ -73,6 +76,7 @@ export const VisualizationPane = memo(function VisualizationPane({
   onRegisterContainer,
   onFocus,
   onSelectPlugin,
+  onOpenCatalog,
   onExport,
   onToggleMaximize,
   onClose,
@@ -82,6 +86,21 @@ export const VisualizationPane = memo(function VisualizationPane({
 }: Props) {
   const { t, i18n } = useTranslation();
   const [showBootingOverlay, setShowBootingOverlay] = useState(false);
+  const [switcherOpen, setSwitcherOpen] = useState(false);
+  const [switcherFilter, setSwitcherFilter] = useState('');
+
+  const filteredSwitcherPlugins = useMemo(() => {
+    const q = switcherFilter.trim().toLowerCase();
+    if (!q) return plugins;
+    return plugins.filter((entry) => {
+      const entryTitle = resolveLocalizedManifestMetadata(entry, i18n.language).title;
+      return (
+        entryTitle.toLowerCase().includes(q) ||
+        entry.id.toLowerCase().includes(q) ||
+        entry.author.toLowerCase().includes(q)
+      );
+    });
+  }, [plugins, switcherFilter, i18n.language]);
 
   useEffect(() => {
     if (paneState !== 'booting') {
@@ -144,7 +163,13 @@ export const VisualizationPane = memo(function VisualizationPane({
               {slotNumber}
             </span>
 
-            <DropdownMenu.Root>
+            <DropdownMenu.Root
+              open={switcherOpen}
+              onOpenChange={(open) => {
+                setSwitcherOpen(open);
+                if (!open) setSwitcherFilter('');
+              }}
+            >
               <DropdownMenu.Trigger asChild>
                 <button
                   type="button"
@@ -167,9 +192,41 @@ export const VisualizationPane = memo(function VisualizationPane({
                 <DropdownMenu.Content
                   align="start"
                   sideOffset={4}
-                  className="z-50 max-h-72 min-w-[196px] overflow-y-auto rounded-xl border border-slate-200 bg-white p-1.5 shadow-xl dark:border-slate-700 dark:bg-slate-900 dark:shadow-black/50"
+                  className="z-50 max-h-80 min-w-[220px] overflow-y-auto rounded-xl border border-slate-200 bg-white p-1.5 shadow-xl dark:border-slate-700 dark:bg-slate-900 dark:shadow-black/50"
                 >
-                  {plugins.map((entry) => {
+                  {plugins.length > 6 && (
+                    <div
+                      className="sticky top-0 z-10 mb-1.5 bg-white pb-1 dark:bg-slate-900"
+                      onPointerDown={(e) => e.stopPropagation()}
+                    >
+                      <div className="relative flex items-center">
+                        <Search className="pointer-events-none absolute left-2 h-3.5 w-3.5 text-slate-400" />
+                        <input
+                          type="text"
+                          data-testid={`pane-switcher-filter-${paneId}`}
+                          value={switcherFilter}
+                          onChange={(e) => setSwitcherFilter(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key !== 'Escape') e.stopPropagation();
+                          }}
+                          placeholder={t('catalogFilterPlaceholder')}
+                          aria-label={t('catalogFilterPlaceholder')}
+                          className="w-full rounded-lg border border-slate-200 bg-slate-50 py-1 pr-6 pl-7 text-xs text-slate-900 placeholder:text-slate-400 focus:border-blue-500 focus:bg-white focus:ring-2 focus:ring-blue-500/20 focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                        />
+                        {switcherFilter && (
+                          <button
+                            type="button"
+                            onClick={() => setSwitcherFilter('')}
+                            aria-label={t('clearSearchLabel')}
+                            className="absolute right-1 flex h-4.5 w-4.5 items-center justify-center rounded text-slate-400 hover:bg-slate-200/70 hover:text-slate-600 dark:hover:bg-slate-700 dark:hover:text-slate-200"
+                          >
+                            <X className="h-3 w-3" />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  )}
+                  {filteredSwitcherPlugins.map((entry) => {
                     const key = pluginEntryKey(entry);
                     const isSelected = !devModeUrl && key === pluginParam;
                     const entryTitle = resolveLocalizedManifestMetadata(entry, i18n.language).title;
@@ -187,6 +244,27 @@ export const VisualizationPane = memo(function VisualizationPane({
                       </DropdownMenu.Item>
                     );
                   })}
+                  {filteredSwitcherPlugins.length === 0 && switcherFilter.trim() && (
+                    <div className="px-2.5 py-2 text-center text-[11px] text-slate-500 dark:text-slate-400">
+                      {t('catalogNoMatches')}
+                    </div>
+                  )}
+                  {onOpenCatalog && (
+                    <>
+                      <DropdownMenu.Separator className="my-1.5 h-px bg-slate-100 dark:bg-slate-800" />
+                      <DropdownMenu.Item
+                        data-testid={`pane-switcher-catalog-${paneId}`}
+                        onSelect={() => {
+                          onFocus(paneId);
+                          onOpenCatalog();
+                        }}
+                        className="flex cursor-pointer items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-blue-700 outline-none data-[highlighted]:bg-blue-50 dark:text-blue-400 dark:data-[highlighted]:bg-blue-950/60"
+                      >
+                        <Plus className="h-3.5 w-3.5 shrink-0" />
+                        <span className="truncate">{t('railBrowseCatalog')}</span>
+                      </DropdownMenu.Item>
+                    </>
+                  )}
                 </DropdownMenu.Content>
               </DropdownMenu.Portal>
             </DropdownMenu.Root>

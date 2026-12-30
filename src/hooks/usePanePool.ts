@@ -42,6 +42,8 @@ export interface PaneRecord {
 export interface WarmPaneEntry {
   key: string;
   paneId: PaneId;
+  /** Mutable slot reference shared with live `PaneSession` callbacks so slot transfers stay coherent. */
+  slotRef?: { paneId: PaneId; key: string };
   pluginParam: string;
   wrapperEl: HTMLDivElement;
   session: PaneSession;
@@ -311,6 +313,55 @@ export function usePanePool(layoutRef: MutableRefObject<WorkspaceLayout>) {
     [],
   );
 
+  const transferWarmPaneSlot = useCallback(
+    (oldPaneId: PaneId, newPaneId: PaneId): WarmPaneEntry | null => {
+      if (oldPaneId === newPaneId) {
+        const key = activePaneKeysRef.current.get(oldPaneId);
+        return key ? (panePoolRef.current.get(key) ?? null) : null;
+      }
+      const oldKey = activePaneKeysRef.current.get(oldPaneId);
+      if (!oldKey) return null;
+      const entry = panePoolRef.current.get(oldKey);
+      if (!entry || entry.session.currentState !== 'ready' || !entry.wrapperEl.isConnected) {
+        return null;
+      }
+      const targetContainer = paneContainersRef.current.get(newPaneId) as
+        (HTMLDivElement & { moveBefore?: (node: Node, child: Node | null) => void }) | undefined;
+      // Only re-parent live iframes when the browser supports atomic `moveBefore`, which
+      // preserves the iframe browsing context and live MessagePort without reloading.
+      if (!targetContainer || typeof targetContainer.moveBefore !== 'function') {
+        return null;
+      }
+
+      const newKey = `${newPaneId}::${entry.pluginParam}::${entry.manifest.sha256}`;
+      const existingAtTarget = panePoolRef.current.get(newKey);
+      if (existingAtTarget && existingAtTarget !== entry) {
+        evictWarmPane(newKey);
+      }
+
+      try {
+        targetContainer.moveBefore(entry.wrapperEl, null);
+      } catch {
+        return null;
+      }
+
+      panePoolRef.current.delete(oldKey);
+      activePaneKeysRef.current.delete(oldPaneId);
+
+      entry.paneId = newPaneId;
+      entry.key = newKey;
+      if (entry.slotRef) {
+        entry.slotRef.paneId = newPaneId;
+        entry.slotRef.key = newKey;
+      }
+      panePoolRef.current.set(newKey, entry);
+      activePaneKeysRef.current.set(newPaneId, newKey);
+      entry.wrapperEl.style.display = 'block';
+      return entry;
+    },
+    [evictWarmPane],
+  );
+
   return {
     paneContainersRef,
     panePoolRef,
@@ -328,5 +379,6 @@ export function usePanePool(layoutRef: MutableRefObject<WorkspaceLayout>) {
     enforceWarmPoolLimit,
     registerPaneContainer,
     waitForPaneContainer,
+    transferWarmPaneSlot,
   };
 }

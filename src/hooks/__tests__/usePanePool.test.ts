@@ -209,4 +209,60 @@ describe('usePanePool LRU pool & session management', () => {
     expect(api.activePaneKeysRef.current.has('pane-1')).toBe(false);
     expect(api.activePaneKeysRef.current.get('pane-2')).toBe('p2');
   });
+
+  it('transfers a ready warm pane slot atomically when moveBefore is supported without destroying the session', () => {
+    const layout = createWorkspaceLayout('main-side');
+    const { api } = createHookInstance(layout);
+
+    const slotRef = { paneId: 'pane-2', key: `pane-2::person-info-oaks::${'a'.repeat(64)}` };
+    const entry = makeFakeWarmEntry(slotRef.key, 'pane-2', {
+      pluginParam: 'person-info-oaks',
+      slotRef,
+      wrapperEl: {
+        isConnected: true,
+        style: { display: 'block' },
+        remove: vi.fn(),
+      } as unknown as HTMLDivElement,
+      session: { currentState: 'ready', destroy: vi.fn() } as unknown as PaneSession,
+    });
+    api.panePoolRef.current.set(entry.key, entry);
+    api.activePaneKeysRef.current.set('pane-2', entry.key);
+
+    const moveBefore = vi.fn();
+    const targetContainer = { moveBefore } as unknown as HTMLDivElement;
+    api.paneContainersRef.current.set('pane-1', targetContainer);
+
+    const transferred = api.transferWarmPaneSlot('pane-2', 'pane-1');
+    const expectedNewKey = `pane-1::person-info-oaks::${'a'.repeat(64)}`;
+
+    expect(transferred).toBe(entry);
+    expect(moveBefore).toHaveBeenCalledWith(entry.wrapperEl, null);
+    expect(entry.paneId).toBe('pane-1');
+    expect(entry.key).toBe(expectedNewKey);
+    expect(slotRef).toEqual({ paneId: 'pane-1', key: expectedNewKey });
+    expect(api.activePaneKeysRef.current.get('pane-1')).toBe(expectedNewKey);
+    expect(api.activePaneKeysRef.current.has('pane-2')).toBe(false);
+    expect(api.panePoolRef.current.get(expectedNewKey)).toBe(entry);
+    expect(entry.session.destroy).not.toHaveBeenCalled();
+  });
+
+  it('returns null from transferWarmPaneSlot when moveBefore is unavailable', () => {
+    const layout = createWorkspaceLayout('main-side');
+    const { api } = createHookInstance(layout);
+
+    const entry = makeFakeWarmEntry(`pane-2::person-info-oaks::${'a'.repeat(64)}`, 'pane-2', {
+      wrapperEl: {
+        isConnected: true,
+        style: { display: 'block' },
+        remove: vi.fn(),
+      } as unknown as HTMLDivElement,
+      session: { currentState: 'ready', destroy: vi.fn() } as unknown as PaneSession,
+    });
+    api.panePoolRef.current.set(entry.key, entry);
+    api.activePaneKeysRef.current.set('pane-2', entry.key);
+    api.paneContainersRef.current.set('pane-1', {} as HTMLDivElement);
+
+    expect(api.transferWarmPaneSlot('pane-2', 'pane-1')).toBeNull();
+    expect(api.activePaneKeysRef.current.get('pane-2')).toBe(entry.key);
+  });
 });

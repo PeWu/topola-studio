@@ -267,5 +267,18 @@
   "launcherWtSignInPromptDesc": "Logga in för att öppna ditt eget träd, din bevakningslista och privata profiler på din Trusted List.",
   "launcherWtTryLabel": "Prova:",
   "launcherOtherSourcesTitle": "Andra källor: GEDCOM-fil, URL eller exempelträd",
-  "launcherOtherSourcesHint": "Släpp .ged / .gdz var som helst"
+  "launcherOtherSourcesHint": "Släpp .ged / .gdz var som helst",
+  "catalogCategoryAll": "Alla",
+  "catalogCategoryTrees": "Träd",
+  "catalogCategoryFans": "Solfjäderdiagram",
+  "catalogCategoryTimelines": "Tidslinjer",
+  "catalogCategoryDetails": "Detaljer och listor",
+  "catalogCategoryAnalysis": "Analys",
+  "catalogHintAncestors": "Anor",
+  "catalogHintDescendants": "Ättlingar",
+  "catalogHintFullTree": "Hela trädet",
+  "vizInfoBackToCatalog": "Tillbaka till katalogen",
+  "datasetMenuSamples": "Exempelträd",
+  "splitResizeHorizontalLabel": "Ändra panelernas bredd",
+  "splitResizeVerticalLabel": "Ändra panelernas höjd"
 }
