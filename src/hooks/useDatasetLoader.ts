@@ -25,9 +25,11 @@ import { localMediaOnly } from '../lib/local-media.js';
 import { PersonSearchEngine } from '../lib/person-search.js';
 import type { PaneId } from '../lib/layout.js';
 import {
+  getRememberedRootPersonId,
   loadRecentDatasets,
-  recordRecentDataset,
   pruneMissingLocalTrees,
+  recordRecentDataset,
+  rememberDatasetRootPerson,
   type RecentDatasetEntry,
 } from '../lib/recent-datasets.js';
 import { GedcomUrlValidationError, resolveGedcomUrl } from '../lib/static-url.js';
@@ -130,6 +132,7 @@ export interface ActivateSourceResult {
 
 interface UseDatasetLoaderOptions {
   isStaticMode: boolean;
+  embed: boolean;
   onWikiTreeAuthHost: boolean;
   singletons: StudioSingletons;
   sourceSeqRef: MutableRefObject<number>;
@@ -156,6 +159,7 @@ interface UseDatasetLoaderOptions {
 /** Manages dataset loading, local GEDCOM/GEDZIP upload & storage, recent history, and error state. */
 export function useDatasetLoader({
   isStaticMode,
+  embed,
   onWikiTreeAuthHost,
   singletons,
   sourceSeqRef,
@@ -307,10 +311,14 @@ export function useDatasetLoader({
           );
         }
 
-        let validRoot = preferredRoot ?? defaultRoot;
+        const canUseRootHistory = !isStaticMode && !embed;
+        const rememberedRoot =
+          !preferredRoot && canUseRootHistory ? getRememberedRootPersonId(spec) : null;
+        const requestedRoot = preferredRoot ?? rememberedRoot;
+        let validRoot = requestedRoot ?? defaultRoot;
         let validSelected = preferredSelected ?? validRoot;
         let preloadedPeople: SearchCandidate[] | undefined;
-        if (ds.isEager && ds.getSearchablePeople && (preferredRoot || preferredSelected)) {
+        if (ds.isEager && ds.getSearchablePeople && (requestedRoot || preferredSelected)) {
           preloadedPeople = await ds.getSearchablePeople();
           if (seq !== sourceSeqRef.current) {
             ds.dispose();
@@ -351,6 +359,9 @@ export function useDatasetLoader({
 
         if (!isStaticMode) {
           setRecentDatasets(recordRecentDataset(spec, info.label, info.personCount));
+          if (canUseRootHistory && nextRoot) {
+            rememberDatasetRootPerson(spec, nextRoot);
+          }
         }
 
         if (options?.resetPluginState) {
@@ -433,6 +444,7 @@ export function useDatasetLoader({
     },
     [
       dataSourceRef,
+      embed,
       isStaticMode,
       localeRef,
       onWikiTreeAuthHost,

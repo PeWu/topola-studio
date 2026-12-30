@@ -26,6 +26,7 @@ import {
   type WorkspaceLayout,
 } from '../lib/layout.js';
 import { isSameOriginUrl } from '../lib/plugin-fetch.js';
+import { rememberDatasetRootPerson } from '../lib/recent-datasets.js';
 import {
   extractPluginManifest,
   getCustomRegistryDisplayUrl,
@@ -314,6 +315,7 @@ export function useWorkspaceController() {
     handleDeleteStoredTree,
   } = useDatasetLoader({
     isStaticMode,
+    embed,
     onWikiTreeAuthHost,
     singletons,
     sourceSeqRef,
@@ -445,6 +447,9 @@ export function useWorkspaceController() {
       setSelectedPersonId(pid);
       selectedPersonIdRef.current = pid;
       grampsNotifySelectRef.current(pid);
+      if (!isStaticMode && !embed) {
+        rememberDatasetRootPerson(sourceSpecRef.current, pid);
+      }
       syncUrl(pushHistory, { rootPersonId: pid, selectedPersonId: pid });
       for (const active of getAllActivePaneSessions()) {
         if (active.entry) {
@@ -455,7 +460,7 @@ export function useWorkspaceController() {
         active.session.setSelectedPerson(pid);
       }
     },
-    [getAllActivePaneSessions, syncUrl],
+    [embed, getAllActivePaneSessions, isStaticMode, syncUrl],
   );
 
   const grampsBridge = useGrampsBridge({

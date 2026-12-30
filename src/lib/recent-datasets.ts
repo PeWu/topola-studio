@@ -3,7 +3,9 @@ import type { SourceSpec } from './url-state.js';
 import { isWikiTreeAuthHost } from './wikitree-auth.js';
 
 const STORAGE_KEY = 'topola-studio:recent-datasets:v1';
+const ROOTS_STORAGE_KEY = 'topola-studio:dataset-roots:v1';
 const MAX_RECENT = 6;
+const MAX_REMEMBERED_ROOTS = 50;
 const SENSITIVE_QUERY_PARAM_RE =
   /^(token|access_token|auth|authcode|key|api_?key|sig|signature|secret|password|pwd|code|x-amz-.*|googleaccessid)$/i;
 
@@ -166,6 +168,9 @@ export function recordRecentDataset(
 export function removeRecentDatasetByKey(key: string): RecentDatasetEntry[] {
   const next = loadRecentDatasets().filter((e) => e.key !== key);
   saveRecentDatasets(next);
+  const roots = loadRememberedRoots();
+  const nextRoots = roots.filter(([entryKey]) => entryKey !== key);
+  if (nextRoots.length !== roots.length) saveRememberedRoots(nextRoots);
   return next;
 }
 
@@ -175,5 +180,79 @@ export function pruneMissingLocalTrees(treeIds: readonly string[]): RecentDatase
   const current = loadRecentDatasets();
   const next = current.filter(({ spec }) => spec.kind !== 'local' || ids.has(spec.treeId));
   if (next.length !== current.length) saveRecentDatasets(next);
+  const roots = loadRememberedRoots();
+  const nextRoots = roots.filter(
+    ([entryKey]) => !entryKey.startsWith('local:') || ids.has(entryKey.slice('local:'.length)),
+  );
+  if (nextRoots.length !== roots.length) saveRememberedRoots(nextRoots);
   return next;
+}
+
+function loadRememberedRoots(): Array<[string, string]> {
+  try {
+    const storage = getRecentStorage();
+    if (!storage) return [];
+    const raw = storage.getItem(ROOTS_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    const seen = new Set<string>();
+    const valid: Array<[string, string]> = [];
+    for (const item of parsed) {
+      if (
+        Array.isArray(item) &&
+        item.length === 2 &&
+        typeof item[0] === 'string' &&
+        item[0].length > 0 &&
+        typeof item[1] === 'string' &&
+        item[1].length > 0 &&
+        !seen.has(item[0])
+      ) {
+        seen.add(item[0]);
+        valid.push([item[0], item[1]]);
+      }
+    }
+    return valid;
+  } catch {
+    return [];
+  }
+}
+
+function saveRememberedRoots(entries: Array<[string, string]>): void {
+  try {
+    getRecentStorage()?.setItem(ROOTS_STORAGE_KEY, JSON.stringify(entries));
+  } catch {
+    // ignore quota errors
+  }
+}
+
+function resolveRememberedRootKey(spec: SourceSpec): string | null {
+  if (spec.kind !== 'local' && spec.kind !== 'url') return null;
+  if (spec.kind === 'local' && isWikiTreeAuthHost()) return null;
+  const sanitizedSpec = sanitizeSpecForStorage(spec);
+  if (!sanitizedSpec) return null;
+  return sourceSpecKey(sanitizedSpec);
+}
+
+/** Returns the last remembered root person ID for a local or URL dataset from browser history. */
+export function getRememberedRootPersonId(spec: SourceSpec): string | null {
+  const key = resolveRememberedRootKey(spec);
+  if (!key) return null;
+  const match = loadRememberedRoots().find(([entryKey]) => entryKey === key);
+  return match ? match[1] : null;
+}
+
+/** Persists the last root person ID viewed in a local or URL dataset for future opens without `?root=`. */
+export function rememberDatasetRootPerson(spec: SourceSpec, rootPersonId: string | null): void {
+  if (!rootPersonId) return;
+  const key = resolveRememberedRootKey(spec);
+  if (!key) return;
+  const current = loadRememberedRoots();
+  if (current[0]?.[0] === key && current[0]?.[1] === rootPersonId) return;
+  const next: Array<[string, string]> = (
+    [[key, rootPersonId], ...current.filter(([entryKey]) => entryKey !== key)] as Array<
+      [string, string]
+    >
+  ).slice(0, MAX_REMEMBERED_ROOTS);
+  saveRememberedRoots(next);
 }
