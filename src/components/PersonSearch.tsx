@@ -534,7 +534,10 @@ export const PersonSearch = memo(function PersonSearch({
                     >
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-1.5">
-                          <span className="truncate text-sm font-medium text-slate-900 dark:text-slate-100">
+                          <span
+                            data-testid="person-search-result-name"
+                            className="truncate text-sm font-medium text-slate-900 dark:text-slate-100"
+                          >
                             {c.name}
                           </span>
                           {isCurrentRoot && (

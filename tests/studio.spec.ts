@@ -1108,7 +1108,8 @@ test('person search supports ArrowDown/ArrowUp/Enter keyboard navigation into re
   await expect(options.nth(0)).toHaveAttribute('aria-selected', 'false');
 
   // ArrowDown twice then Enter selects the second matching person and closes results
-  const secondName = (await options.nth(1).locator('div').first().textContent())?.trim() ?? '';
+  const secondName =
+    (await options.nth(1).getByTestId('person-search-result-name').textContent())?.trim() ?? '';
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('Enter');
