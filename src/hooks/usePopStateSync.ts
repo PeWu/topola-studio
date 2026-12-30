@@ -9,7 +9,7 @@ import {
   type PaneId,
   type WorkspaceLayout,
 } from '../lib/layout.js';
-import { sourceSpecKey } from '../lib/recent-datasets.js';
+import { rememberDatasetRootPerson, sourceSpecKey } from '../lib/recent-datasets.js';
 import type { RegistryPluginEntry } from '../lib/registry.js';
 import { isCustomManifestUrl, parseStudioUrl, type SourceSpec } from '../lib/url-state.js';
 import type { ActivateSourceResult } from './useDatasetLoader.js';
@@ -238,6 +238,9 @@ export function usePopStateSync({
             navigationRevisionRef.current++;
             setRootPersonId(targetRoot);
             rootPersonIdRef.current = targetRoot;
+            if (!isStaticMode && !parsed.embed) {
+              rememberDatasetRootPerson(sourceSpecRef.current, targetRoot);
+            }
             setSelectedPersonId(targetSelected);
             selectedPersonIdRef.current = targetSelected;
 

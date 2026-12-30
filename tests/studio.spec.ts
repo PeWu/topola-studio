@@ -2337,3 +2337,65 @@ test('mobile UX regressions: pinned rail actions, VisualizationInfoModal header,
   expect(closeTabBox!.x + closeTabBox!.width).toBeLessThanOrEqual(844);
   await expect(page.getByRole('tablist').getByRole('button')).toHaveCount(0);
 });
+
+test('remembers last root person per local tree when reopening without ?root= and still respects explicit ?root=', async ({
+  page,
+}) => {
+  const twoPersonGed = `0 HEAD
+1 CHAR UTF-8
+0 @I1@ INDI
+1 NAME Jan /Pradziadek/
+1 SEX M
+1 FAMS @F1@
+0 @I2@ INDI
+1 NAME Elżbieta /Potomkini/
+1 SEX F
+1 FAMC @F1@
+0 @F1@ FAM
+1 HUSB @I1@
+1 CHIL @I2@
+0 TRLR`;
+
+  await page.goto('/');
+  await page.getByTestId('rail-plugin-person-info-oaks').click();
+  await page.getByTestId('launcher-file-input').setInputFiles({
+    name: 'family-root-history.ged',
+    mimeType: 'text/plain',
+    buffer: Buffer.from(twoPersonGed, 'utf8'),
+  });
+
+  const infoFrame = page.frameLocator('iframe[data-oaks-plugin="person-info-oaks"]');
+  await expect(infoFrame.locator('h1')).toContainText('Jan Pradziadek');
+  await expect(page).toHaveURL(/root=I1/);
+
+  const sourceMatch = page.url().match(/[?&]source=(local%3A[^&]+|local:[^&]+)/);
+  expect(sourceMatch).toBeTruthy();
+  const encodedSource = sourceMatch![1]!;
+
+  // Switch root person to I2 via PersonSearch
+  const searchInput = page.getByTestId('person-search-input');
+  await searchInput.fill('Elżbieta');
+  await page.getByTestId('person-search-result-I2').click();
+  await expect(infoFrame.locator('h1')).toContainText('Elżbieta Potomkini');
+  await expect(page).toHaveURL(/root=I2/);
+
+  // Returning home and reopening the saved tree restores I2 from history
+  await page.getByTestId('btn-brand-home').click();
+  await page
+    .getByTestId('data-loader-panel')
+    .getByRole('button', { name: /family-root-history\.ged/ })
+    .first()
+    .click();
+  await expect(infoFrame.locator('h1')).toContainText('Elżbieta Potomkini');
+  await expect(page).toHaveURL(/root=I2/);
+
+  // Direct URL without ?root= also restores I2 from history
+  await page.goto(`/?source=${encodedSource}&plugin=person-info-oaks`);
+  await expect(infoFrame.locator('h1')).toContainText('Elżbieta Potomkini');
+  await expect(page).toHaveURL(/root=I2/);
+
+  // Explicit ?root=I1 in URL overrides history
+  await page.goto(`/?source=${encodedSource}&plugin=person-info-oaks&root=I1`);
+  await expect(infoFrame.locator('h1')).toContainText('Jan Pradziadek');
+  await expect(page).toHaveURL(/root=I1/);
+});
