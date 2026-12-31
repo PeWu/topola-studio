@@ -4,6 +4,12 @@ Privacy-first genealogy visualization studio and [OAKS](https://github.com/PeWu/
 
 **Live App:** https://pewu.github.io/topola-studio/
 
+**Feature Tour:** [Watch the 90-second video on YouTube](https://youtu.be/KDp1Sg5XlUg)
+
+<a href="https://youtu.be/KDp1Sg5XlUg">
+  <img src="https://img.youtube.com/vi/KDp1Sg5XlUg/maxresdefault.jpg" alt="Watch the Topola Studio feature tour on YouTube" width="720" height="405" />
+</a>
+
 If you find this project useful, consider buying me a coffee.
 
 [![buy me a coffee](https://www.buymeacoffee.com/assets/img/custom_images/yellow_img.png)](https://www.buymeacoffee.com/pewu)
