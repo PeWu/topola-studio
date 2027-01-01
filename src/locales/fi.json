@@ -267,5 +267,18 @@
   "launcherWtSignInPromptDesc": "Kirjaudu sisään avataksesi oman sukupuusi, seurantalistasi ja Trusted Listin yksityiset profiilit.",
   "launcherWtTryLabel": "Kokeile:",
   "launcherOtherSourcesTitle": "Muut lähteet: GEDCOM-tiedosto, URL tai esimerkkisukupuut",
-  "launcherOtherSourcesHint": "Pudota .ged / .gdz minne tahansa"
+  "launcherOtherSourcesHint": "Pudota .ged / .gdz minne tahansa",
+  "catalogCategoryAll": "Kaikki",
+  "catalogCategoryTrees": "Puut",
+  "catalogCategoryFans": "Viuhkakaaviot",
+  "catalogCategoryTimelines": "Aikajanat",
+  "catalogCategoryDetails": "Tiedot ja listat",
+  "catalogCategoryAnalysis": "Analyysi",
+  "catalogHintAncestors": "Esivanhemmat",
+  "catalogHintDescendants": "Jälkeläiset",
+  "catalogHintFullTree": "Koko puu",
+  "vizInfoBackToCatalog": "Takaisin luetteloon",
+  "datasetMenuSamples": "Esimerkkipuut",
+  "splitResizeHorizontalLabel": "Muuta ruutujen leveyttä",
+  "splitResizeVerticalLabel": "Muuta ruutujen korkeutta"
 }

@@ -1,11 +1,11 @@
 import type { ExportFormat, ExportOptions } from '@oaksjs/plugin/types';
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
 import { Download, Printer } from 'lucide-react';
-import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { usePngScale, type PngScale } from '../lib/export-prefs.js';
 import type { PaneId } from '../lib/layout.js';
 
-const PNG_SCALES = [1, 2, 3] as const;
+const PNG_SCALES: readonly PngScale[] = [1, 2, 3];
 
 interface Props {
   paneId: PaneId;
@@ -15,7 +15,7 @@ interface Props {
   includeTestIds?: boolean;
 }
 
-/** Shared export format menu items with a compact 1×/2×/3× resolution selector when PNG is supported. */
+/** Shared export format menu items with a persisted, keyboard-accessible 1×/2×/3× resolution selector when PNG is supported. */
 export function ExportMenuItems({
   paneId,
   supportedExports,
@@ -24,7 +24,7 @@ export function ExportMenuItems({
   includeTestIds = false,
 }: Props) {
   const { t } = useTranslation();
-  const [pngScale, setPngScale] = useState<1 | 2 | 3>(2);
+  const [pngScale, setPngScale] = usePngScale();
   const hasPng = supportedExports.includes('png');
 
   return (
@@ -63,39 +63,43 @@ export function ExportMenuItems({
         <div
           data-testid={includeTestIds ? 'export-png-scale-selector' : undefined}
           className="mt-1 flex items-center justify-between gap-2 border-t border-slate-100 px-2.5 pt-1.5 pb-1 dark:border-slate-800"
-          onPointerDown={(e) => e.stopPropagation()}
         >
           <span className="text-[10.5px] font-semibold text-slate-500 dark:text-slate-400">
             {t('exportPngScaleLabel')}
           </span>
-          <div
-            role="group"
+          <DropdownMenu.RadioGroup
+            value={String(pngScale)}
+            onValueChange={(val) => {
+              const parsed = Number(val);
+              if (parsed === 1 || parsed === 2 || parsed === 3) {
+                setPngScale(parsed);
+              }
+            }}
             aria-label={t('exportPngScaleLabel')}
             className="inline-flex rounded-md border border-slate-200 bg-slate-50 p-0.5 dark:border-slate-700 dark:bg-slate-800"
           >
             {PNG_SCALES.map((scale) => {
               const active = pngScale === scale;
               return (
-                <button
+                <DropdownMenu.RadioItem
                   key={scale}
-                  type="button"
-                  aria-pressed={active}
+                  value={String(scale)}
                   data-testid={includeTestIds ? `export-png-scale-${scale}` : undefined}
-                  onClick={(e) => {
-                    e.stopPropagation();
+                  onSelect={(e) => {
+                    e.preventDefault();
                     setPngScale(scale);
                   }}
-                  className={`rounded px-2 py-1 font-mono text-xs font-bold transition focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none sm:px-1.5 sm:py-0.5 sm:text-[10px] ${
+                  className={`cursor-pointer rounded px-2 py-1 font-mono text-xs font-bold outline-none transition data-[highlighted]:ring-2 data-[highlighted]:ring-blue-500 sm:px-1.5 sm:py-0.5 sm:text-[10px] ${
                     active
                       ? 'bg-white text-blue-700 shadow-2xs ring-1 ring-blue-200/80 dark:bg-slate-700 dark:text-blue-300 dark:ring-blue-500/40'
                       : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-slate-100'
                   }`}
                 >
                   {scale}×
-                </button>
+                </DropdownMenu.RadioItem>
               );
             })}
-          </div>
+          </DropdownMenu.RadioGroup>
         </div>
       )}
     </>

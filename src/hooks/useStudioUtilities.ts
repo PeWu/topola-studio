@@ -188,39 +188,70 @@ function resolveDigitShortcutIndex(key: string, code?: string): number {
   return -1;
 }
 
-/** Handles workspace-level keyboard shortcuts: Escape restores a maximized pane; Alt+1/2/3 focuses panes; forwards iframe shortcuts. */
+/** Handles workspace-level keyboard shortcuts: Escape closes SettingsDrawer (from iframe) or restores a maximized pane; Alt+1/2/3 focuses panes; forwards iframe shortcuts. */
 export function useWorkspaceShortcuts(options: {
   layoutRef: MutableRefObject<WorkspaceLayout>;
   setLayout: Dispatch<SetStateAction<WorkspaceLayout>>;
   dataSourceRef: MutableRefObject<DataSource | null>;
   modalOpen: boolean;
+  settingsDrawerOpen?: boolean;
+  onCloseSettingsDrawer?: () => void;
 }) {
-  const { layoutRef, setLayout, dataSourceRef, modalOpen } = options;
+  const {
+    layoutRef,
+    setLayout,
+    dataSourceRef,
+    modalOpen,
+    settingsDrawerOpen = false,
+    onCloseSettingsDrawer,
+  } = options;
   const modalOpenRef = useRef(modalOpen);
   modalOpenRef.current = modalOpen;
+  const settingsDrawerOpenRef = useRef(settingsDrawerOpen);
+  settingsDrawerOpenRef.current = settingsDrawerOpen;
+  const onCloseSettingsDrawerRef = useRef(onCloseSettingsDrawer);
+  onCloseSettingsDrawerRef.current = onCloseSettingsDrawer;
 
   const pendingFocus = useRef<PaneId | null>(null);
   useLayoutEffect(() => {
     const id = pendingFocus.current;
     if (!id) return;
     pendingFocus.current = null;
-    if (!modalOpen && layoutRef.current.focusedPaneId === id) moveDomFocusToPane(id);
+    if (!modalOpen && !settingsDrawerOpen && layoutRef.current.focusedPaneId === id) {
+      moveDomFocusToPane(id);
+    }
   });
 
   const triggerHostShortcut = useCallback(
     (shortcut: HostShortcutEvent, fromIframe = false): boolean => {
-      if (shortcut.key === 'Escape' && layoutRef.current.maximizedPaneId && !modalOpenRef.current) {
-        setLayout((prev) => {
-          if (!prev.maximizedPaneId) return prev;
-          const next = { ...prev, maximizedPaneId: null };
-          layoutRef.current = next;
-          return next;
-        });
-        return true;
+      if (shortcut.key === 'Escape' && !modalOpenRef.current) {
+        if (fromIframe && settingsDrawerOpenRef.current && onCloseSettingsDrawerRef.current) {
+          const hasHigherOverlay =
+            typeof document !== 'undefined' &&
+            Boolean(
+              document.querySelector(
+                '[role="dialog"]:not([data-testid="settings-drawer"]), [role="menu"]',
+              ),
+            );
+          if (!hasHigherOverlay) {
+            onCloseSettingsDrawerRef.current();
+            return true;
+          }
+        }
+        if (layoutRef.current.maximizedPaneId && !settingsDrawerOpenRef.current) {
+          setLayout((prev) => {
+            if (!prev.maximizedPaneId) return prev;
+            const next = { ...prev, maximizedPaneId: null };
+            layoutRef.current = next;
+            return next;
+          });
+          return true;
+        }
       }
 
       if (
         !modalOpenRef.current &&
+        !settingsDrawerOpenRef.current &&
         shortcut.altKey &&
         !shortcut.ctrlKey &&
         !shortcut.metaKey &&
@@ -246,7 +277,12 @@ export function useWorkspaceShortcuts(options: {
         }
       }
 
-      if (fromIframe && !modalOpenRef.current && dataSourceRef.current) {
+      if (
+        fromIframe &&
+        !modalOpenRef.current &&
+        !settingsDrawerOpenRef.current &&
+        dataSourceRef.current
+      ) {
         const isSearchShortcut =
           ((shortcut.metaKey || shortcut.ctrlKey) && shortcut.key.toLowerCase() === 'k') ||
           (shortcut.key === '/' && !shortcut.metaKey && !shortcut.ctrlKey && !shortcut.altKey);

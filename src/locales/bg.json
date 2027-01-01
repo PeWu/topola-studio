@@ -267,5 +267,18 @@
   "launcherWtSignInPromptDesc": "Влезте, за да отворите собственото си дърво, списъка за наблюдение и личните профили от Trusted List.",
   "launcherWtTryLabel": "Опитайте:",
   "launcherOtherSourcesTitle": "Други източници: GEDCOM файл, URL или примерни дървета",
-  "launcherOtherSourcesHint": "Пуснете .ged / .gdz навсякъде"
+  "launcherOtherSourcesHint": "Пуснете .ged / .gdz навсякъде",
+  "catalogCategoryAll": "Всички",
+  "catalogCategoryTrees": "Дървета",
+  "catalogCategoryFans": "Ветрила",
+  "catalogCategoryTimelines": "Времеви линии",
+  "catalogCategoryDetails": "Детайли и списъци",
+  "catalogCategoryAnalysis": "Анализ",
+  "catalogHintAncestors": "Предци",
+  "catalogHintDescendants": "Потомци",
+  "catalogHintFullTree": "Цялото дърво",
+  "vizInfoBackToCatalog": "Назад към каталога",
+  "datasetMenuSamples": "Примерни дървета",
+  "splitResizeHorizontalLabel": "Преоразмеряване на панелите хоризонтално",
+  "splitResizeVerticalLabel": "Преоразмеряване на панелите вертикално"
 }

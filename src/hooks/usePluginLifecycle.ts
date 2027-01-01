@@ -420,9 +420,10 @@ export function usePluginLifecycle({
         liveContainer.appendChild(wrapperEl);
         createdWrapper = wrapperEl;
 
+        const slot = { paneId, key: paneKey };
         const isActiveEntry = () =>
-          activePaneKeysRef.current.get(paneId) === paneKey &&
-          panePoolRef.current.get(paneKey)?.session === session;
+          activePaneKeysRef.current.get(slot.paneId) === slot.key &&
+          panePoolRef.current.get(slot.key)?.session === session;
 
         const session = new PaneSession({
           paneId,
@@ -441,20 +442,20 @@ export function usePluginLifecycle({
           callbacks: {
             onStateChange: (st, err) => {
               if (!isActiveEntry()) return;
-              updatePaneRecord(paneId, (rec) => ({
+              updatePaneRecord(slot.paneId, (rec) => ({
                 ...rec,
                 paneState: st,
                 paneError: err ?? (st === 'ready' ? null : rec.paneError),
               }));
             },
             onReady: (ready) => {
-              const entry = panePoolRef.current.get(paneKey);
+              const entry = panePoolRef.current.get(slot.key);
               if (entry && entry.session === session) {
                 entry.settingsSchema = ready.settingsSchema;
                 entry.supportedExports = ready.supportedExports;
               }
               if (!isActiveEntry()) return;
-              updatePaneRecord(paneId, (rec) => ({
+              updatePaneRecord(slot.paneId, (rec) => ({
                 ...rec,
                 settingsSchema: ready.settingsSchema,
                 supportedExports: ready.supportedExports,
@@ -462,29 +463,29 @@ export function usePluginLifecycle({
             },
             onSelectPerson: (pid) => {
               if (!isActiveEntry()) return;
-              focusPane(paneId);
-              broadcastSelectedPerson(pid, paneId);
+              focusPane(slot.paneId);
+              broadcastSelectedPerson(pid, slot.paneId);
             },
             onRequestRootPerson: (pid) => {
               if (!isActiveEntry()) return;
-              focusPane(paneId);
+              focusPane(slot.paneId);
               broadcastRootPerson(pid, true);
             },
             onUpdatePluginState: (ps) => {
-              const entry = panePoolRef.current.get(paneKey);
+              const entry = panePoolRef.current.get(slot.key);
               if (entry && entry.session === session) {
                 entry.pluginState = ps;
               }
               if (!isActiveEntry()) return;
-              updatePaneRecord(paneId, (rec) => ({ ...rec, pluginState: ps }));
+              updatePaneRecord(slot.paneId, (rec) => ({ ...rec, pluginState: ps }));
             },
             onUpdateSettingsSchema: (sc) => {
-              const entry = panePoolRef.current.get(paneKey);
+              const entry = panePoolRef.current.get(slot.key);
               if (entry && entry.session === session) {
                 entry.settingsSchema = sc;
               }
               if (!isActiveEntry()) return;
-              updatePaneRecord(paneId, (rec) => ({ ...rec, settingsSchema: sc }));
+              updatePaneRecord(slot.paneId, (rec) => ({ ...rec, settingsSchema: sc }));
             },
             onPopupBlocked: (info) => {
               if (!isActiveEntry()) return;
@@ -492,14 +493,14 @@ export function usePluginLifecycle({
             },
             onFatalError: (err) => {
               if (!isActiveEntry()) return;
-              updatePaneRecord(paneId, (rec) => ({ ...rec, paneError: err.message }));
+              updatePaneRecord(slot.paneId, (rec) => ({ ...rec, paneError: err.message }));
             },
             onHostShortcut: (shortcut) => {
               if (!isActiveEntry()) return;
               onHostShortcutRef.current?.(shortcut);
             },
             onSubgraphLoaded: (people) => {
-              const entry = panePoolRef.current.get(paneKey);
+              const entry = panePoolRef.current.get(slot.key);
               if (!isActiveEntry() || !entry || entry.dataSource !== dataSourceRef.current) return;
               singletons.searchEngine.upsert(
                 people.map((p) => ({ ...p, source: 'local' as const })),
@@ -511,10 +512,11 @@ export function usePluginLifecycle({
         createdEntry = {
           key: paneKey,
           paneId,
+          slotRef: slot,
           pluginParam: meta.pluginParam,
           wrapperEl,
           session,
-          cancelExport: () => cancelPaneExport(paneId),
+          cancelExport: () => cancelPaneExport(slot.paneId),
           manifest,
           manifestBaseUrl,
           identity: meta.identity,
@@ -534,8 +536,8 @@ export function usePluginLifecycle({
         setVisiblePaneWrapperForPane(paneId, wrapperEl);
 
         await session.mountBundle(verified);
-        if (seq !== mountSeqByPaneRef.current.get(paneId)) {
-          if (panePoolRef.current.get(paneKey) === createdEntry) evictWarmPane(paneKey);
+        if (seq !== mountSeqByPaneRef.current.get(slot.paneId)) {
+          if (panePoolRef.current.get(slot.key) === createdEntry) evictWarmPane(slot.key);
         } else {
           trackPluginLoad(
             meta.isCustom ? 'custom' : manifest.id,
@@ -544,13 +546,17 @@ export function usePluginLifecycle({
         }
       } catch (err) {
         if (createdEntry) {
-          if (panePoolRef.current.get(paneKey) === createdEntry) evictWarmPane(paneKey);
+          if (panePoolRef.current.get(createdEntry.key) === createdEntry) {
+            evictWarmPane(createdEntry.key);
+          }
         } else {
           createdWrapper?.remove();
         }
-        if (seq !== mountSeqByPaneRef.current.get(paneId) || ds !== dataSourceRef.current) return;
+        const targetPaneId = createdEntry?.paneId ?? paneId;
+        if (seq !== mountSeqByPaneRef.current.get(targetPaneId) || ds !== dataSourceRef.current)
+          return;
         const msg = err instanceof Error ? err.message : String(err);
-        updatePaneRecord(paneId, (rec) => ({
+        updatePaneRecord(targetPaneId, (rec) => ({
           ...rec,
           paneState: 'error',
           paneError: msg,

@@ -267,5 +267,18 @@
   "launcherWtSignInPromptDesc": "Sign in to open your own tree, Watchlist, and private Trusted List profiles.",
   "launcherWtTryLabel": "Try:",
   "launcherOtherSourcesTitle": "Other sources: GEDCOM file, URL, or sample trees",
-  "launcherOtherSourcesHint": "Drop .ged / .gdz anywhere"
+  "launcherOtherSourcesHint": "Drop .ged / .gdz anywhere",
+  "catalogCategoryAll": "All",
+  "catalogCategoryTrees": "Trees",
+  "catalogCategoryFans": "Fan charts",
+  "catalogCategoryTimelines": "Timelines",
+  "catalogCategoryDetails": "Details & lists",
+  "catalogCategoryAnalysis": "Analysis",
+  "catalogHintAncestors": "Ancestors",
+  "catalogHintDescendants": "Descendants",
+  "catalogHintFullTree": "Full tree",
+  "vizInfoBackToCatalog": "Back to catalog",
+  "datasetMenuSamples": "Sample trees",
+  "splitResizeHorizontalLabel": "Resize panes horizontally",
+  "splitResizeVerticalLabel": "Resize panes vertically"
 }

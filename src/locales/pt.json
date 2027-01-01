@@ -269,5 +269,18 @@
   "launcherWtSignInPromptDesc": "Entre para abrir sua própria árvore, lista de acompanhamento e perfis privados da sua Lista de Confiança.",
   "launcherWtTryLabel": "Experimente:",
   "launcherOtherSourcesTitle": "Outras fontes: arquivo GEDCOM, URL ou árvores de exemplo",
-  "launcherOtherSourcesHint": "Solte .ged / .gdz em qualquer lugar"
+  "launcherOtherSourcesHint": "Solte .ged / .gdz em qualquer lugar",
+  "catalogCategoryAll": "Todos",
+  "catalogCategoryTrees": "Árvores",
+  "catalogCategoryFans": "Gráficos em leque",
+  "catalogCategoryTimelines": "Linhas do tempo",
+  "catalogCategoryDetails": "Detalhes e listas",
+  "catalogCategoryAnalysis": "Análise",
+  "catalogHintAncestors": "Ancestrais",
+  "catalogHintDescendants": "Descendentes",
+  "catalogHintFullTree": "Árvore completa",
+  "vizInfoBackToCatalog": "Voltar ao catálogo",
+  "datasetMenuSamples": "Árvores de exemplo",
+  "splitResizeHorizontalLabel": "Redimensionar painéis horizontalmente",
+  "splitResizeVerticalLabel": "Redimensionar painéis verticalmente"
 }

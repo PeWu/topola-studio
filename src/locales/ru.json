@@ -271,5 +271,18 @@
   "launcherWtSignInPromptDesc": "Войдите, чтобы открыть своё древо, список наблюдения и закрытые профили из Trusted List.",
   "launcherWtTryLabel": "Попробуйте:",
   "launcherOtherSourcesTitle": "Другие источники: файл GEDCOM, URL или примеры древ",
-  "launcherOtherSourcesHint": "Перетащите .ged / .gdz в любое место"
+  "launcherOtherSourcesHint": "Перетащите .ged / .gdz в любое место",
+  "catalogCategoryAll": "Все",
+  "catalogCategoryTrees": "Деревья",
+  "catalogCategoryFans": "Веерные диаграммы",
+  "catalogCategoryTimelines": "Линии времени",
+  "catalogCategoryDetails": "Сведения и списки",
+  "catalogCategoryAnalysis": "Анализ",
+  "catalogHintAncestors": "Предки",
+  "catalogHintDescendants": "Потомки",
+  "catalogHintFullTree": "Всё дерево",
+  "vizInfoBackToCatalog": "Назад в каталог",
+  "datasetMenuSamples": "Примеры деревьев",
+  "splitResizeHorizontalLabel": "Изменить ширину панелей",
+  "splitResizeVerticalLabel": "Изменить высоту панелей"
 }

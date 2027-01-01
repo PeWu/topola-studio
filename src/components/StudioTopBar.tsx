@@ -266,6 +266,7 @@ export const StudioTopBar = memo(function StudioTopBar({
               <DatasetSwitcherMenu
                 currentSpec={sourceSpec}
                 currentLabel={sourceLabel}
+                rootPersonId={rootPersonId}
                 usedCorsProxy={usedCorsProxy}
                 loading={sourceLoading}
                 recentDatasets={recentDatasets}

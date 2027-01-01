@@ -89,8 +89,7 @@ export function QuickSettingsBar({
   const inlineCandidates = allFields.filter((f) => f.type !== 'string');
   const quickFields = inlineCandidates.slice(0, 4);
   const hiddenCount = Math.max(0, allFields.length - quickFields.length);
-  const hasDescriptions = allFields.some((f) => Boolean(f.description));
-  const showDrawerBtn = hiddenCount > 0 || hasDescriptions;
+  const showDrawerBtn = allFields.length > 0;
   const modifiedCount = countModifiedSettings(schema, values);
 
   const updateField = (key: string, val: boolean | number | string) => {
@@ -302,7 +301,7 @@ export function QuickSettingsBar({
   return (
     <div
       data-testid="quick-settings-bar"
-      className="flex min-h-[40px] shrink-0 items-center justify-between gap-1.5 border-b border-slate-200 bg-white/95 pl-[max(0.5rem,env(safe-area-inset-left))] pr-[max(0.5rem,env(safe-area-inset-right))] py-1 sm:min-h-[42px] sm:py-1.5 dark:border-slate-800 dark:bg-slate-900/95"
+      className="flex min-h-[40px] shrink-0 items-center justify-between gap-1.5 border-b border-slate-200 bg-white/95 pl-[max(0.5rem,env(safe-area-inset-left))] pr-[max(0.5rem,env(safe-area-inset-right))] py-1 sm:min-h-[42px] sm:py-1.5 [@media(max-height:500px)]:min-h-[34px] [@media(max-height:500px)]:py-0.5 dark:border-slate-800 dark:bg-slate-900/95"
     >
       <div className="relative min-w-0 flex-1">
         <div

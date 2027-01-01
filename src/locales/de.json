@@ -267,5 +267,18 @@
   "launcherWtSignInPromptDesc": "Melde dich an, um deinen eigenen Stammbaum, deine Beobachtungsliste und private Profile deiner Trusted List zu öffnen.",
   "launcherWtTryLabel": "Beispiel:",
   "launcherOtherSourcesTitle": "Weitere Quellen: GEDCOM-Datei, URL oder Beispielstammbäume",
-  "launcherOtherSourcesHint": ".ged / .gdz überall ablegen"
+  "launcherOtherSourcesHint": ".ged / .gdz überall ablegen",
+  "catalogCategoryAll": "Alle",
+  "catalogCategoryTrees": "Stammbäume",
+  "catalogCategoryFans": "Fächerdiagramme",
+  "catalogCategoryTimelines": "Zeitachsen",
+  "catalogCategoryDetails": "Details & Listen",
+  "catalogCategoryAnalysis": "Analyse",
+  "catalogHintAncestors": "Vorfahren",
+  "catalogHintDescendants": "Nachkommen",
+  "catalogHintFullTree": "Gesamter Baum",
+  "vizInfoBackToCatalog": "Zurück zum Katalog",
+  "datasetMenuSamples": "Beispielbäume",
+  "splitResizeHorizontalLabel": "Bereiche horizontal skalieren",
+  "splitResizeVerticalLabel": "Bereiche vertikal skalieren"
 }

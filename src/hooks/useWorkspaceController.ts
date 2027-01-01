@@ -25,7 +25,13 @@ import {
   type PresetLayoutId,
   type WorkspaceLayout,
 } from '../lib/layout.js';
+import type { PluginCategory } from '../lib/plugin-categories.js';
 import { isSameOriginUrl } from '../lib/plugin-fetch.js';
+import {
+  clearSavedPluginSettings,
+  loadSavedPluginSettings,
+  savePluginSettings,
+} from '../lib/plugin-settings-storage.js';
 import { rememberDatasetRootPerson } from '../lib/recent-datasets.js';
 import {
   extractPluginManifest,
@@ -185,7 +191,10 @@ export function useWorkspaceController() {
 
   const [dataLoaderOpen, setDataLoaderOpen] = useState(false);
   const [catalogModalOpen, setCatalogModalOpen] = useState(false);
+  const [catalogFilter, setCatalogFilter] = useState('');
+  const [catalogCategory, setCatalogCategory] = useState<PluginCategory | 'all'>('all');
   const [infoModalPlugin, setInfoModalPlugin] = useState<RegistryPluginEntry | null>(null);
+  const [infoModalFromCatalog, setInfoModalFromCatalog] = useState(false);
   const [settingsDrawerOpen, setSettingsDrawerOpen] = useState(false);
   const [popupToast, setPopupToast] = useState<{ personId: string; url: string } | null>(null);
 
@@ -265,6 +274,7 @@ export function useWorkspaceController() {
     enforceWarmPoolLimit,
     registerPaneContainer,
     waitForPaneContainer,
+    transferWarmPaneSlot,
   } = usePanePool(layoutRef);
 
   const { theme, effectiveTheme, effectiveThemeRef, handleThemeChange } =
@@ -586,13 +596,14 @@ export function useWorkspaceController() {
     setLayout,
     dataSourceRef,
     modalOpen: Boolean(
-      settingsDrawerOpen ||
       dataLoaderOpen ||
       catalogModalOpen ||
       infoModalPlugin ||
       pendingGateCtx ||
       pendingRegistryConfirmUrl,
     ),
+    settingsDrawerOpen,
+    onCloseSettingsDrawer: () => setSettingsDrawerOpen(false),
   });
 
   const bootstrapApp = useCallback(async () => {
@@ -694,9 +705,17 @@ export function useWorkspaceController() {
           { pluginParam: string; settings?: SettingsValues; pluginState?: PluginState }
         > = {};
         PRESET_PANE_IDS[initialUrl.layout].forEach((paneId, idx) => {
+          const pluginParam = initialUrl.panes[idx] ?? DEFAULT_SLOT_PLUGINS[idx] ?? 'topola-oaks';
+          const urlSettings = initialUrl.paneSettings[paneId] ?? {};
+          const initialSettings =
+            Object.keys(urlSettings).length > 0
+              ? urlSettings
+              : embed
+                ? {}
+                : loadSavedPluginSettings(pluginParam);
           explicit[paneId] = {
-            pluginParam: initialUrl.panes[idx] ?? DEFAULT_SLOT_PLUGINS[idx] ?? 'topola-oaks',
-            settings: initialUrl.paneSettings[paneId] ?? {},
+            pluginParam,
+            settings: initialSettings,
             pluginState: initialUrl.paneStates[paneId] ?? null,
           };
         });
@@ -1103,8 +1122,11 @@ export function useWorkspaceController() {
                   },
                   settings:
                     settingsByPanePluginRef.current[`${paneId}::${pluginParam}`] ??
-                    rec?.settings ??
-                    {},
+                    (rec && Object.keys(rec.settings).length > 0
+                      ? rec.settings
+                      : embed
+                        ? {}
+                        : loadSavedPluginSettings(pluginParam)),
                   pluginState: null,
                   fromUrl:
                     isCustomManifestUrl(pluginParam) &&
@@ -1144,13 +1166,21 @@ export function useWorkspaceController() {
     void handleUploadFile(file, { fromGlobalDrop: true });
   };
 
+  const closeCatalogAndReset = useCallback(() => {
+    setCatalogModalOpen(false);
+    setCatalogFilter('');
+    setCatalogCategory('all');
+  }, []);
+
   const handleSelectPanePlugin = useCallback(
     (paneId: PaneId, entry: RegistryPluginEntry) => {
       resolveSeqByPaneRef.current.set(paneId, (resolveSeqByPaneRef.current.get(paneId) ?? 0) + 1);
-      setCatalogModalOpen(false);
+      closeCatalogAndReset();
       focusPane(paneId);
       const param = pluginEntryKey(entry);
-      const remembered = settingsByPanePluginRef.current[`${paneId}::${param}`] ?? {};
+      const remembered =
+        settingsByPanePluginRef.current[`${paneId}::${param}`] ??
+        (embed ? {} : loadSavedPluginSettings(param));
       void requestPluginActivationForPane(paneId, extractPluginManifest(entry), {
         manifestBaseUrl: entry.manifestBaseUrl,
         identity: pluginApprovalIdentity(entry),
@@ -1162,12 +1192,12 @@ export function useWorkspaceController() {
         pushHistory: true,
       });
     },
-    [focusPane, requestPluginActivationForPane],
+    [closeCatalogAndReset, embed, focusPane, requestPluginActivationForPane],
   );
 
   const handleSelectRegistryPlugin = useCallback(
     (entry: RegistryPluginEntry) => {
-      setCatalogModalOpen(false);
+      closeCatalogAndReset();
       if (dataSourceRef.current) {
         setDataLoaderOpen(false);
       } else {
@@ -1212,7 +1242,9 @@ export function useWorkspaceController() {
         }
       }
 
-      const remembered = settingsByPanePluginRef.current[`${targetPaneId}::${param}`] ?? {};
+      const remembered =
+        settingsByPanePluginRef.current[`${targetPaneId}::${param}`] ??
+        (embed ? {} : loadSavedPluginSettings(param));
       void requestPluginActivationForPane(targetPaneId, extractPluginManifest(entry), {
         manifestBaseUrl: entry.manifestBaseUrl,
         identity: pluginApprovalIdentity(entry),
@@ -1224,7 +1256,7 @@ export function useWorkspaceController() {
         pushHistory: true,
       });
     },
-    [requestPluginActivationForPane],
+    [closeCatalogAndReset, embed, requestPluginActivationForPane],
   );
 
   const handleSelectPreset = useCallback(
@@ -1281,7 +1313,9 @@ export function useWorkspaceController() {
         const overrideEntry = options?.overrideSlotPlugins?.[paneId];
         if (overrideEntry) {
           const overrideParam = pluginEntryKey(overrideEntry);
-          const remembered = settingsByPanePluginRef.current[`${paneId}::${overrideParam}`] ?? {};
+          const remembered =
+            settingsByPanePluginRef.current[`${paneId}::${overrideParam}`] ??
+            (embed ? {} : loadSavedPluginSettings(overrideParam));
           usedPlugins.push(overrideParam);
           nextPanesMap[paneId] = createPaneRecord(paneId, overrideParam, remembered, null);
           newlyVisibleToMount.push({
@@ -1298,8 +1332,11 @@ export function useWorkspaceController() {
           newlyVisibleToMount.push({ paneId, pluginParam: existing.pluginParam });
         } else {
           const picked = pickDefaultPluginForSlot(idx, allPluginsRef.current, usedPlugins);
+          const remembered =
+            settingsByPanePluginRef.current[`${paneId}::${picked}`] ??
+            (embed ? {} : loadSavedPluginSettings(picked));
           usedPlugins.push(picked);
-          nextPanesMap[paneId] = createPaneRecord(paneId, picked);
+          nextPanesMap[paneId] = createPaneRecord(paneId, picked, remembered, null);
           newlyVisibleToMount.push({ paneId, pluginParam: picked });
         }
       });
@@ -1319,7 +1356,9 @@ export function useWorkspaceController() {
                 paneId,
                 (resolveSeqByPaneRef.current.get(paneId) ?? 0) + 1,
               );
-              const remembered = settingsByPanePluginRef.current[`${paneId}::${pluginParam}`] ?? {};
+              const remembered =
+                settingsByPanePluginRef.current[`${paneId}::${pluginParam}`] ??
+                (embed ? {} : loadSavedPluginSettings(pluginParam));
               return requestPluginActivationForPane(
                 paneId,
                 extractPluginManifest(overrideEntry),
@@ -1436,6 +1475,21 @@ export function useWorkspaceController() {
         else if (!currentLeafIds.includes(owner)) movedSettings[key] = values;
       }
       settingsByPanePluginRef.current = movedSettings;
+
+      const invalidatedPanes = new Set<PaneId>();
+      // Evict the closing pane first so its target container is clean before any slot shifts into it.
+      invalidatedPanes.add(closingPaneId);
+      mountSeqByPaneRef.current.set(
+        closingPaneId,
+        (mountSeqByPaneRef.current.get(closingPaneId) ?? 0) + 1,
+      );
+      resolveSeqByPaneRef.current.set(
+        closingPaneId,
+        (resolveSeqByPaneRef.current.get(closingPaneId) ?? 0) + 1,
+      );
+      evictWarmPanesForPane(closingPaneId);
+      destroyDevPane(closingPaneId);
+
       remainingIds.forEach((oldPaneId, idx) => {
         const newPaneId = nextLeafIds[idx]!;
         const sourceRec = panesByIdRef.current[oldPaneId];
@@ -1445,6 +1499,56 @@ export function useWorkspaceController() {
           return;
         }
         movedSettings[`${newPaneId}::${sourceRec.pluginParam}`] = { ...sourceRec.settings };
+
+        // Cancel any stale in-flight mounts/resolves for both slots before transferring or remounting.
+        mountSeqByPaneRef.current.set(
+          newPaneId,
+          (mountSeqByPaneRef.current.get(newPaneId) ?? 0) + 1,
+        );
+        resolveSeqByPaneRef.current.set(
+          newPaneId,
+          (resolveSeqByPaneRef.current.get(newPaneId) ?? 0) + 1,
+        );
+        mountSeqByPaneRef.current.set(
+          oldPaneId,
+          (mountSeqByPaneRef.current.get(oldPaneId) ?? 0) + 1,
+        );
+        resolveSeqByPaneRef.current.set(
+          oldPaneId,
+          (resolveSeqByPaneRef.current.get(oldPaneId) ?? 0) + 1,
+        );
+        invalidatedPanes.add(oldPaneId);
+        invalidatedPanes.add(newPaneId);
+
+        const transferred =
+          !sourceRec.devModeUrl && dataSourceRef.current
+            ? transferWarmPaneSlot(oldPaneId, newPaneId)
+            : null;
+        if (transferred) {
+          // Evict any remaining inactive warm entries that still belong to `oldPaneId`.
+          evictWarmPanesForPane(oldPaneId);
+          destroyDevPane(oldPaneId);
+          const prevTarget = lastPluginTargetByPaneRef.current.get(oldPaneId);
+          if (prevTarget) {
+            lastPluginTargetByPaneRef.current.set(newPaneId, prevTarget);
+          }
+          nextPanesMap[newPaneId] = {
+            ...sourceRec,
+            paneId: newPaneId,
+            devModeUrl: null,
+            paneState: 'ready',
+            paneError: null,
+            pendingManifestFetchUrl: null,
+            settings: { ...sourceRec.settings },
+          };
+          return;
+        }
+
+        evictWarmPanesForPane(oldPaneId);
+        destroyDevPane(oldPaneId);
+        evictWarmPanesForPane(newPaneId);
+        destroyDevPane(newPaneId);
+
         nextPanesMap[newPaneId] = {
           ...createPaneRecord(
             newPaneId,
@@ -1463,11 +1567,9 @@ export function useWorkspaceController() {
         });
       });
 
-      const shiftedSlotSet = new Set(slotsToRemount.map((s) => s.paneId));
       const nextLeafSet = new Set(nextLeafIds);
-      const invalidatedPanes = new Set<PaneId>();
       for (const paneId of currentLeafIds) {
-        if (!nextLeafSet.has(paneId) || shiftedSlotSet.has(paneId)) {
+        if (!nextLeafSet.has(paneId)) {
           invalidatedPanes.add(paneId);
           mountSeqByPaneRef.current.set(paneId, (mountSeqByPaneRef.current.get(paneId) ?? 0) + 1);
           resolveSeqByPaneRef.current.set(
@@ -1523,6 +1625,7 @@ export function useWorkspaceController() {
       mountSeqByPaneRef,
       resolveAndRequestPluginForPane,
       setPendingGateQueue,
+      transferWarmPaneSlot,
     ],
   );
 
@@ -1615,13 +1718,13 @@ export function useWorkspaceController() {
             : null;
       if (!nextPreset) return;
       const targetPaneId: PaneId = nextPreset === 'main-side' ? 'pane-2' : 'pane-3';
-      setCatalogModalOpen(false);
+      closeCatalogAndReset();
       handleSelectPreset(nextPreset, {
         overrideSlotPlugins: { [targetPaneId]: entry },
         focusPaneId: targetPaneId,
       });
     },
-    [handleSelectPreset],
+    [closeCatalogAndReset, handleSelectPreset],
   );
 
   const handleSettingsChangeForPane = useCallback(
@@ -1629,6 +1732,9 @@ export function useWorkspaceController() {
       const rec = panesByIdRef.current[paneId];
       if (rec) {
         settingsByPanePluginRef.current[`${paneId}::${rec.pluginParam}`] = next;
+        if (!embed) {
+          savePluginSettings(rec.pluginParam, next, rec.settingsSchema);
+        }
       }
       updatePaneRecord(paneId, (prev) => ({ ...prev, settings: next }));
       const session = getActiveSessionForPane(paneId);
@@ -1639,15 +1745,19 @@ export function useWorkspaceController() {
         if (entry) entry.settings = { ...next };
       }
     },
-    [activePaneKeysRef, getActiveSessionForPane, panePoolRef, updatePaneRecord],
+    [activePaneKeysRef, embed, getActiveSessionForPane, panePoolRef, updatePaneRecord],
   );
 
   const handleResetSettingsForPane = useCallback(
     (paneId: PaneId) => {
-      const schema = panesByIdRef.current[paneId]?.settingsSchema ?? null;
+      const rec = panesByIdRef.current[paneId];
+      const schema = rec?.settingsSchema ?? null;
+      if (rec && !embed) {
+        clearSavedPluginSettings(rec.pluginParam);
+      }
       handleSettingsChangeForPane(paneId, extractSchemaDefaults(schema));
     },
-    [handleSettingsChangeForPane],
+    [embed, handleSettingsChangeForPane],
   );
 
   const handleSetRootPerson = useCallback(
@@ -1666,7 +1776,7 @@ export function useWorkspaceController() {
 
   const handleConnectDevMode = useCallback(
     async (localhostUrl: string) => {
-      setCatalogModalOpen(false);
+      closeCatalogAndReset();
       let ds = dataSourceRef.current;
       let rId = rootPersonIdRef.current;
       let sId = selectedPersonIdRef.current;
@@ -1681,7 +1791,7 @@ export function useWorkspaceController() {
       }
       await mountDevServerForPane(layoutRef.current.focusedPaneId, localhostUrl, ds, rId, sId);
     },
-    [activateSourceSpec, mountDevServerForPane],
+    [activateSourceSpec, closeCatalogAndReset, mountDevServerForPane],
   );
 
   const handleDisconnectDevPane = useCallback(
@@ -1698,7 +1808,7 @@ export function useWorkspaceController() {
 
   const handleLoadCustomManifest = useCallback(
     async (manifestUrl: string) => {
-      setCatalogModalOpen(false);
+      closeCatalogAndReset();
       let overrideSource:
         { ds: DataSource; rootId: string | null; selId: string | null } | undefined;
       if (!dataSourceRef.current) {
@@ -1718,13 +1828,13 @@ export function useWorkspaceController() {
         registryPluginsRef.current,
         {
           overrideSource,
-          settings: {},
+          settings: embed ? {} : loadSavedPluginSettings(manifestUrl),
           pluginState: null,
           pushHistory: true,
         },
       );
     },
-    [activateSourceSpec, resolveAndRequestPluginForPane],
+    [activateSourceSpec, closeCatalogAndReset, embed, resolveAndRequestPluginForPane],
   );
 
   const handleShareLink = useCallback(async () => {
@@ -1797,10 +1907,36 @@ export function useWorkspaceController() {
 
   const handleOpenDataLoader = useCallback(() => setDataLoaderOpen(true), []);
   const handleOpenCatalog = useCallback(() => setCatalogModalOpen(true), []);
-  const handleShowPluginInfo = useCallback(
-    (entry: RegistryPluginEntry) => setInfoModalPlugin(entry),
-    [],
+  const handleCatalogOpenChange = useCallback(
+    (open: boolean) => {
+      if (open) {
+        setCatalogModalOpen(true);
+      } else {
+        closeCatalogAndReset();
+      }
+    },
+    [closeCatalogAndReset],
   );
+  const handleShowPluginInfo = useCallback((entry: RegistryPluginEntry) => {
+    setInfoModalFromCatalog(false);
+    setInfoModalPlugin(entry);
+  }, []);
+  const handleShowPluginInfoFromCatalog = useCallback((entry: RegistryPluginEntry) => {
+    setCatalogModalOpen(false);
+    setInfoModalFromCatalog(true);
+    setInfoModalPlugin(entry);
+  }, []);
+  const handleCloseInfoModal = useCallback(() => {
+    setInfoModalPlugin(null);
+    setInfoModalFromCatalog(false);
+    setCatalogFilter('');
+    setCatalogCategory('all');
+  }, []);
+  const handleBackToCatalog = useCallback(() => {
+    setInfoModalPlugin(null);
+    setInfoModalFromCatalog(false);
+    setCatalogModalOpen(true);
+  }, []);
   const handleDismissWikiTreeProxyBanner = useCallback(
     () => setDismissedWikiTreeProxyBanner(true),
     [],
@@ -2115,8 +2251,17 @@ export function useWorkspaceController() {
     setSettingsDrawerOpen,
     catalogModalOpen,
     setCatalogModalOpen,
+    catalogFilter,
+    setCatalogFilter,
+    catalogCategory,
+    setCatalogCategory,
+    handleCatalogOpenChange,
     infoModalPlugin,
     setInfoModalPlugin,
+    infoModalFromCatalog,
+    handleShowPluginInfoFromCatalog,
+    handleCloseInfoModal,
+    handleBackToCatalog,
     pendingGateCtx,
     approvals,
     exportingByPane,

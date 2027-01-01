@@ -269,5 +269,18 @@
   "launcherWtSignInPromptDesc": "Accedi per aprire il tuo albero, la tua Watchlist e i profili privati della tua Trusted List.",
   "launcherWtTryLabel": "Prova:",
   "launcherOtherSourcesTitle": "Altre fonti: file GEDCOM, URL o alberi di esempio",
-  "launcherOtherSourcesHint": "Trascina .ged / .gdz ovunque"
+  "launcherOtherSourcesHint": "Trascina .ged / .gdz ovunque",
+  "catalogCategoryAll": "Tutti",
+  "catalogCategoryTrees": "Alberi",
+  "catalogCategoryFans": "Grafici a ventaglio",
+  "catalogCategoryTimelines": "Linee temporali",
+  "catalogCategoryDetails": "Dettagli ed elenchi",
+  "catalogCategoryAnalysis": "Analisi",
+  "catalogHintAncestors": "Antenati",
+  "catalogHintDescendants": "Discendenti",
+  "catalogHintFullTree": "Albero completo",
+  "vizInfoBackToCatalog": "Torna al catalogo",
+  "datasetMenuSamples": "Alberi di esempio",
+  "splitResizeHorizontalLabel": "Ridimensiona i pannelli orizzontalmente",
+  "splitResizeVerticalLabel": "Ridimensiona i pannelli verticalmente"
 }

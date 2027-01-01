@@ -269,5 +269,18 @@
   "launcherWtSignInPromptDesc": "Connectez-vous pour ouvrir votre arbre, votre liste de suivi et les profils privés de votre liste de confiance.",
   "launcherWtTryLabel": "Essayer :",
   "launcherOtherSourcesTitle": "Autres sources : fichier GEDCOM, URL ou arbres d’exemple",
-  "launcherOtherSourcesHint": "Déposez .ged / .gdz n’importe où"
+  "launcherOtherSourcesHint": "Déposez .ged / .gdz n’importe où",
+  "catalogCategoryAll": "Tous",
+  "catalogCategoryTrees": "Arbres",
+  "catalogCategoryFans": "Éventails",
+  "catalogCategoryTimelines": "Chronologies",
+  "catalogCategoryDetails": "Détails et listes",
+  "catalogCategoryAnalysis": "Analyse",
+  "catalogHintAncestors": "Ancêtres",
+  "catalogHintDescendants": "Descendants",
+  "catalogHintFullTree": "Arbre complet",
+  "vizInfoBackToCatalog": "Retour au catalogue",
+  "datasetMenuSamples": "Arbres d’exemple",
+  "splitResizeHorizontalLabel": "Redimensionner les volets horizontalement",
+  "splitResizeVerticalLabel": "Redimensionner les volets verticalement"
 }

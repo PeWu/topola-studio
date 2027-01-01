@@ -271,5 +271,18 @@
   "launcherWtSignInPromptDesc": "Přihlaste se pro otevření vlastního rodokmenu, seznamu sledovaných a soukromých profilů z důvěryhodného seznamu.",
   "launcherWtTryLabel": "Vyzkoušejte:",
   "launcherOtherSourcesTitle": "Další zdroje: soubor GEDCOM, URL nebo ukázkové rodokmeny",
-  "launcherOtherSourcesHint": "Přetáhněte .ged / .gdz kamkoli"
+  "launcherOtherSourcesHint": "Přetáhněte .ged / .gdz kamkoli",
+  "catalogCategoryAll": "Vše",
+  "catalogCategoryTrees": "Stromy",
+  "catalogCategoryFans": "Vějířové grafy",
+  "catalogCategoryTimelines": "Časové osy",
+  "catalogCategoryDetails": "Detaily a seznamy",
+  "catalogCategoryAnalysis": "Analýza",
+  "catalogHintAncestors": "Předci",
+  "catalogHintDescendants": "Potomci",
+  "catalogHintFullTree": "Celý strom",
+  "vizInfoBackToCatalog": "Zpět do katalogu",
+  "datasetMenuSamples": "Ukázkové rodokmeny",
+  "splitResizeHorizontalLabel": "Změnit šířku panelů",
+  "splitResizeVerticalLabel": "Změnit výšku panelů"
 }

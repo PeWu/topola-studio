@@ -465,7 +465,7 @@ export function SplitLayout({
       {isCompactTabs && (
         <div
           data-testid="mobile-pane-tabs"
-          className="flex shrink-0 items-center border-b border-slate-200 bg-slate-100/90 pt-1 pl-[max(0.5rem,env(safe-area-inset-left))] pr-[max(0.5rem,env(safe-area-inset-right))] dark:border-slate-800 dark:bg-slate-950/90"
+          className="flex shrink-0 items-center border-b border-slate-200 bg-slate-100/90 pt-1 pl-[max(0.5rem,env(safe-area-inset-left))] pr-[max(0.5rem,env(safe-area-inset-right))] [@media(max-height:500px)]:pt-0.5 dark:border-slate-800 dark:bg-slate-950/90"
         >
           <div className="no-scrollbar min-w-0 flex-1 overflow-x-auto">
             <div role="tablist" aria-label={t('paneTabsLabel')} className="flex items-end gap-1">
@@ -511,7 +511,7 @@ export function SplitLayout({
                           document.getElementById(`mobile-pane-tab-${nextId}`)?.focus();
                         }
                       }}
-                      className="inline-flex h-7 items-center gap-1 px-2 text-[11px] font-semibold focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none focus-visible:ring-inset"
+                      className="inline-flex h-7 items-center gap-1 px-2 text-[11px] font-semibold focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none focus-visible:ring-inset [@media(max-height:500px)]:h-6"
                     >
                       <span
                         className={`inline-flex h-4 min-w-4 items-center justify-center rounded px-1 text-[10px] font-bold ${badge.badgeBg} ${badge.badgeText}`}
@@ -539,7 +539,7 @@ export function SplitLayout({
                       title={`${t('paneCloseBtn')}: ${paneTitles[layout.focusedPaneId] ?? layout.focusedPaneId}`}
                       aria-label={`${t('paneCloseBtn')}: ${paneTitles[layout.focusedPaneId] ?? layout.focusedPaneId}`}
                       onClick={() => closeTab(layout.focusedPaneId)}
-                      className="inline-flex h-7 shrink-0 items-center justify-center gap-0.5 rounded-md border border-slate-200 bg-white px-1.5 text-slate-500 transition hover:border-red-300 hover:bg-red-50 hover:text-red-600 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:border-red-700 dark:hover:bg-red-950/50 dark:hover:text-red-400"
+                      className="inline-flex h-7 shrink-0 items-center justify-center gap-0.5 rounded-md border border-slate-200 bg-white px-1.5 text-slate-500 transition hover:border-red-300 hover:bg-red-50 hover:text-red-600 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none [@media(max-height:500px)]:h-6 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:border-red-700 dark:hover:bg-red-950/50 dark:hover:text-red-400"
                     >
                       <span
                         aria-hidden="true"
@@ -558,7 +558,7 @@ export function SplitLayout({
                   title={t('paneAddBtn')}
                   aria-label={t('paneAddBtn')}
                   onClick={onAddPane}
-                  className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-dashed border-slate-300 bg-white text-slate-500 transition hover:border-blue-400 hover:bg-blue-50 hover:text-blue-700 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-400 dark:hover:border-blue-500 dark:hover:text-blue-300"
+                  className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-dashed border-slate-300 bg-white text-slate-500 transition hover:border-blue-400 hover:bg-blue-50 hover:text-blue-700 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none [@media(max-height:500px)]:h-6 [@media(max-height:500px)]:w-6 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-400 dark:hover:border-blue-500 dark:hover:text-blue-300"
                 >
                   <Plus className="h-3.5 w-3.5" />
                 </button>
@@ -612,7 +612,11 @@ export function SplitLayout({
               aria-valuenow={Math.round(handle.ratio * 100)}
               aria-valuemin={Math.round(handle.minRatio * 100)}
               aria-valuemax={Math.round(handle.maxRatio * 100)}
-              aria-label={t('splitResizeLabel')}
+              aria-label={
+                handle.direction === 'horizontal'
+                  ? t('splitResizeHorizontalLabel')
+                  : t('splitResizeVerticalLabel')
+              }
               data-testid={`split-handle-${handle.splitId}`}
               title={t('splitResizeHint')}
               style={handle.style}

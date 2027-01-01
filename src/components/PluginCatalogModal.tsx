@@ -2,6 +2,7 @@ import { resolveLocalizedManifestMetadata } from '@oaksjs/plugin/manifest';
 import * as Dialog from '@radix-ui/react-dialog';
 import {
   Code2,
+  Columns2,
   ExternalLink,
   Globe,
   Info,
@@ -15,11 +16,32 @@ import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getPaneBadgeStyle } from '../lib/layout.js';
 import {
+  getPluginCategory,
+  getPluginQueryHints,
+  PLUGIN_CATEGORIES,
+  type PluginCategory,
+  type PluginQueryHint,
+} from '../lib/plugin-categories.js';
+import {
   pluginEntryKey,
   resolvePluginPreviewUrl,
   type RegistryPluginEntry,
 } from '../lib/registry.js';
 import { InlineMarkdown } from './SafeMarkdown.js';
+
+const CATEGORY_LABEL_KEYS = {
+  trees: 'catalogCategoryTrees',
+  fans: 'catalogCategoryFans',
+  timelines: 'catalogCategoryTimelines',
+  details: 'catalogCategoryDetails',
+  analysis: 'catalogCategoryAnalysis',
+} as const satisfies Record<PluginCategory, string>;
+
+const QUERY_HINT_LABEL_KEYS = {
+  ancestors: 'catalogHintAncestors',
+  descendants: 'catalogHintDescendants',
+  fullTree: 'catalogHintFullTree',
+} as const satisfies Record<PluginQueryHint, string>;
 
 interface Props {
   open: boolean;
@@ -31,7 +53,13 @@ interface Props {
   targetSlotNumber?: number | null;
   effectiveTheme?: 'light' | 'dark';
   devModeUrl: string | null;
+  canOpenInSplit?: boolean;
+  filter?: string;
+  onFilterChange?: (filter: string) => void;
+  category?: PluginCategory | 'all';
+  onCategoryChange?: (category: PluginCategory | 'all') => void;
   onSelectRegistryPlugin: (entry: RegistryPluginEntry) => void;
+  onOpenInSplit?: (entry: RegistryPluginEntry) => void;
   onShowPluginInfo?: (entry: RegistryPluginEntry) => void;
   onRemoveCustomPlugin?: (manifestUrl: string) => void;
   onLoadCustomManifest: (manifestUrl: string) => void;
@@ -56,7 +84,13 @@ export function PluginCatalogModal({
   targetSlotNumber = null,
   effectiveTheme = 'light',
   devModeUrl,
+  canOpenInSplit = false,
+  filter: controlledFilter,
+  onFilterChange,
+  category: controlledCategory,
+  onCategoryChange,
   onSelectRegistryPlugin,
+  onOpenInSplit,
   onShowPluginInfo,
   onRemoveCustomPlugin,
   onLoadCustomManifest,
@@ -67,7 +101,22 @@ export function PluginCatalogModal({
   const { t, i18n } = useTranslation();
   const [customUrl, setCustomUrl] = useState('');
   const [devUrl, setDevUrl] = useState(devModeUrl ?? 'http://localhost:5174');
-  const [filter, setFilter] = useState('');
+  const [uncontrolledFilter, setUncontrolledFilter] = useState('');
+  const [uncontrolledCategory, setUncontrolledCategory] = useState<PluginCategory | 'all'>('all');
+
+  const isFilterControlled = controlledFilter !== undefined;
+  const isCategoryControlled = controlledCategory !== undefined;
+  const filter = isFilterControlled ? controlledFilter : uncontrolledFilter;
+  const category = isCategoryControlled ? controlledCategory : uncontrolledCategory;
+
+  const setFilter = (next: string) => {
+    if (onFilterChange) onFilterChange(next);
+    if (!isFilterControlled) setUncontrolledFilter(next);
+  };
+  const setCategory = (next: PluginCategory | 'all') => {
+    if (onCategoryChange) onCategoryChange(next);
+    if (!isCategoryControlled) setUncontrolledCategory(next);
+  };
 
   useEffect(() => {
     if (devModeUrl) {
@@ -76,13 +125,31 @@ export function PluginCatalogModal({
   }, [devModeUrl]);
 
   useEffect(() => {
-    if (!open) setFilter('');
-  }, [open]);
+    if (!open && !isFilterControlled) setUncontrolledFilter('');
+    if (!open && !isCategoryControlled) setUncontrolledCategory('all');
+  }, [open, isFilterControlled, isCategoryControlled]);
+
+  const categoryCounts = useMemo(() => {
+    const counts = new Map<PluginCategory, number>();
+    for (const plugin of plugins) {
+      const cat = getPluginCategory(plugin);
+      counts.set(cat, (counts.get(cat) ?? 0) + 1);
+    }
+    return counts;
+  }, [plugins]);
+
+  const presentCategories = useMemo(
+    () => PLUGIN_CATEGORIES.filter((cat) => (categoryCounts.get(cat) ?? 0) > 0),
+    [categoryCounts],
+  );
 
   const filteredPlugins = useMemo(() => {
     const q = filter.trim().toLowerCase();
-    if (!q) return plugins;
     return plugins.filter((plugin) => {
+      if (category !== 'all' && getPluginCategory(plugin) !== category) {
+        return false;
+      }
+      if (!q) return true;
       const localized = resolveLocalizedManifestMetadata(plugin, i18n.language);
       return (
         localized.title.toLowerCase().includes(q) ||
@@ -91,7 +158,7 @@ export function PluginCatalogModal({
         plugin.author.toLowerCase().includes(q)
       );
     });
-  }, [plugins, filter, i18n.language]);
+  }, [plugins, filter, category, i18n.language]);
 
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
@@ -123,17 +190,74 @@ export function PluginCatalogModal({
             </div>
 
             {plugins.length > 3 && (
-              <div className="relative mt-3 flex items-center sm:mt-4">
-                <Search className="pointer-events-none absolute left-3 h-4 w-4 text-slate-400" />
-                <input
-                  type="text"
-                  data-testid="catalog-filter-input"
-                  value={filter}
-                  onChange={(e) => setFilter(e.target.value)}
-                  placeholder={t('catalogFilterPlaceholder')}
-                  aria-label={t('catalogFilterPlaceholder')}
-                  className="w-full rounded-lg border border-slate-300 bg-white py-1.5 pr-3 pl-9 text-base text-slate-900 placeholder:text-slate-400 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 focus:outline-none sm:text-sm dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
-                />
+              <div className="mt-3 space-y-2.5 sm:mt-4">
+                <div className="relative flex items-center">
+                  <Search className="pointer-events-none absolute left-3 h-4 w-4 text-slate-400" />
+                  <input
+                    type="text"
+                    data-testid="catalog-filter-input"
+                    value={filter}
+                    onChange={(e) => setFilter(e.target.value)}
+                    placeholder={t('catalogFilterPlaceholder')}
+                    aria-label={t('catalogFilterPlaceholder')}
+                    className="w-full rounded-lg border border-slate-300 bg-white py-1.5 pr-8 pl-9 text-base text-slate-900 placeholder:text-slate-400 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 focus:outline-none sm:text-sm dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                  />
+                  {filter && (
+                    <button
+                      type="button"
+                      onClick={() => setFilter('')}
+                      aria-label={t('clearSearchLabel')}
+                      className="absolute right-2 flex h-6 w-6 items-center justify-center rounded text-slate-400 hover:bg-slate-100 hover:text-slate-600 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none dark:hover:bg-slate-700 dark:hover:text-slate-200"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  )}
+                </div>
+
+                {presentCategories.length > 1 && (
+                  <div
+                    role="group"
+                    aria-label={t('catalogTitle')}
+                    data-testid="catalog-category-chips"
+                    className="no-scrollbar flex items-center gap-1.5 overflow-x-auto pb-0.5"
+                  >
+                    <button
+                      type="button"
+                      data-testid="catalog-category-all"
+                      aria-pressed={category === 'all'}
+                      onClick={() => setCategory('all')}
+                      className={`inline-flex shrink-0 items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-semibold transition focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none ${
+                        category === 'all'
+                          ? 'border-blue-500 bg-blue-50 text-blue-700 dark:border-blue-500 dark:bg-blue-950/60 dark:text-blue-300'
+                          : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:border-slate-600 dark:hover:text-slate-100'
+                      }`}
+                    >
+                      <span>{t('catalogCategoryAll')}</span>
+                      <span className="text-[10.5px] opacity-75">{plugins.length}</span>
+                    </button>
+                    {presentCategories.map((cat) => {
+                      const active = category === cat;
+                      const count = categoryCounts.get(cat) ?? 0;
+                      return (
+                        <button
+                          key={cat}
+                          type="button"
+                          data-testid={`catalog-category-${cat}`}
+                          aria-pressed={active}
+                          onClick={() => setCategory(cat)}
+                          className={`inline-flex shrink-0 items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-semibold transition focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none ${
+                            active
+                              ? 'border-blue-500 bg-blue-50 text-blue-700 dark:border-blue-500 dark:bg-blue-950/60 dark:text-blue-300'
+                              : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:border-slate-600 dark:hover:text-slate-100'
+                          }`}
+                        >
+                          <span>{t(CATEGORY_LABEL_KEYS[cat])}</span>
+                          <span className="text-[10.5px] opacity-75">{count}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
             )}
           </div>
@@ -150,6 +274,7 @@ export function PluginCatalogModal({
                 const isOffline = plugin.networkAccess.length === 0;
                 const preview = resolvePluginPreviewUrl(plugin, effectiveTheme, 'card');
                 const localized = resolveLocalizedManifestMetadata(plugin, i18n.language);
+                const queryHints = getPluginQueryHints(plugin);
                 return (
                   <div
                     key={key}
@@ -198,7 +323,7 @@ export function PluginCatalogModal({
                         <InlineMarkdown text={localized.description} />
                       </p>
 
-                      {/* Two Factual Badges */}
+                      {/* Factual & Capability Badges */}
                       <div className="mt-3 flex flex-wrap gap-1.5">
                         {isOffline ? (
                           <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300">
@@ -222,6 +347,16 @@ export function PluginCatalogModal({
                             {t('badgeCustom')}
                           </span>
                         )}
+
+                        {queryHints.map((hint) => (
+                          <span
+                            key={hint}
+                            data-testid={`catalog-hint-${plugin.id}-${hint}`}
+                            className="inline-flex items-center rounded-full bg-slate-100 px-2 py-0.5 text-[10.5px] font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-300"
+                          >
+                            {t(QUERY_HINT_LABEL_KEYS[hint])}
+                          </span>
+                        ))}
 
                         {otherSlots.map((slot) => {
                           const slotStyle = getPaneBadgeStyle(slot);
@@ -256,16 +391,25 @@ export function PluginCatalogModal({
                           )}
                         </div>
                         <div className="flex max-w-full shrink-0 flex-wrap items-center justify-end gap-1.5">
+                          {canOpenInSplit && onOpenInSplit && (
+                            <button
+                              type="button"
+                              data-testid={`catalog-split-${plugin.id}`}
+                              title={`${t('railOpenInSplitBtn')}: ${localized.title}`}
+                              aria-label={`${t('railOpenInSplitBtn')}: ${localized.title}`}
+                              onClick={() => onOpenInSplit(plugin)}
+                              className="flex h-9 w-9 items-center justify-center rounded-lg text-slate-400 hover:bg-blue-50 hover:text-blue-600 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none sm:h-7 sm:w-7 dark:hover:bg-blue-950/60 dark:hover:text-blue-300"
+                            >
+                              <Columns2 className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
+                            </button>
+                          )}
                           {onShowPluginInfo && (
                             <button
                               type="button"
                               data-testid={`catalog-info-${plugin.id}`}
                               title={`${t('railAboutBtn')}: ${localized.title}`}
                               aria-label={`${t('railAboutBtn')}: ${localized.title}`}
-                              onClick={() => {
-                                onOpenChange(false);
-                                onShowPluginInfo(plugin);
-                              }}
+                              onClick={() => onShowPluginInfo(plugin)}
                               className="flex h-9 w-9 items-center justify-center rounded-lg text-slate-400 hover:bg-blue-50 hover:text-blue-600 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none sm:h-7 sm:w-7 dark:hover:bg-blue-950/60 dark:hover:text-blue-300"
                             >
                               <Info className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
@@ -305,7 +449,7 @@ export function PluginCatalogModal({
                   </div>
                 );
               })}
-              {filteredPlugins.length === 0 && filter.trim() && (
+              {filteredPlugins.length === 0 && (filter.trim() || category !== 'all') && (
                 <p
                   data-testid="catalog-no-matches"
                   className="col-span-full rounded-xl border border-dashed border-slate-200 px-4 py-6 text-center text-xs text-slate-500 dark:border-slate-700 dark:text-slate-400"

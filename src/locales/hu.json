@@ -267,5 +267,18 @@
   "launcherWtSignInPromptDesc": "Jelentkezz be saját fád, figyelőlistád és a Trusted List privát profiljainak megnyitásához.",
   "launcherWtTryLabel": "Próbáld ki:",
   "launcherOtherSourcesTitle": "Egyéb források: GEDCOM-fájl, URL vagy mintafák",
-  "launcherOtherSourcesHint": "Húzz be .ged / .gdz fájlt bárhová"
+  "launcherOtherSourcesHint": "Húzz be .ged / .gdz fájlt bárhová",
+  "catalogCategoryAll": "Összes",
+  "catalogCategoryTrees": "Családfák",
+  "catalogCategoryFans": "Legyeződiagramok",
+  "catalogCategoryTimelines": "Idővonalak",
+  "catalogCategoryDetails": "Részletek és listák",
+  "catalogCategoryAnalysis": "Elemzés",
+  "catalogHintAncestors": "Ősök",
+  "catalogHintDescendants": "Leszármazottak",
+  "catalogHintFullTree": "Teljes fa",
+  "vizInfoBackToCatalog": "Vissza a katalógushoz",
+  "datasetMenuSamples": "Mintafák",
+  "splitResizeHorizontalLabel": "Panelek vízszintes átméretezése",
+  "splitResizeVerticalLabel": "Panelek függőleges átméretezése"
 }
