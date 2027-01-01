@@ -186,8 +186,8 @@ importers:
   .:
     dependencies:
       '@oaksjs/datasource':
-        specifier: ^1.0.0
-        version: 1.0.0
+        specifier: ^1.0.1
+        version: 1.0.1
       '@oaksjs/plugin':
         specifier: ^1.0.0
         version: 1.0.0
@@ -528,8 +528,8 @@ packages:
   '@jridgewell/trace-mapping@0.3.31':
     resolution: {integrity: sha512-zzNR+SdQSDJzc8joaeP8QQoCQr8NuYx2dIIytl1QeBEZHJ9uW6hebsrYgbz8hJwUQao3TWCMtmfV8Nu1twOLAw==}
 
-  '@oaksjs/datasource@1.0.0':
-    resolution: {integrity: sha512-JHdcJ7T6vQNgwftHFqU2TG3b3bakn6bFRhTkaWHT50eY0GmIv+l5ZnEQknQkelOaoRXCzAfeAk78bdO1FVzaJQ==}
+  '@oaksjs/datasource@1.0.1':
+    resolution: {integrity: sha512-l/uvrg8qJGhgBqbtK0/xSH8wSHZxQ0hVkfaE2yItBTWGtYb40QOu48JfXRxg+B/a3wCw74qpc/4PtOCOhomd7g==}
 
   '@oaksjs/devtools@1.0.0':
     resolution: {integrity: sha512-LQURhvhFgewAT6kghFdGAGigUEbfGljK4EmLiFXZXysyb0tJy438s3/WKGxbQ3KnF/lrNliYKame1s4Hlu1UHg==}
@@ -1889,7 +1889,7 @@ snapshots:
       '@jridgewell/resolve-uri': 3.1.3
       '@jridgewell/sourcemap-codec': 1.6.0
 
-  '@oaksjs/datasource@1.0.0':
+  '@oaksjs/datasource@1.0.1':
     dependencies:
       '@oaksjs/plugin': 1.0.0
       '@oaksjs/shell': 1.0.0
@@ -1897,7 +1897,7 @@ snapshots:
 
   '@oaksjs/devtools@1.0.0':
     dependencies:
-      '@oaksjs/datasource': 1.0.0
+      '@oaksjs/datasource': 1.0.1
       '@oaksjs/plugin': 1.0.0
       '@oaksjs/shell': 1.0.0
       esbuild: 0.25.12
